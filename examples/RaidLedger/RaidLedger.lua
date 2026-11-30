@@ -404,7 +404,9 @@ local function announceAward(record, how)
         recipient = record.winner   -- an award saved before 2026-10-26
     end
     local spec = record.spec and (" - " .. SPEC_NAMES[record.spec]) or ""
-    announce(string.format(L["[Loot] %s goes to %s%s%s."], record.item, recipient, spec,
+    -- A rule's hand-out with announcing off is told to this player only (FR-RL-038).
+    local send = (record.rule and ns.rules and not ns.rules.announces()) and say or announce
+    send(string.format(L["[Loot] %s goes to %s%s%s."], record.item, recipient, spec,
         how and (" (" .. how .. ")") or ""))
 end
 
@@ -560,7 +562,9 @@ local function recordAward(entry, recipient, state, confirmed)
     -- at once; chat says where to pick it up (trades are not tracked).
     -- Kept without a roll, it is an open item until it is rolled.
     local holder
-    if state ~= "parked" and not NO_TALLY[state] and isPlayer(recipient) then
+    -- An item rule's hand-out (FR-RL-038) is given, also to the master looter.
+    local byRule = entry.ruleTarget and lower(entry.ruleTarget) == lower(recipient)
+    if state ~= "parked" and not NO_TALLY[state] and isPlayer(recipient) and not byRule then
         if winner and lower(winner) ~= lower(recipient) then
             holder, recipient = recipient, winner
         elseif not winner then
@@ -573,6 +577,8 @@ local function recordAward(entry, recipient, state, confirmed)
         item = entry.item or L["Unknown item"],
         itemID = itemIDFromLink(entry.item),
         npc = entry.npc,
+        boss = entry.boss,
+        rule = byRule or nil,
         recipient = field(recipient),
         state = state,
         holder = holder and field(holder),
@@ -748,16 +754,25 @@ end
 local function ensureWindowSource()
     if windowKey then return end
     windowCount = windowCount + 1
-    local guid
+    local guid, name
     for _, unit in ipairs({ "target", "mouseover" }) do
-        if not guid and UnitExists(unit) and UnitIsDead(unit) and not UnitIsPlayer(unit) then guid = UnitGUID(unit) end
+        if not guid and UnitExists(unit) and UnitIsDead(unit) and not UnitIsPlayer(unit) then
+            guid, name = UnitGUID(unit), UnitName(unit)
+        end
     end
+    -- Boss names (FR-RL-040, Bosses.lua): a corpse teaches its name; loot from
+    -- no corpse (gunship, Valithria) belongs to a boss fight that just ended.
+    roster.windowBoss = nil
     if guid then
         windowKey, windowNpc = guid, npcFromGUID(guid)
+        if ns.learnName then ns.learnName(windowNpc, name) end
     elseif lastKill then
         windowKey, windowNpc = "kill:" .. lastKill.guid, lastKill.npc
+        if ns.learnName then ns.learnName(lastKill.npc, lastKill.name) end
+        roster.windowBoss = ns.chestBoss and ns.chestBoss() or nil
     else
         windowKey, windowNpc = "window:" .. windowCount, nil
+        roster.windowBoss = ns.chestBoss and ns.chestBoss() or nil
     end
 end
 
@@ -796,7 +811,7 @@ local function addMasterLootItem(slot, seen)
             end
         end
     end
-    entry = { slot = slot, item = item, npc = windowNpc, rolls = {}, window = windowKey }
+    entry = { slot = slot, item = item, npc = windowNpc, boss = roster.windowBoss, rolls = {}, window = windowKey }
     table.insert(copies, entry)
     lootSlots[slot] = { entry = entry, link = item, key = key }
     table.insert(active, 1, entry)
@@ -888,7 +903,7 @@ local function onGiveMasterLoot(slot, candidate)
     if not name or not link then return end
     local mode = parkSlots[slot]
     parkSlots[slot] = nil
-    local entry = info and info.entry or { item = link, npc = windowNpc, rolls = {} }
+    local entry = info and info.entry or { item = link, npc = windowNpc, boss = roster.windowBoss, rolls = {} }
     pendingHandouts[slot] = { slot = slot, info = info, entry = entry, link = link, name = name, mode = mode }
     ui.status(string.format(L["Giving %s to %s; waiting for loot confirmation."], link, name))
 end
@@ -1291,6 +1306,10 @@ end
 -- previous raid's ID. The finished raid is kept under HISTORY (FR-RL-023).
 -- Award IDs keep counting up.
 local function startNewRaid(quiet)
+    if ns.testMode then
+        say(L["not in test mode: end it first (/ledger test off)."])
+        return
+    end
     local db = ensureDatabase()
     saved.close()
     db.history = {}
@@ -1415,10 +1434,18 @@ local function rollPattern()
     return patternFromFormat(RANDOM_ROLL_RESULT or "%s rolls %d (%d-%d)")
 end
 
+<<<<<<< Updated upstream
 local function recordRoll(message)
     local name, roll, low, high = string.match(message or "", rollPattern())
     if not name or not roll then return end
     local value, lo, hi = tonumber(roll) or 0, tonumber(low), tonumber(high)
+=======
+-- roster.applyRoll counts one roll for the running roll; test mode
+-- (FR-RL-041, TestMode.lua) feeds its made-up rolls through it too. Without a
+-- running roll it is a late roll (FR-RL-034).
+function roster.applyRoll(name, value, lo, hi)
+    local low, high = lo, hi
+>>>>>>> Stashed changes
     local kind = rollKind(lo, hi)
     local entry = rollingEntry()
     if not entry then return roster.lateRoll(name, value, lo, hi, kind) end
@@ -1447,6 +1474,12 @@ local function recordRoll(message)
         tally = tallyOf(tallies(isToken(entry.item), entry), name, kind) })
     table.sort(entry.rolls, ranksAbove)
     ui.refresh()
+end
+
+local function recordRoll(message)
+    local name, roll, low, high = string.match(message or "", rollPattern())
+    if not name or not roll then return end
+    roster.applyRoll(name, tonumber(roll) or 0, tonumber(low), tonumber(high))
 end
 
 -- startSelectedRoll starts a roll for the selected item; with `free` a free
@@ -2051,7 +2084,7 @@ local function startLaterRoll(record)
             return
         end
     end
-    local entry = { item = record.item, npc = record.npc, rolls = {}, record = record, later = true }
+    local entry = { item = record.item, npc = record.npc, boss = record.boss, rolls = {}, record = record, later = true }
     table.insert(active, 1, entry)
     while table.getn(active) > MAX_ACTIVE do table.remove(active) end
     selected = entry
@@ -2065,7 +2098,7 @@ local function startLaterBundle(records)
     if table.getn(records) < 2 then return startLaterRoll(records[1]) end
     for _, record in ipairs(records) do record.nobody = nil end
     local first = records[1]
-    local entry = { item = first.item, npc = first.npc, rolls = {}, records = records, later = true, count = table.getn(records) }
+    local entry = { item = first.item, npc = first.npc, boss = first.boss, rolls = {}, records = records, later = true, count = table.getn(records) }
     table.insert(active, 1, entry)
     while table.getn(active) > MAX_ACTIVE do table.remove(active) end
     selected = entry
@@ -2390,10 +2423,10 @@ Ledger:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
 Ledger:RegisterEvent("CHAT_MSG_ADDON")
 Ledger:SetScript("OnEvent", function(self, event, ...)
     if event == "COMBAT_LOG_EVENT_UNFILTERED" then
-        local _, subEvent, _, _, _, destGUID = ...
+        local _, subEvent, _, _, _, destGUID, destName = ...
         if subEvent == "UNIT_DIED" then
             local npc = npcFromGUID(destGUID)
-            if npc then lastKill = { guid = destGUID, npc = npc } end
+            if npc then lastKill = { guid = destGUID, npc = npc, name = destName } end
         end
     elseif event == "PLAYER_LOGIN" then
         ensureDatabase()
@@ -2401,6 +2434,7 @@ Ledger:SetScript("OnEvent", function(self, event, ...)
         ui.refresh()
     elseif event == "LOOT_OPENED" then
         captureMasterLoot()
+        if ns.rules then ns.rules.onLootOpened() end   -- FR-RL-038
         ui.refresh()
         ui.showMasterLoot()
     elseif event == "LOOT_CLOSED" then
@@ -2495,6 +2529,49 @@ ns.queue, ns.groupChannel, ns.members = queue, groupChannel, roster.members
 ns.commands = {}   -- chat commands of the other files: /ledger <name> ...
 ns.help = {}
 
+-- Item rules (FR-RL-038, Rules.lua) read the open loot window's slots.
+ns.ruleHooks = {
+    slots = function() return lootSlots end,
+    candidateIndex = candidateIndex,
+    pending = function(slot) return pendingHandouts[slot] or handedSlots[slot] end,
+    isMasterLooter = function()
+        local method, partyLooter = GetLootMethod()
+        return method == "master" and partyLooter == 0
+    end,
+}
+
+-- Test mode (FR-RL-041, TestMode.lua): the current raid's data is put aside
+-- while it runs and comes back unchanged; test awards count on from the real
+-- award numbers, which come back afterwards too.
+local TEST_KEYS = { "history", "nextID", "session", "startedAt", "tallyAdjust", "disenchanter" }
+ns.testHooks = {
+    applyRoll = function(name, value, lo, hi) roster.applyRoll(name, value, lo, hi) end,
+    rolling = function() return rollingEntry() end,
+    swap = function(on)
+        local db = ensureDatabase()
+        for i = table.getn(active), 1, -1 do table.remove(active, i) end
+        selected, editing, saved.shown = nil, nil, nil
+        drops, lootSlots, pendingHandouts = {}, {}, {}
+        roster.lastRolled = nil   -- a late /rnd must never reach a test item, nor a test /rnd a real one (FR-RL-034)
+        if on then
+            roster.testBackup = {}
+            for _, key in ipairs(TEST_KEYS) do roster.testBackup[key] = db[key] end
+            db.history, db.session, db.startedAt, db.tallyAdjust, db.disenchanter = {}, nil, nil, {}, nil
+        elseif roster.testBackup then
+            for _, key in ipairs(TEST_KEYS) do db[key] = roster.testBackup[key] end
+            roster.testBackup = nil
+        end
+        ui.refresh()
+    end,
+    addItem = function(link)
+        local entry = { item = link, rolls = {}, test = true }
+        table.insert(active, entry)
+        if not selectedEntry() then selected = entry end
+        ui.refresh()
+        return entry
+    end,
+}
+
 -- ns.core: what the window reads and does. State stays here; the window only
 -- draws it and passes names typed or clicked.
 ns.core = {
@@ -2539,9 +2616,13 @@ ns.core = {
     raidLabel = saved.label, keepRaids = saved.keep, setKeepRaids = saved.setKeep,
     askReopen = function(raid)
         if roster.denied() then return end
+        if ns.testMode then return say(L["not in test mode: end it first (/ledger test off)."]) end
         StaticPopup_Show("RAIDLEDGER_REOPEN_RAID", saved.label(raid), nil, raid)
     end,
-    askDelete = function(raid) StaticPopup_Show("RAIDLEDGER_DELETE_RAID", saved.label(raid), nil, raid) end,
+    askDelete = function(raid)
+        if ns.testMode then return say(L["not in test mode: end it first (/ledger test off)."]) end
+        StaticPopup_Show("RAIDLEDGER_DELETE_RAID", saved.label(raid), nil, raid)
+    end,
     -- shareRaid sends a saved raid's awards and logs, marked "2" (FR-RL-030).
     shareRaid = function(raid)
         if not groupChannel() then
@@ -2579,6 +2660,7 @@ ns.core = {
         say(L["asked the group's ledgers for this raid's awards."])
     end,
     export = function(raid)
+        if ns.testMode then return nil end   -- FR-RL-041: test awards never reach the website
         local db = ensureDatabase()
         raid = raid or db
         if not raid.raidID then return nil end

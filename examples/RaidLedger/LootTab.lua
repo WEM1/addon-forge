@@ -313,15 +313,40 @@ end
 -- Drawing
 ---------------------------------------------------------------------------
 local OPEN_COLOR, NOBODY_COLOR = { 0.85, 0.62, 1.00 }, { 0.55, 0.55, 0.55 }
+local BOSS_COLOR = { 1.00, 0.80, 0.32 }
 
 -- lootLines: the drops first, then a heading and the open awards.
+-- byBoss (FR-RL-043): with the grouping on (FR-RL-042, one switch for BEUTE
+-- and VERGABEN) the lines get a heading per boss, in the order the bosses
+-- appear; otherwise they are added as they are.
+local function byBoss(lines, items, sourceOf)
+    if not (ns.ensureDatabase().groupByBoss and ns.bosses) then
+        for _, item in ipairs(items) do table.insert(lines, item) end
+        return
+    end
+    local order, groups = {}, {}
+    for _, item in ipairs(items) do
+        local source = ns.bosses.sourceOf(sourceOf(item))
+        if not groups[source] then
+            groups[source] = {}
+            table.insert(order, source)
+        end
+        table.insert(groups[source], item)
+    end
+    for _, source in ipairs(order) do
+        table.insert(lines, { heading = string.format("%s (%d)", source, table.getn(groups[source])), boss = true })
+        for _, item in ipairs(groups[source]) do table.insert(lines, item) end
+    end
+end
+
 local function lootLines()
-    local lines = {}
-    for _, entry in ipairs(core.active()) do table.insert(lines, { entry = entry }) end
+    local lines, drops = {}, {}
+    for _, entry in ipairs(core.active()) do table.insert(drops, { entry = entry }) end
+    byBoss(lines, drops, function(line) return line.entry end)
     local open = core.openRecords()
     if table.getn(open) > 0 then
         table.insert(lines, { heading = string.format(L["OPEN ITEMS (%d)"], table.getn(open)) })
-        local bundles = {}
+        local items, bundles = {}, {}
         for _, record in ipairs(open) do
             local key = record.token and record.itemID
             local bundle = key and bundles[key]
@@ -330,20 +355,31 @@ local function lootLines()
             elseif key then
                 bundle = { records = { record } }
                 bundles[key] = bundle
-                table.insert(lines, bundle)
+                table.insert(items, bundle)
             else
-                table.insert(lines, { record = record })
+                table.insert(items, { record = record })
             end
         end
         -- One open copy is a plain open item, not a "bundle" (FR-RL-031).
+<<<<<<< Updated upstream
         for _, line in ipairs(lines) do
             if line.records and table.getn(line.records) == 1 then line.record, line.records = line.records[1], nil end
         end
+=======
+        for _, line in ipairs(items) do
+            if line.records and table.getn(line.records) == 1 then line.record, line.records = line.records[1], nil end
+        end
+        -- A bundle stays whole (it rolls together, FR-RL-016): it is listed under
+        -- the boss of its first copy.
+        byBoss(lines, items, function(line) return line.record or line.records[1] end)
+>>>>>>> Stashed changes
     end
     return lines, table.getn(open)
 end
 
 local function entryStatus(entry)
+    local rule = ns.rules and ns.rules.waitingFor(entry)   -- FR-RL-038
+    if rule then return string.format(L["RULE -> %s"], rule), {1.00, 0.79, 0.31} end
     if entry.winners and entry.winners[1] then return string.format(L["%d WINNERS"], table.getn(entry.winners)), {0.45, 0.85, 0.55} end
     if entry.winner then return entry.winner.name, {0.45, 0.85, 0.55} end
     if entry.endsAt then return string.format(L["%ds LEFT"], math.max(0, math.ceil(entry.endsAt - GetTime()))), {1.00, 0.79, 0.31} end
@@ -370,7 +406,8 @@ local function drawItems()
             row:Hide()
         elseif line.heading then
             row:SetText(line.heading)
-            row.text:SetTextColor(OPEN_COLOR[1], OPEN_COLOR[2], OPEN_COLOR[3])
+            local color = line.boss and BOSS_COLOR or OPEN_COLOR   -- boss headings (FR-RL-043) in gold
+            row.text:SetTextColor(color[1], color[2], color[3])
             row.columns[1]:SetText("")
             row.columns[2]:SetText("")
             ns.highlight(row, "heading")
@@ -645,6 +682,7 @@ for _, row in ipairs(itemRows) do
         elseif line.records then
             GameTooltip:AddLine(string.format(L["%d tokens"], table.getn(line.records)), 0.85, 0.62, 1.00, true)
         end
+        if ns.addSourceLine then ns.addSourceLine(line.entry or line.record or line.records[1]) end   -- FR-RL-040
         GameTooltip:Show()
     end)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)

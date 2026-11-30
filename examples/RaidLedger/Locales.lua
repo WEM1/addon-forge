@@ -425,10 +425,17 @@ L["Show a button when the loot method does not fit a boss fight"] =
 L["usage: /ledger lootbutton on|off|show"] = "Verwendung: /ledger lootbutton on|off|show"
 L["/ledger lootbutton on|off|show - the loot method button"] =
     "/ledger lootbutton on|off|show - der Knopf für die Beuteart"
-L["WHISPER INVITES: ON"] = "FLÜSTER-EINLADUNG: AN"
+L["WHISPER INVITES: LIST"] = "FLÜSTER-EINLADUNG: LISTE"
+L["WHISPER INVITES: ALL"] = "FLÜSTER-EINLADUNG: ALLE"
 L["WHISPER INVITES: OFF"] = "FLÜSTER-EINLADUNG: AUS"
-L["Invite listed players who whisper you the word in the box"] =
-    "Spieler von der Liste einladen, die dir das Wort aus dem Feld flüstern"
+L["Whisper invites: OFF, LIST (players on the invite list) or ALL (everyone who whispers the word in the box)"] =
+    "Flüster-Einladung: AUS, LISTE (Spieler von der Einladungsliste) oder ALLE (jeder, der dir das Wort aus dem Feld flüstert)"
+L["The raid is full."] = "Der Raid ist leider voll."
+L["whisper word: %s"] = "Flüster-Wort: %s"
+L["usage: /ledger whisper off|list|open  or  /ledger whisper word <word>"] =
+    "Verwendung: /ledger whisper off|list|open  oder  /ledger whisper word <Wort>"
+L["/ledger whisper off|list|open, /ledger whisper word <word> - whisper invites"] =
+    "/ledger whisper off|list|open, /ledger whisper word <Wort> - Flüster-Einladung"
 L["The word players whisper you for an invite (empty: inv)"] =
     "Das Wort, das Spieler dir für eine Einladung flüstern (leer: inv)"
 L["Green: RaidLedger (version)  |  blue: RaidWishlist only  |  grey: no addon  |  gold: editor"] =
@@ -636,3 +643,97 @@ L["No trades of raid loot yet. Every RaidLedger in the raid shares the trades it
 L["%s gave it to %s at %s."] = "%s hat es an %s gegeben (%s)."
 L["Who traded which raid loot to whom: yours and your raid mates' trades (it changes no award)"] =
     "Wer welche Raid-Beute an wen gehandelt hat: dein Handel und der deiner Mitspieler (ändert keine Vergabe)"
+<<<<<<< Updated upstream
+=======
+
+-- Boss names (FR-RL-040). ASSUMPTION: the German encounter names below; a
+-- learned client name wins for every boss but the grouped ones.
+L["From: %s"] = "Von: %s"
+L["Other"] = "Sonstiges"
+L["NPC %d"] = "NPC %d"
+L["no awards to list by boss."] = "keine Vergaben, die nach Boss aufgelistet werden können."
+L["%s: %d item(s)"] = "%s: %d Item(s)"
+L["/ledger bosses - the shown raid's loot per boss"] = "/ledger bosses - die Beute des angezeigten Raids pro Boss"
+L["Lord Marrowgar"] = "Lord Mark'gar"
+L["Lady Deathwhisper"] = "Lady Todeswisper"
+L["Gunship Battle"] = "Kanonenschiffsschlacht"
+L["Deathbringer Saurfang"] = "Todesbringer Saurfang"
+L["Festergut"] = "Fauldarm"
+L["Rotface"] = "Modermiene"
+L["Professor Putricide"] = "Professor Seuchenmord"
+L["Blood Prince Council"] = "Blutprinzenrat"
+L["Blood-Queen Lana'thel"] = "Blutkönigin Lana'thel"
+L["Valithria Dreamwalker"] = "Valithria Traumwandler"
+L["Sindragosa"] = "Sindragosa"
+L["The Lich King"] = "Der Lichkönig"
+
+-- Test mode (FR-RL-041)
+L["TEST MODE"] = "TESTMODUS"
+L["+ TEST ROLLS"] = "+ TESTWÜRFE"
+L["Add made-up rolls to the running test roll (start it with ROLL)"] =
+    "Erfundene Würfe zum laufenden Testwurf hinzufügen (vorher WÜRFELN starten)"
+L["test mode is already on (/ledger test off ends it)."] = "der Testmodus läuft schon (/ledger test off beendet ihn)."
+L["only editors can use test mode."] = "nur Editoren können den Testmodus nutzen."
+L["test mode works only outside a group."] = "der Testmodus geht nur außerhalb einer Gruppe."
+L["clear the loot list first (CLEAR), then start test mode."] = "erst die Beuteliste leeren (LEEREN), dann den Testmodus starten."
+L["test mode on: nothing is shared or exported; /ledger test off brings your raid back."] =
+    "Testmodus an: nichts wird geteilt oder exportiert; /ledger test off holt deinen Raid zurück."
+L["test mode is not on."] = "der Testmodus ist nicht an."
+L["test mode off: your raid's awards are back."] = "Testmodus aus: die Vergaben deines Raids sind zurück."
+L["test mode ended: you joined a group."] = "Testmodus beendet: du bist einer Gruppe beigetreten."
+L["Start a roll first (ROLL), then add test rolls."] = "Erst einen Wurf starten (WÜRFELN), dann Testwürfe hinzufügen."
+L["usage: /ledger test [on|off|rolls]"] = "Verwendung: /ledger test [on|off|rolls]"
+L["/ledger test [on|off|rolls] - test mode: try rolls without a raid"] =
+    "/ledger test [on|off|rolls] - Testmodus: Würfe ohne Raid ausprobieren"
+L["not in test mode: end it first (/ledger test off)."] = "nicht im Testmodus: erst beenden (/ledger test off)."
+L["No export in test mode."] = "Kein Export im Testmodus."
+
+-- Item rules and counted items (FR-RL-038, FR-RL-039)
+L["ITEM RULES"] = "BEUTEREGELN"
+L["Items that go to a fixed player by master loot, e.g. Shadowfrost Shards"] =
+    "Items, die per Plündermeister fest an einen Spieler gehen, z. B. Schattenfrostsplitter"
+L["RULE -> %s"] = "REGEL -> %s"
+L["RULES: ON"] = "REGELN: AN"
+L["RULES: OFF"] = "REGELN: AUS"
+L["ANNOUNCE: ON"] = "ANSAGEN: AN"
+L["ANNOUNCE: OFF"] = "ANSAGEN: AUS"
+L["Item"] = "Item"
+L["Player"] = "Spieler"
+L["Shift-click an item or type its ID. Rule items count for nobody."] =
+    "Item per Shift-Klick oder als ID eintragen. Regel-Items zählen für niemanden."
+L["Remove this rule"] = "Diese Regel entfernen"
+L["No rules yet."] = "Noch keine Regeln."
+L["Rules act only while this is on, you are the master looter and an editor"] =
+    "Regeln wirken nur, wenn dies an ist und du Plündermeister und Editor bist"
+L["Announce rule hand-outs in raid chat, or tell only you"] = "Regel-Vergaben im Raidchat ansagen oder nur dir zeigen"
+L["The item: shift-click it, or type its item ID"] = "Das Item: per Shift-Klick oder als Item-ID"
+L["Who gets it"] = "Wer es bekommt"
+L["Use your target's name"] = "Den Namen deines Ziels nehmen"
+L["Add the rule (an item has one rule; a new one replaces it)"] =
+    "Regel hinzufügen (ein Item hat eine Regel; eine neue ersetzt sie)"
+L["usage: /ledger rule add <item link or ID> <name>"] = "Verwendung: /ledger rule add <Item-Link oder ID> <Name>"
+L["rule: %s goes to %s."] = "Regel: %s geht an %s."
+L["no rule for that item."] = "keine Regel für dieses Item."
+L["rule removed: %s."] = "Regel entfernt: %s."
+L["Rule: %s cannot receive %s (not a master-loot candidate); it stays in BEUTE."] =
+    "Regel: %s kann %s nicht erhalten (kein Plündermeister-Kandidat); es bleibt in BEUTE."
+L["item rules are on."] = "Beuteregeln sind an."
+L["item rules are off."] = "Beuteregeln sind aus."
+L["rule hand-outs are announced."] = "Regel-Vergaben werden angesagt."
+L["rule hand-outs are told only to you."] = "Regel-Vergaben werden nur dir gezeigt."
+L["usage: /ledger rule add <item link or ID> <name> | del <ID> | on | off | announce on|off"] =
+    "Verwendung: /ledger rule add <Item-Link oder ID> <Name> | del <ID> | on | off | announce on|off"
+L["no counted items in the shown raid."] = "keine gezählten Items im angezeigten Raid."
+L["/ledger rule add <item> <name> | del <ID> | on | off, /ledger rules - item rules"] =
+    "/ledger rule add <Item> <Name> | del <ID> | on | off, /ledger rules - Beuteregeln"
+L["/ledger counted - counted items (Shadowfrost Shards) of the shown raid, per player"] =
+    "/ledger counted - gezählte Items (Schattenfrostsplitter) des angezeigten Raids, pro Spieler"
+
+-- Awards grouped by boss (FR-RL-042)
+L["BOSS"] = "BOSS"
+L["Group BEUTE and VERGABEN by boss (click again: as before)"] = "BEUTE und VERGABEN nach Boss gruppieren (nochmal klicken: wie vorher)"
+L["usage: /ledger byboss [on|off]"] = "Verwendung: /ledger byboss [on|off]"
+L["BEUTE and VERGABEN are grouped by boss."] = "BEUTE und VERGABEN sind nach Boss gruppiert."
+L["BEUTE and VERGABEN are listed as before."] = "BEUTE und VERGABEN stehen wieder wie vorher."
+L["/ledger byboss [on|off] - group BEUTE and VERGABEN by boss"] = "/ledger byboss [on|off] - BEUTE und VERGABEN nach Boss gruppieren"
+>>>>>>> Stashed changes
