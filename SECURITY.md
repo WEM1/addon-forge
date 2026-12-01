@@ -281,7 +281,8 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   `agent_scenarios/say_test.go::TestSayTextIsNeverACommand`.
 
 **SC-015 - Warden off only by opt-in**
-- **Status:** ACTIVE
+- **Status:** PLANNED (the opt-in flag was built in PR #14, closed unmerged on
+  2026-12-01; on `main` Forge never disables Warden)
 - **Rule:** Warden MAY be disabled only through the explicit
   `--disable-warden-for-fixtures` setup flag, written to Forge's own compose
   override for the loopback test realm.

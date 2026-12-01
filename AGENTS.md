@@ -63,8 +63,8 @@ addon, or change the test pipeline.
 
 ## Build, test and run
 
-- Install: `py -3.11 -m pip install -e ".[windows]"` (Windows) or
-  `pip install -e ".[linux]"` (Linux, PR #14).
+- Install: `py -3.11 -m pip install -e ".[windows]"` (Windows; the `windows`
+  extra is the credential vault) or `pip install -e .` elsewhere.
 - Forge tests: `.venv\Scripts\python.exe -m pytest -q`. They MUST pass before
   every commit (NFR-1.8).
 - Git: each leaf issue gets its own branch and pull request whose body says
