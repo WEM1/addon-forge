@@ -21,9 +21,8 @@ end)
 
 test("texts and edit boxes line up at the left edge", function()
     local heading = forge.findText("ENHANCE-PUNKTE")
-    local hint = forge.findText("Eine Erinnerung braucht einen Wunsch-Itemlink und ein Schlüsselwort.")
-    -- The hint is left-justified (the emulator has no GetJustifyH yet; the
-    -- sketch below draws the justification).
+    local hint = forge.findText("Eine Erinnerung braucht einen Wunsch-Itemlink. Schlüsselwörter sind optional.")
+    expect(hint:GetJustifyH()).toBe("LEFT")
     expect(left(hint)).toBe(left(heading))
     expect(left(RaidWishlistEditorPoints) - 5).toBe(left(heading))
     expect(left(RaidWishlistReminderKeywords) - 5).toBe(left(heading))
