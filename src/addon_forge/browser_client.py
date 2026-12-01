@@ -30,12 +30,17 @@ from pathlib import Path
 
 # The wotlk-client commit Forge drives (FR-16.1). Changing it is an explicit
 # change, like the WoWControlSDK pin.
-PINNED_COMMIT = "c014c54210894f93f5f13545861b17dc6419f7e5"
+PINNED_COMMIT = "431ad8ebaab1d96a427d3cc72dbd7517c1b3e175"
 # The automation commands Forge sends (SC-027); `lua` carries only fixed templates.
 COMMANDS = frozenset({"state", "lua", "click", "wait", "errors", "events", "packets", "screenshot", "key", "camera",
                       "click-unit", "hover-unit"})
 # The frame under the mouse: none (or WorldFrame) means the pointer is over the 3D world.
 FOCUS_CODE = "local f = GetMouseFocus() return f and (f:GetName() or '?') or ''"
+# On a covered click: the frame holding the mouse and its parents, each with + (visible) or - (not),
+# so a failure names what really covered the object (live run 389e2a12d5e4).
+FOCUS_CHAIN_CODE = ("local f, t = GetMouseFocus(), {} while f and #t < 6 do "
+                    "t[#t + 1] = (f:GetName() or '?') .. (f:IsVisible() and '+' or '-') f = f:GetParent() end "
+                    "return table.concat(t, '<')")
 # Camera views that move an object out from under the interface: the turn (radians) and the zoom
 # (yards, None: as it is). The object stands a few yards from the character (the boss_loot fixture);
 # turning the camera around the character, or coming closer, moves it aside on the screen.
@@ -322,7 +327,7 @@ class BrowserClient:
             if focus in ("", "WorldFrame"):
                 self.command("click-unit", {"target": target, "button": "RightButton"}, page=page)
                 return
-            seen.append(str(focus)[:40])
+            seen.append(str(self.lua(FOCUS_CHAIN_CODE, page=page))[:160])
         raise BrowserError(f"Game object {entry} is covered by the interface: {', '.join(dict.fromkeys(seen))}")
 
     def log(self, kind: str, match: str, *, page: str = "1") -> list:

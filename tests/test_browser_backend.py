@@ -164,17 +164,18 @@ def test_use_object_clicks_the_chest_only_where_the_interface_does_not_cover_it(
         sent.append((name, args))
         return {"yaw": 1.0} if name == "camera" else {}
     client.command = command
-    client.lua = lambda code, page="1": next(focus)
+    chain = "RaidLedgerFrame+<UIParent+"
+    client.lua = lambda code, page="1": chain if "GetParent" in code else next(focus)
     client.use_object(201873)
     assert [name for name, _ in sent].count("click-unit") == 1
     assert sent[-1] == ("click-unit", {"target": "201873", "button": "RightButton"})
     turned = [args["yaw"] for name, args in sent if name == "camera" and "yaw" in args]
     assert len(turned) == 2 and all(y != 1.0 for y in turned), "the camera turned the chest out from under the window"
-    client.lua = lambda code, page="1": "RaidLedgerFrame"
+    client.lua = lambda code, page="1": chain if "GetParent" in code else "RaidLedgerFrame"
     sent.clear()
     with pytest.raises(BrowserError, match="covered") as covered:
         client.use_object(201873)
-    assert "RaidLedgerFrame" in str(covered.value), "the error names what held the mouse"
+    assert "RaidLedgerFrame+<UIParent+" in str(covered.value), "the error names what held the mouse, and its parents"
     assert any(name == "camera" and args.get("distance") for name, args in sent), "it also zooms in"
     assert "click-unit" not in [name for name, _ in sent], "never a click that lands on the interface"
     with pytest.raises(BrowserError):

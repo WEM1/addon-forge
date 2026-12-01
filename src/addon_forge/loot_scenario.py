@@ -331,7 +331,7 @@ class FixturePeer:
             self.client.use_object(entry)
         except Exception as exc:   # BrowserError: the step fails with what covered it, the run keeps its evidence
             text = str(exc)
-            return "object_covered:" + text.split(": ", 1)[-1][:120] if "covered" in text else "object_click_failed"
+            return "object_covered:" + text.split(": ", 1)[-1][:400] if "covered" in text else "object_click_failed"
         # The opening spell takes a cast time before the server answers with the loot.
         opened = lambda n: isinstance(n, (int, float)) and not isinstance(n, bool) and n > 0
         items = _poll_lua(LOOT_OPEN_CODE, self.client.pid, opened, timeout=15, rpc=self.client.rpc)
