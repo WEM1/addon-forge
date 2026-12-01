@@ -30,28 +30,6 @@ MIN_GO_VERSION = (1, 26)
 ENV_MARKER = "# Local Addon Forge realm only. Keep private."
 
 
-def capabilities() -> dict:
-    return {
-        "experimental": True,
-        "available": {
-            "addon_static_validation": "forge check",
-            "upstream_server_fixtures": list(SCENARIOS),
-        },
-        "in_progress": [
-            "persistent multi-player fixture sessions for GUI addon tests",
-            "server state controls: health, items, buffs, combat, parties and quests",
-            "automatic character-selection/enter-world verification",
-            "AI-generated independent acceptance scenarios and coverage reports",
-        ],
-        "boundaries": [
-            "local isolated AzerothCore test realm only",
-            "explicit approval for state-changing fixture tests",
-            "no arbitrary AI shell/SQL/worldserver commands",
-            "no deletion of Docker volumes or public-realm interactions",
-        ],
-    }
-
-
 def scenario_plan(scenario: str, realm: Path) -> dict:
     if scenario not in SCENARIOS:
         raise ValueError(f"Unsupported fixture scenario {scenario!r}")
