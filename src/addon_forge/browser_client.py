@@ -20,6 +20,7 @@ import re
 import shutil
 import socket
 import subprocess
+import threading
 import sys
 import time
 import urllib.error
@@ -306,8 +307,14 @@ class BrowserClient:
             return False
 
     def close(self) -> None:
-        """Ends the processes this client started, newest first; never any other process."""
-        for started in reversed(self.started):
+        """Ends the processes this client started, newest first; never any other process. Safe to call
+        from the session watchdog's thread too (FR-16.14)."""
+        lock = self.__dict__.setdefault("_close_lock", threading.Lock())
+        with lock:
+            self._close_started()
+
+    def _close_started(self) -> None:
+        for started in reversed(list(self.started)):
             process = started.process
             if process.poll() is not None:
                 continue

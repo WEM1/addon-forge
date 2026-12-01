@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import time
 from contextlib import ExitStack
 import uuid
@@ -126,20 +127,62 @@ def _log_run(plan_path: Path, entry: str, addons: list[Path], result: dict, star
         stream.write(json.dumps(line) + "\n")
 
 
+# FR-16.14: a session's time limit, counted from the start of the browser client.
+SESSION_BASE_SECONDS = 240
+MARROWGAR_SECONDS = 600   # TO BE DECIDED after one measured browser run of a lord_marrowgar plan
+
+
+def session_limit(plan: dict) -> float:
+    if "lord_marrowgar" in plan.get("fixtures", []):
+        return MARROWGAR_SECONDS
+    return SESSION_BASE_SECONDS + sum(s["value"] for s in plan.get("steps", []) if s["type"] == "wait")
+
+
+class _Watchdog:
+    """Ends the session's processes once its time limit passes (FR-16.14). Every blocked call on those
+    processes then fails; the session reports the time limit, not that follow-on error."""
+
+    def __init__(self, seconds: float, kill):
+        self.seconds, self._kill = seconds, kill
+        self.stage, self.fired = "client", False
+        self._timer = threading.Timer(seconds, self._expire)
+        self._timer.daemon = True
+
+    def mark(self, stage: str) -> None:
+        if not self.fired:
+            self.stage = stage
+
+    def _expire(self) -> None:
+        self.fired = True
+        self._kill()
+
+    def __enter__(self):
+        self._timer.start()
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self._timer.cancel()
+
+    def result(self) -> dict:
+        return {"status": "infrastructure_error", "stage": self.stage,
+                "error": f"session time limit ({self.seconds:g} s) exceeded"}
+
+
 def run_browser_session(cfg: Config, plan_path: Path, *, approve: bool = False, client_factory=None,
-                        credentials=None, checkout=check_checkout, entry: str = "cli") -> dict:
+                        credentials=None, checkout=check_checkout, entry: str = "cli",
+                        time_limit: float | None = None) -> dict:
     """Preview, or with approval run, the plan live; an approved run is logged (FR-6.12)."""
     if entry not in ENTRY_POINTS:
         raise ValueError(f"Unknown entry point {entry!r}")
     if not approve:
         return _run_browser_session(cfg, plan_path, approve=False, client_factory=client_factory,
-                                    credentials=credentials, checkout=checkout)
+                                    credentials=credentials, checkout=checkout, time_limit=time_limit)
     from datetime import datetime, timezone
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
     addons = _addons(load_plan(plan_path), plan_path)
     try:
         result = _run_browser_session(cfg, plan_path, approve=True, client_factory=client_factory,
-                                      credentials=credentials, checkout=checkout)
+                                      credentials=credentials, checkout=checkout, time_limit=time_limit)
     except Exception as exc:
         _log_run(plan_path, entry, addons, {"status": "infrastructure_error", "error": str(exc)}, started)
         raise
@@ -148,7 +191,7 @@ def run_browser_session(cfg: Config, plan_path: Path, *, approve: bool = False, 
 
 
 def _run_browser_session(cfg: Config, plan_path: Path, *, approve: bool, client_factory,
-                         credentials, checkout) -> dict:
+                         credentials, checkout, time_limit: float | None = None) -> dict:
     plan = load_plan(plan_path)
     addons = _addons(plan, plan_path)
     owners = tuple(a.name for a in addons)
@@ -208,8 +251,10 @@ def _run_browser_session(cfg: Config, plan_path: Path, *, approve: bool, client_
                      realm=(cfg.browser_auth_port, cfg.browser_world_port), logins=logins,
                      locale=cfg.browser_locale, chromium=cfg.browser_chromium)
     result = {"status": "infrastructure_error", **preview, "run_id": run_id, "evidence_dir": str(evidence_dir)}
+    watchdog = _Watchdog(time_limit or session_limit(plan), getattr(client, "close", lambda: None))
     try:
-        with client:
+        with watchdog, client:
+            watchdog.mark("deploy")
             for addon in (*addons, BRIDGE_SRC):
                 stage_addon(addon, client.addons_dir)
             if plan.get("member_addons"):
@@ -220,21 +265,31 @@ def _run_browser_session(cfg: Config, plan_path: Path, *, approve: bool, client_
                     target = client.wtf_dir / "Account" / account / "AddOns.txt"
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_text("".join(f"{name}: disabled\r\n" for name in off), encoding="utf-8", newline="")
+            watchdog.mark("login")
             for slot, page in pages.items():
                 client.wait_page(page)
                 client.enter_world(plan["character"] if slot == "main" else plan["member"], page=page)
-            result.update(_run(client, cfg, plan, owners, run_id, evidence_dir, pages, BRIDGE_VERSION))
+            result.update(_run(client, cfg, plan, owners, run_id, evidence_dir, pages, BRIDGE_VERSION,
+                               mark=watchdog.mark))
+            watchdog.mark("logout")
             for page in pages.values():
                 client.logout(page=page)
     except BrowserError as exc:
         result.update(status="infrastructure_error", error=str(exc))
+    except Exception:
+        if not watchdog.fired:
+            raise   # a killed process's follow-on error is replaced below
     finally:
+        if watchdog.fired:   # FR-16.14, NFR-1.5: never passed or failed after the limit
+            for key in ("test", "independent", "steps", "fixtures"):
+                result.pop(key, None)
+            result.update(watchdog.result())
         (evidence_dir / f"{run_id}.json").write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
     return result
 
 
 def _run(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...], run_id: str,
-         evidence_dir: Path, pages: dict[str, str], bridge_version: int) -> dict:
+         evidence_dir: Path, pages: dict[str, str], bridge_version: int, mark=lambda stage: None) -> dict:
     pids = {slot: int(page) for slot, page in pages.items()}
 
     def rpc(method, params, expected_pid=None):
@@ -244,6 +299,7 @@ def _run(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...]
     with ExitStack() as stack:
         peer = None
         if "master_loot" in plan.get("fixtures", []):
+            mark("fixture")
             from .loot_scenario import FixtureClient, master_loot_fixture
             fixture_client = FixtureClient(
                 rpc=rpc, pid=pids["main"], member_pid=pids.get("member"),
@@ -258,15 +314,19 @@ def _run(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...]
                         **_evidence(client, evidence_dir, run_id, pages)}
             peer = fixture.pop("peer", None)
             out["fixtures"] = {"master_loot": fixture}
-        return _judge(client, cfg, plan, owners, run_id, evidence_dir, pages, bridge_version, rpc, pids, peer, out)
+        return _judge(client, cfg, plan, owners, run_id, evidence_dir, pages, bridge_version, rpc, pids, peer, out,
+                      mark)
 
 
 def _judge(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...], run_id: str, evidence_dir: Path,
-           pages: dict[str, str], bridge_version: int, rpc, pids: dict, peer, out: dict) -> dict:
+           pages: dict[str, str], bridge_version: int, rpc, pids: dict, peer, out: dict,
+           mark=lambda stage: None) -> dict:
     """Steps, the bridge suite on every page and the independent checks (fixtures held open by the caller)."""
     from .bridge import bridge_run, judge
     from .plan_steps import StepFailed, run_steps
     if plan.get("steps"):
+        mark("steps")
+
         def screenshot(name, which="main"):
             suffix = "" if which == "main" else "-" + which
             return client.screenshot(evidence_dir / f"step-{name}{suffix}.png", page=pages[which])
@@ -277,6 +337,7 @@ def _judge(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ..
             return {**out, "status": "failed", "stage": "steps", "steps": getattr(exc, "log", []), "error": str(exc),
                     **_evidence(client, evidence_dir, run_id, pages)}
     reports = {}
+    mark("suite")
     for slot, page in pages.items():
         suite_id = run_id if slot == "main" else uuid.uuid4().hex[:12]
         try:

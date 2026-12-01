@@ -736,7 +736,10 @@ Linux) was removed. The entries keep their IDs and history.
   `--approve-fixtures`), and MUST refuse unless all pass. It MUST NOT rely on
   earlier result files, and MUST name the plans that failed. The plans of an
   addon are the plan files beside its folder whose `addon` is that addon.
-  *IMPLEMENTED (live: RaidWishlist 2.1.0, 2026-10-24, five plans passed, robinschweitz/wow-addons#7 and robinschweitz/raid-website#153): `test_release.py::test_a_failing_plan_stops_the_release_and_is_named`, `::test_an_infrastructure_error_counts_as_not_passed`, `::test_old_result_files_are_never_a_pass`, `::test_plans_of_an_addon_are_the_plan_files_beside_it_that_name_it`*
+  It MUST stop at the first `infrastructure_error` and name the plans it did
+  not run (a broken client or realm would fail them all); `failed` plans do
+  not stop it, so every failing check is shown (decided 2026-12-01).
+  *IMPLEMENTED (live: RaidWishlist 2.1.0, 2026-10-24, five plans passed, robinschweitz/wow-addons#7 and robinschweitz/raid-website#153): `test_release.py::test_a_failing_plan_stops_the_release_and_is_named`, `::test_an_infrastructure_error_counts_as_not_passed`, `::test_the_release_stops_at_the_first_infrastructure_error`, `::test_old_result_files_are_never_a_pass`, `::test_plans_of_an_addon_are_the_plan_files_beside_it_that_name_it`*
 - **FR-15.3** A released copy MUST NOT contain `tests/`, `.forge-runs/` or the
   test bridge.
   *IMPLEMENTED (live: RaidWishlist 2.1.0, 2026-10-24, five plans passed, robinschweitz/wow-addons#7 and robinschweitz/raid-website#153): `release.py::release_files`; `test_release.py::test_released_files_are_the_toc_its_files_and_the_readme`*
@@ -874,6 +877,18 @@ harder (ARCHITECTURE.md DR-10).
   fixtures as the real client, and MUST read the client files of the marked
   test copy (`[client] wow_dir`, SECURITY.md SC-006).
   *IMPLEMENTED (live: session `1870879b8c96`, 2026-12-01, wotlk-client `4e603e9`, `examples/RaidLedger-window-acceptance.json` passed headless, Forge's realm on 3724/8085, the marked test copy's files) (decided 2026-12-01)*
+- **FR-16.14** A live session MUST end within its time limit, counted from the
+  start of the browser client: 240 s plus the plan's total `wait` seconds (at
+  most 420 s, FR-5.3). A plan with the `lord_marrowgar` fixture gets 600 s;
+  its own allowance is `TO BE DECIDED` after one measured browser run. A
+  watchdog MUST then end every process the session started (FR-16.9) and the
+  session MUST return `infrastructure_error` with the stage that was running
+  and `session time limit (N s) exceeded`, never `passed` or `failed` and
+  never the follow-on error of a killed process (NFR-1.5). The waits that
+  have their own timeouts keep them; the watchdog is the backstop.
+  *IMPLEMENTED (2026-12-01): `browser_session.session_limit`, `_Watchdog`;
+  `test_browser_backend.py::test_session_time_limit_follows_the_plan`, `::test_a_hung_session_ends_at_its_time_limit_with_the_running_stage`. Not triggered live. Decided 2026-12-01 by the owner, after a
+  debate between Claude Opus and Fable; replaces the removed FR-7.7*
 
 ## Non-Functional Requirements
 
@@ -892,9 +907,11 @@ harder (ARCHITECTURE.md DR-10).
   cap (limits: SECURITY.md SC-008) MUST fail instead of hanging. *IMPLEMENTED: `test_offline.py::test_sandbox_blocks_host_access_and_infinite_loops`*
 - **NFR-1.5** Every unclear live outcome MUST fail closed as `failed` or
   `infrastructure_error`, never `passed`. *IMPLEMENTED: FR-6.5, FR-6.6*
-- **NFR-1.6** A session MUST NOT use the human's desktop for more than 10
-  minutes. Steps MAY wait at most 180 s in total.
-  *PARTIAL: FR-5.3; FR-7.7 is NOT IMPLEMENTED*
+- **NFR-1.6** A live session MUST end within its time limit (FR-16.14).
+  Steps MAY wait at most 180 s in total (FR-5.3).
+  *IMPLEMENTED (2026-12-01): FR-5.3, FR-16.14. Before: "MUST NOT use the
+  human's desktop for more than 10 minutes", written for the removed real
+  client (FR-7.7)*
 - **NFR-1.7** No speed target. The README's "milliseconds" and "sub-second"
   claims MUST be removed.
   *IMPLEMENTED: decided 2026-10-20; claims removed from `README.md` in
