@@ -461,7 +461,9 @@ stays is TO BE DECIDED (OQ-13).
   when it ends, so their bags never fill up from test runs. It removes only
   these item IDs, with the server's own `.additem <item> -<count>` on the
   selected character, and touches nothing else the characters own.
-  *PARTIAL (no live run yet): `agent_scenarios/loot_roll_test.go`
+  *IMPLEMENTED (live: browser session run `0480c30b93f3`, 2026-12-01, the fixture
+  log shows both removals and `RaidLedger-boe-popup-acceptance.json` passed
+  15/15): `agent_scenarios/loot_roll_test.go`
   (`removeFixtureItems`);
   `agent_scenarios/loot_check_test.go::TestItemCleanupSendsOnlyFixedRemovals`.
   Decided 2026-12-01 after `RaidLedger-boe-popup-acceptance.json`

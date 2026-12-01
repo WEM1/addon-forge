@@ -90,7 +90,7 @@ First pass (wotlk-client `dcd76e0`): 24 of 31 passed. After four client fixes
 | Plan | Result | Cause |
 |---|---|---|
 | `RaidLedger-calendar-acceptance.json` | failed, 7/16 | The plan's raid date (25.11.2026) has passed (PR #89 moves it); wotlk-client has no calendar functions yet |
-| `RaidLedger-boe-popup-acceptance.json` | failed, 11/15 (`975b2b35333f`) | wotlk-client: `GiveMasterLoot` sent row - 1 as the server's loot slot; Der Kratzer drops coin, so the handout went to the wrong slot. Fixed in wotlk-client after this run, not rerun yet |
+| `RaidLedger-boe-popup-acceptance.json` | passed, 15/15 (`0480c30b93f3`) | Earlier failures: `GiveMasterLoot` used row - 1 as the loot slot (fixed in wotlk-client), then the test character's bags were full from fixture runs (FR-10.18: the fixture now removes its own items) |
 
 None of the failures so far was a RaidLedger or RaidWishlist bug: each one was
 a wotlk-client gap. A handout that went nowhere raised no Lua error, so FR-16.8
