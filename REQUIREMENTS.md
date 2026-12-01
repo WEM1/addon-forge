@@ -128,7 +128,14 @@ handling, sandbox limits, loopback-only binding, input validation) are in
 - **FR-2.11** `forge check` MUST fail when a named top-level window of the
   addon (a frame created with `UIParent` as its parent) has no offline spec
   that fills it with full data and calls `forge.layoutIssues` on it.
-  *NOT IMPLEMENTED: decided 2026-10-21 (second question pass) (DESIGN.md readability rules)*
+  *IMPLEMENTED (2026-12-01): `validate.top_level_windows` (`CreateFrame(type,
+  "Name", UIParent)` in loaded Lua and `parent="UIParent"` in TOC-listed XML;
+  `GameTooltip` scanners are not windows) and `_layout_diagnostics` (a
+  `tests/*.spec.lua` must call `forge.layoutIssues` with that name);
+  `test_offline.py::test_every_window_needs_an_offline_layout_spec`;
+  `forge new` writes such a test, and ForgeClock and ForgeExample got one.
+  "Full data" cannot be checked statically: the spec's author fills the
+  window (DESIGN.md). Decided 2026-10-21 (second question pass)*
 
 ### 3. 3.3.5a API knowledge (`forge api`, `forge_api_lookup`)
 
