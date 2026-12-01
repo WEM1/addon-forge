@@ -1,0 +1,17 @@
+-- Offline layout spec for ForgeClock (DESIGN.md, REQUIREMENTS.md FR-2.11).
+test("the clock window fits its widest time and its title", function()
+    forge.stub("GetGameTime", function() return 23, 58 end)
+    forge.stub("date", function() return "59" end)
+    forge.advance(0.5)
+    expect(forge.findText("23:58:59")).toBeTruthy()
+    expect("ForgeClockFrame").toBeShown()
+    expect(forge.layoutIssues("ForgeClockFrame")).toEqual({})
+    forge.sketch("clock", "ForgeClockFrame")
+end)
+
+test("/forgeclock hide and show toggle the window", function()
+    forge.slash("/forgeclock hide")
+    expect("ForgeClockFrame").toBeHidden()
+    forge.slash("/forgeclock show")
+    expect("ForgeClockFrame").toBeShown()
+end)

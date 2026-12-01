@@ -93,6 +93,13 @@ test("/{lower} toggles the window", function()
     expect("{name}Frame").toBeShown()
 end)
 
+test("the window holds its longest text without overlap or overflow", function()
+    -- Fill the window with the longest real data it shows (DESIGN.md: long German names, 25 raiders).
+    expect(forge.text("{name}Status")).toBe("{name} ready")
+    expect(forge.layoutIssues("{name}Frame")).toEqual({{}})
+    forge.sketch("window", "{name}Frame")
+end)
+
 test("unknown subcommands print usage", function()
     forge.slash("/{lower} nope")
     expect(forge.lastChat()).toContain("/{lower} [toggle]")

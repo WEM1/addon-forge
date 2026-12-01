@@ -161,6 +161,42 @@ def _bridge_diagnostics(rel: str, accesses) -> list[Diagnostic]:
     return found
 
 
+# Top-level windows (FR-2.11, DESIGN.md): named frames whose parent is UIParent. Hidden scanners such as
+# a GameTooltip used to read item data are not windows.
+_LUA_WINDOW = re.compile(r"""CreateFrame\(\s*["'](\w+)["']\s*,\s*["'](\w+)["']\s*,\s*UIParent\b""")
+_XML_WINDOW = re.compile(r"""<(\w+)\b[^>]*?\bname\s*=\s*["'](\w+)["'][^>]*?\bparent\s*=\s*["']UIParent["']""")
+_NOT_WINDOWS = {"GameTooltip", "Cooldown", "Model", "PlayerModel", "MessageFrame"}
+
+
+def top_level_windows(directory: Path, files: list[Path]) -> dict[str, str]:
+    """Named windows the client-loaded files create on UIParent: name -> 'file:line'."""
+    found: dict[str, str] = {}
+    for path in files:
+        text = path.read_text(encoding="utf-8-sig", errors="replace")
+        pattern = _LUA_WINDOW if path.suffix.lower() == ".lua" else _XML_WINDOW
+        for match in pattern.finditer(text):
+            kind, name = match.group(1), match.group(2)
+            if kind not in _NOT_WINDOWS:
+                line = text.count("\n", 0, match.start()) + 1
+                found.setdefault(name, f"{path.relative_to(directory).as_posix()}:{line}")
+    return found
+
+
+def _layout_diagnostics(directory: Path, files: list[Path]) -> list[Diagnostic]:
+    windows = top_level_windows(directory, files)
+    if not windows:
+        return []
+    specs = "\n".join(p.read_text(encoding="utf-8-sig", errors="replace")
+                      for p in sorted((directory / "tests").glob("*.spec.lua")))
+    out = []
+    for name, where in sorted(windows.items()):
+        if not re.search(rf"""layoutIssues\(\s*(["']?){name}\1\s*[,)]""", specs):
+            out.append(Diagnostic("error", f"{where}: window {name} has no offline layout spec; add a test "
+                                           f"that fills it with full data and expects "
+                                           f"forge.layoutIssues(\"{name}\") to be empty (DESIGN.md, FR-2.11)"))
+    return out
+
+
 def check_addon(directory: Path) -> list[Diagnostic]:
     directory = directory.resolve()
     diagnostics: list[Diagnostic] = []
@@ -205,6 +241,8 @@ def check_addon(directory: Path) -> list[Diagnostic]:
     if directory != FORGE_BRIDGE:   # the bridge itself defines what it checks for
         for lua, (rel, accesses) in parsed.items():
             diagnostics += _bridge_diagnostics(rel, accesses)
+    xml_files = [p for p in toc.files if p.suffix.lower() == ".xml"]
+    diagnostics += _layout_diagnostics(directory, [p for p in order if p in parsed] + xml_files)
     if not lua_files:
         diagnostics.append(Diagnostic("warning", "No Lua files found"))
     if dump is None:

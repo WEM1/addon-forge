@@ -157,7 +157,9 @@ cuts long single-line text; `SetMaxLines` does not exist.
   scrolls with the mouse wheel; RaidWishlist shows 17 rows.
 - Lay windows out for real data: 25 raiders, long German player, item and
   creature names, and many items. Specs set that data up and run
-  `forge.layoutIssues` and `forge.sketch` on it (FR-4.7, FR-4.8).
+  `forge.layoutIssues` and `forge.sketch` on it (FR-4.7, FR-4.8). `forge
+  check` fails for a named window on `UIParent` that no spec checks with
+  `forge.layoutIssues` (FR-2.11).
 - When a region is removed or resized, re-anchor its neighbours so that no
   gap stays behind.
 - A window can be moved by dragging and toggled by its slash command (the

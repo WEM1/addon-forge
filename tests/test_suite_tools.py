@@ -24,7 +24,7 @@ def test_scaffold_passes_static_offline_and_plan_validation(tmp_path):
     assert is_valid(check_addon(addon)), check_addon(addon)
     result = run_specs(addon)
     assert result["status"] == "passed", result
-    assert result["tests"] == 4
+    assert result["tests"] == 5   # includes the layout test that FR-2.11 requires
     plan = load_plan(Path(made["plan"]))
     assert {c["type"] for c in plan["checks"]} >= {"frame_visible", "global_equals", "no_lua_errors"}
     with pytest.raises(FileExistsError):

@@ -305,7 +305,7 @@ test("reload", function() forge.reload() forge.sketch("after-reload", "ProbeFram
 
 
 ALLOWED_BRIDGE_USE = """
-local frame = CreateFrame("Frame", "ProbeFrame", UIParent)
+local frame = CreateFrame("Frame", "ProbeFrame")
 if ForgeTestBridge and ForgeTestBridge.RegisterFrame then
     ForgeTestBridge:RegisterFrame("ProbeFrame", frame)
 end
@@ -375,3 +375,33 @@ def test_precompiled_bytecode_is_refused_by_check_and_spec(tmp_path):
     result = run_specs(other)
     assert result["status"] == "failed"
     assert any("precompiled Lua bytecode is not allowed" in e for run in result["runs"] for e in run["load_errors"])
+
+
+def test_every_window_needs_an_offline_layout_spec(tmp_path):
+    """FR-2.11, DESIGN.md: a named window on UIParent needs a spec that runs forge.layoutIssues on it."""
+    def errors(files):
+        root = tmp_path / f"case{len(list(tmp_path.iterdir()))}"
+        (root / "tests").mkdir(parents=True)
+        lua = [n for n in files if n.endswith(".lua") and not n.startswith("tests/")]
+        xml = [n for n in files if n.endswith(".xml")]
+        (root / "Probe.toc").write_text("## Interface: 30300\n" + "\n".join(xml + lua) + "\n", encoding="utf-8")
+        for name, body in files.items():
+            (root / name).write_text(body, encoding="utf-8")
+        return [d.message for d in check_addon(root) if d.severity == "error"]
+
+    window = 'local f = CreateFrame("Frame", "ProbeWindow", UIParent)\n'
+    found = errors({"Core.lua": window})
+    assert len(found) == 1 and found[0].startswith("Core.lua:1: window ProbeWindow has no offline layout spec")
+    assert errors({"Core.lua": window,
+                   "tests/ui.spec.lua": 'test("x", function() expect(forge.layoutIssues("ProbeWindow")).toEqual({}) end)\n'}) == []
+    assert errors({"Core.lua": window,
+                   "tests/ui.spec.lua": "test('x', function() forge.layoutIssues(ProbeWindow, 2) end)\n"}) == []
+    # Naming another window, or only the screen, does not cover this one.
+    assert errors({"Core.lua": window,
+                   "tests/ui.spec.lua": 'forge.layoutIssues("ProbeWindowList") forge.layoutIssues(UIParent)\n'})
+    # Hidden scanners and unnamed or child frames are not windows.
+    assert errors({"Core.lua": 'CreateFrame("GameTooltip", "ProbeScan", UIParent, "GameTooltipTemplate")\n'
+                               'CreateFrame("Frame", nil, UIParent)\nCreateFrame("Button", "ProbeBtn", ProbeX)\n'}) == []
+    # XML windows count too.
+    xml = '<Ui><Frame name="ProbeXml" parent="UIParent" hidden="true"/></Ui>\n'
+    assert any("window ProbeXml" in e for e in errors({"Probe.xml": xml, "Core.lua": "local x = 1\n"}))
