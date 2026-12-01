@@ -173,14 +173,17 @@ def _trade_to_peer(item_id: int, peer, lua, sleep) -> str:
 
 
 def run_steps(steps: list[dict], pid: int, *, rpc=None, sleep=time.sleep, peer=None,
-              screenshot=None, pids: dict | None = None, press_click=None) -> list[dict]:
+              screenshot=None, pids: dict | None = None, press_click=None,
+              hardware_click=None) -> list[dict]:
     """Run steps in order; stop at the first one the client did not perform.
 
     `peer` is the master_loot fixture's bot (peer_roll, peer_trade, peer_say); `screenshot`
     saves a client window under a name and returns the file path; `press_click`
     sends the hardware_click chord to a client's window. In a
     two-player plan `pids` maps "member" to the second client's process, and a
-    step with "client": "member" runs there.
+    step with "client": "member" runs there. `hardware_click(name, lua, client)`
+    replaces the key-binding press where the backend clicks for real itself
+    (the browser backend, FR-16.6).
     """
     rpc = rpc or request  # resolved at call time so the transport can be replaced
     pids = {"main": pid, **(pids or {})}
@@ -212,6 +215,8 @@ def run_steps(steps: list[dict], pid: int, *, rpc=None, sleep=time.sleep, peer=N
                     result = "ok"
                 except (OSError, RuntimeError) as exc:
                     result = f"screenshot_failed:{type(exc).__name__}"
+        elif kind == "hardware_click" and hardware_click is not None:
+            result = hardware_click(value, lua, client)
         elif kind == "hardware_click":
             if press_click is None:
                 result = "no_hardware_input"

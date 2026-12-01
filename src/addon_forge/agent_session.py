@@ -4,6 +4,9 @@ from .config import Config
 from .scenario_plan import load_plan
 
 def run_session(cfg: Config, plan_path: Path, *, approve: bool = False):
+    if cfg.automation_backend == "browser":
+        from .browser_session import run_browser_session
+        return run_browser_session(cfg, plan_path, approve=approve)
     plan = load_plan(plan_path)
     observer = plan.get("observer", "bridge")
     if observer == "sdk" and cfg.automation_backend != "wowcontrol":

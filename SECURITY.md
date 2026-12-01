@@ -429,7 +429,7 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   rejected or judged as owned.
 
 **SC-027 - Browser client on loopback, fixed input only**
-- **Status:** PLANNED
+- **Status:** ACTIVE
 - **Rule:** The browser backend (FR-16) MUST bind the `wotlk-client` gateway
   and web server to `127.0.0.1` and refuse to start them on another address.
   It MUST send the page only the fixed step templates of SC-004 and the
@@ -441,11 +441,13 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   `wotlk-client` checkout MUST be at the pinned commit with no local changes
   (FR-16.1). Forge reads the user's client files through the gateway only and
   never copies them.
-- **Enforcement:** `browser_client` (not built).
+- **Enforcement:** `browser_client.BrowserClient` (`COMMANDS`, loopback ports, child environments),
+  `browser_client.check_checkout`; wotlk-client refuses ADDONS_DIR/WTF_DIR and --agent on a
+  non-loopback address (`src/gateway/config.ts`).
 - **Evidence:** FR-16.1, FR-16.4, FR-16.9; TB-9.
-- **Verification:** tests that a non-loopback host, an unpinned or dirty
-  checkout, and a non-template command are refused, and that the password is
-  absent from argv, files and logs.
+- **Verification:** `tests/test_browser_backend.py::test_processes_get_loopback_and_passwords_only_in_the_gateway_environment`,
+  `::test_an_unpinned_or_changed_checkout_is_refused`,
+  `::test_a_full_run_judges_the_bridge_report_and_logs_out` (no password in the result file).
 
 ## Open Security Decisions
 

@@ -65,6 +65,10 @@ def make_parser():
     tunnel.add_argument("--port", type=int, default=22)
     realmlist = sub.add_parser("realmlist", help="Back up and point WoW at SSH-tunneled local realm")
     realmlist.add_argument("--locale")
+    browser = sub.add_parser("browser", help="The browser backend: wotlk-client in a headless Chromium (FR-16)")
+    browser.add_argument("action", choices=["setup"])
+    browser.add_argument("--approve-local-setup", action="store_true", help="Clone, install and generate; without it only preview")
+    browser.add_argument("--install-prereqs", action="store_true", help="Opt in to winget Node and pip pefile when missing")
     local = sub.add_parser("local-realm", help="Set up a separate local AzerothCore test realm")
     local.add_argument("action", choices=["setup", "start", "status", "logs", "console", "stop", "create-account",
                                           "create-member"])
@@ -223,6 +227,12 @@ def main(argv=None) -> int:
             result = run_realm_smoke(root, scenario=args.scenario, approve=args.approve_fixtures)
             print(json.dumps(result, indent=2))
             return 0 if result["status"] in ("plan_only", "passed") else 1
+        if args.command == "browser":
+            from .browser_setup import setup as browser_setup
+            result = browser_setup(load_config(args.config), approve=args.approve_local_setup,
+                                   install_prereqs=args.install_prereqs)
+            print(json.dumps(result, indent=2))
+            return 0 if result["status"] in ("plan_only", "ready") else 1
         if args.command == "local-realm":
             from .local_realm import setup, operate, start_existing
             realm = args.realm_dir or (Path.cwd().parent / "azerothcore-wotlk")

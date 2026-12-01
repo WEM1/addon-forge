@@ -140,6 +140,9 @@ def release(cfg: Config, addon: Path, *, approve: bool = False, session=None, sy
     """Preview (default) or run a release of `addon`; see the module docstring."""
     addon = addon.resolve()
     name = addon.name
+    if cfg.automation_backend == "browser":
+        # A browser-client pass is not a real-client pass (FR-16.12).
+        raise ValueError('forge release runs on the real client; set automation_backend = "wowcontrol"')
     if cfg.release_addons_repo is None:
         raise ValueError("Set [release] addons_repo (your wow-addons checkout) in forge.local.toml")
     if not is_valid(check_addon(addon)):

@@ -691,7 +691,7 @@ harder (ARCHITECTURE.md DR-10).
   `wotlk-client` at the commit Forge pins, and MUST refuse a checkout at
   another commit or with local changes, naming both commits. Forge copies no
   code of it.
-  *NOT IMPLEMENTED: decided 2026-12-01*
+  *PARTIAL: `browser_client.check_checkout`; `tests/test_browser_backend.py::test_an_unpinned_or_changed_checkout_is_refused`. No live run (decided 2026-12-01)*
 - **FR-16.2** The browser client MUST load third-party add-ons from a folder
   that Forge names, as the 12340 client does: the TOC fields of 3.3.5a
   (`Interface`, `Title`, `Notes`, `Author`, `Version`, `Dependencies` and
@@ -723,13 +723,13 @@ harder (ARCHITECTURE.md DR-10).
   account with vault credentials, enter the plan's character, and verify the
   world identity (FR-7.4), without starting `Wow.exe` or touching the
   desktop.
-  *NOT IMPLEMENTED: decided 2026-12-01*
+  *PARTIAL: `browser_client.BrowserClient`, `browser_session.run_browser_session`; `tests/test_browser_backend.py::test_a_full_run_judges_the_bridge_report_and_logs_out`, `::test_processes_get_loopback_and_passwords_only_in_the_gateway_environment` (a fake client). No live run (decided 2026-12-01)*
 - **FR-16.5** The session MUST deploy the plan's addons and the test bridge
   into the add-on folder of FR-16.2 with the same validation as FR-9.1 and
   never into the real client. After a change to an addon's Lua or XML content
   it MUST reload the interface; it MUST restart the page only when a TOC or
   the list of files changed.
-  *NOT IMPLEMENTED: decided 2026-12-01*
+  *PARTIAL: `browser_client.stage_addon`; each session starts fresh, so the reload after a change is not used yet (wotlk-client's `ReloadUI` is built, not verified live) (decided 2026-12-01)*
 - **FR-16.6** The browser backend MUST run the same plans as the real client
   and judge them the same way (FR-6.3, FR-6.5, FR-6.10): steps as the fixed
   Lua templates of FR-6.8 through the client's automation interface,
@@ -737,27 +737,27 @@ harder (ARCHITECTURE.md DR-10).
   input path, the bridge suite and its v3 report, and the same checks. A
   plan element the backend cannot perform yet MUST be refused before the run
   with `infrastructure_error` naming it, never skipped.
-  *NOT IMPLEMENTED: decided 2026-12-01*
+  *PARTIAL: `browser_session.unsupported`, `browser_hardware_click`; `tests/test_browser_backend.py::test_unsupported_plan_parts_are_refused_before_any_process`. No live run (decided 2026-12-01)*
 - **FR-16.7** The session MUST save as evidence in `.forge-runs/` the result
   JSON, an end screenshot, the `screenshot` step images and the client's Lua
   errors, and the result MUST name the backend (`browser`) and the
   `wotlk-client` commit.
-  *NOT IMPLEMENTED: decided 2026-12-01*
+  *PARTIAL: `browser_session._evidence`; fake-client test only (decided 2026-12-01)*
 - **FR-16.8** A call to an API that the browser client lacks MUST raise a Lua
   error naming the function (`<name> is not implemented in wotlk-client`), not
   do nothing. A run whose owned errors include such an error MUST end as
   `infrastructure_error` naming the functions, because it says nothing about
   the addon.
-  *NOT IMPLEMENTED: decided 2026-12-01*
+  *PARTIAL: wotlk-client `src/client/ClientApi.ts` (methods and placeholder stubs not covered); `tests/test_browser_backend.py::test_a_missing_client_api_is_an_infrastructure_error` (decided 2026-12-01)*
 - **FR-16.9** The session MUST end the Chromium, web server and gateway
   processes it started, also on failure and on Ctrl+C, and MUST NOT end any
   process it did not start.
-  *NOT IMPLEMENTED: decided 2026-12-01*
+  *PARTIAL: `BrowserClient.close` (only its own process trees); no live run (decided 2026-12-01)*
 - **FR-16.10** A two-player plan (`member`) MUST run its second client as a
   second page with the `member` vault credentials, and its own SavedVariables.
   Several browser sessions MAY run at once, each with its own ports, profile
   and folders.
-  *NOT IMPLEMENTED: decided 2026-12-01*
+  *PARTIAL: second page per member; `tests/test_browser_backend.py::test_member_plans_use_a_second_page_and_its_addon_list`. No live run (decided 2026-12-01)*
 - **FR-16.11** `forge browser setup` MUST, without `--approve-local-setup`,
   only report what it would do. With approval it MUST check Node (and
   install it only with `--install-prereqs`), install the `wotlk-client`
@@ -765,15 +765,15 @@ harder (ARCHITECTURE.md DR-10).
   that `CLIENT_DIR` holds a 3.3.5a client with the plan locales, and check
   that the realm answers. It MUST NOT write client files, passwords or the
   gateway `.env` into Git.
-  *NOT IMPLEMENTED: decided 2026-12-01*
+  *PARTIAL: `browser_setup.setup`, `forge browser setup`; preview and refusal tests only, never run live (decided 2026-12-01)*
 - **FR-16.12** A browser-backend pass MUST NOT count as a real-client pass:
   `forge release` (FR-15.2) keeps running real-client sessions.
-  *NOT IMPLEMENTED: decided 2026-12-01*
+  *IMPLEMENTED: `release.release`; `tests/test_browser_backend.py::test_release_refuses_the_browser_backend` (decided 2026-12-01)*
 - **FR-16.13** The browser backend MUST log into Forge's own local realm
   (`[realm]` in `forge.local.toml`, FR-11.1), with the same test accounts and
   fixtures as the real client, and MUST read the client files of the marked
   test copy (`[client] wow_dir`, SECURITY.md SC-006).
-  *NOT IMPLEMENTED: decided 2026-12-01 (OQ-12)*
+  *PARTIAL: `[browser] auth_port`/`world_port` default to Forge's realm; no live run (decided 2026-12-01)*
 
 ## Non-Functional Requirements
 
