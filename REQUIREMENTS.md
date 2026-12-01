@@ -186,8 +186,14 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   OnUpdate only for visible frames, OnShow/OnHide on visibility changes,
   FontString text rules, FontString justification (`GetJustifyH`/`GetJustifyV`
   read back what was set, upper-case, defaulting to `CENTER`/`MIDDLE`; an
-  unknown value is a usage error), and events the client lacks never delivered.
-  *IMPLEMENTED: `test_offline.py::test_emulation_matches_the_audited_client_behaviour`,
+  unknown value is a usage error), events the client lacks never delivered, and
+  `EditBox:SetText` running `OnTextChanged(self, false)` in the box's next
+  frame update (after its OnUpdate, only while it is shown) and not at all for
+  the text the box already holds (Wow.exe 0x975e80, 0x966580, 0x965460;
+  wotlk-client `src/ui/methods.ts`; added 2026-12-01, the emulator ran it
+  inside `SetText`).
+  *IMPLEMENTED: `test_offline.py::test_emulation_matches_the_audited_client_behaviour`
+  (the deferred text change: `tests/emulation/ClientFidelity/tests/text.spec.lua`),
   `::test_onupdate_runs_only_for_visible_frames`,
   `::test_events_the_client_lacks_are_ignored_and_reported`,
   `::test_decompiled_event_table_blocks_unlisted_events_in_offline_addon_specs`*
@@ -346,8 +352,17 @@ handling, sandbox limits, loopback-only binding, input validation) are in
 - **FR-6.8** Steps MUST run as fixed Lua templates over the SDK, stop at the
   first failing step, and return a step log. `hardware_click` MUST bind a
   fixed unused key to the frame, press it with real input and restore the
-  previous binding, even on failure.
-  *Since 2026-12-01 (OQ-13) steps go through the browser client's automation (FR-16.6), and `hardware_click` is a real mouse click there; the key-binding press over the SDK was removed. Before: IMPLEMENTED (live): `test_agent_workflow.py::test_step_runner_sends_fixed_lua_and_stops_on_failure`,
+  previous binding, even on failure. A `paste` step MUST end only after the
+  client ran the edit box's `OnTextChanged` (its next frame, FR-4.4), as it has
+  before a player's next click, and MUST fail with `no_text_changed` when that
+  does not happen within 2 s; pasting the text the box already holds ends at
+  once (added 2026-12-01: `RaidLedger-park-self` failed twice, runs
+  `af8a30acabea` and `0ba1966e4667`, because the next step's click reached an
+  Award button the pasted name had not enabled yet).
+  *Paste wait (2026-12-01, offline only; not run live yet):
+  `plan_steps._await_text_change`;
+  `test_agent_workflow.py::test_paste_step_ends_after_the_client_ran_the_boxs_text_change`.
+  Since 2026-12-01 (OQ-13) steps go through the browser client's automation (FR-16.6), and `hardware_click` is a real mouse click there; the key-binding press over the SDK was removed. Before: IMPLEMENTED (live): `test_agent_workflow.py::test_step_runner_sends_fixed_lua_and_stops_on_failure`,
   `::test_hardware_click_binds_presses_and_restores_the_key`,
   `::test_hardware_click_fails_without_a_click_and_still_restores`*
 - **FR-6.9** In a two-player plan, the system MUST run the bridge suite on both
