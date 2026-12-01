@@ -59,3 +59,14 @@ test("a taller window shows the whole list and a taller attendance field", funct
     expect(forge.layoutIssues("RaidLedgerFrame")).toEqual({})
     expect(#forge.errors()).toBe(0)
 end)
+
+test("FR-RL-037 the German whisper switch fits with LISTE and ALLE", function()
+    forge.drag("RaidLedgerResize", -200, 140)    -- back to the default size
+    forge.click("RaidLedgerWhisperInvites")
+    expect(forge.text("RaidLedgerWhisperInvites")).toBe("FLÜSTER-EINLADUNG: LISTE")
+    expect(forge.layoutIssues("RaidLedgerFrame")).toEqual({})
+    forge.click("RaidLedgerWhisperInvites")
+    expect(forge.text("RaidLedgerWhisperInvites")).toBe("FLÜSTER-EINLADUNG: ALLE")
+    forge.sketch("raid-tab-whisper-all", "RaidLedgerFrame")
+    expect(forge.layoutIssues("RaidLedgerFrame")).toEqual({})
+end)
