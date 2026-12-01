@@ -32,9 +32,12 @@ addon, or change the test pipeline.
 
 ## Building and repairing addons
 
-- Prefer the `addon-forge` MCP tools over shell commands. CLI equivalents:
-  `.venv\Scripts\forge.exe new|check|spec|api lookup` and
-  `.venv\Scripts\forge.exe --config forge.local.toml agent run-plan|session PLAN`.
+- Prefer the `addon-forge` MCP tools over shell commands; `forge_test` first.
+  CLI equivalents: `.venv\Scripts\forge.exe test <Addon>` (check + offline
+  specs + the addon's live plans; `--live --approve-fixtures` runs them),
+  `new|check|spec|api lookup`, and `agent session PLAN`. `forge.local.toml` is
+  the default config when it exists. A new user starts at
+  `docs/getting-started.md`.
 - Loop: scaffold -> acceptance plan -> offline specs -> `forge check` ->
   `forge spec` -> plan preview -> live run (REQUIREMENTS.md sections 1-7).
 - Write the acceptance plan beside the addon folder before repair loops, with

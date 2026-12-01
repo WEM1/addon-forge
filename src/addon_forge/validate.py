@@ -247,7 +247,7 @@ def check_addon(directory: Path) -> list[Diagnostic]:
         diagnostics.append(Diagnostic("warning", "No Lua files found"))
     if dump is None:
         diagnostics.append(Diagnostic("info", "No 3.3.5a client global dump; only known-modern APIs are "
-                                              "checked. Run 'forge api dump' once for full coverage."))
+                                              "checked (a recorded client dump in wow/api/ would add unknown-global warnings)."))
     return diagnostics
 
 

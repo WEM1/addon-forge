@@ -375,7 +375,7 @@ def _exists(name: str, path: Path | None, codex: Path | None, decomp: Path | Non
         if decomp_methods is not None:
             return {"name": name, "exists": method in decomp_methods, "source": "wowdecomp-12340"}
         return {"name": name, "exists": None, "source": "unknown",
-                "hint": "No method dump or decompiled type for this widget; run 'forge api dump'"}
+                "hint": "No method dump or decompiled type for this widget; test the call in a live plan"}
     if name in MODERN_EVENTS:
         return {"name": name, "kind": "event", "exists": False, "source": "builtin",
                 "hint": MODERN_EVENTS[name]}
@@ -397,7 +397,7 @@ def _exists(name: str, path: Path | None, codex: Path | None, decomp: Path | Non
     if name in LUA51_GLOBALS:
         return {"name": name, "exists": True, "source": "builtin"}
     return {"name": name, "exists": None, "source": "unknown",
-            "hint": "Not a native API in the local decompilation; run 'forge api dump' for FrameXML and runtime globals"}
+            "hint": "Not a native API in the local decompilation; it may be a FrameXML global: test it in a live plan"}
 
 
 ENTRY = re.compile(r"(?:[A-Za-z]{2,32}:)?[A-Za-z_][A-Za-z0-9_]{0,99}")
