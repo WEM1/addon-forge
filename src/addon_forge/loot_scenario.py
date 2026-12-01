@@ -11,12 +11,29 @@ import tempfile
 import time
 from pathlib import Path
 
-from .agent_realm import _preflight
-from .peer_scenario import _fixture_env
+from .agent_realm import _go_environment, _preflight
 from .scenario_plan import SAY_TEXT
-from .windows_client import WindowsAPI, _client_binary, WindowsClientController
-from .win_login import _test_copy
-from .wowcontrol import CHARACTER, request, reset_idle_timer
+
+CHARACTER = re.compile(r"[A-Za-z]{2,12}\Z")
+
+
+def _fixture_env(password: str, port: int, target: str, folder: Path, peers: int = 1) -> dict:
+    """The Go fixture's environment: the loopback realm only, no soft passes (SECURITY.md SC-014)."""
+    env = _go_environment()
+    env.pop("E2E_ALLOW_SOFT_PASS", None)
+    env.update({
+        "E2E_AUTH_ADDR": "127.0.0.1:3724",
+        "E2E_AUTH_DSN": f"root:{password}@tcp(127.0.0.1:{port})/acore_auth",
+        "E2E_CHAR_DSN": f"root:{password}@tcp(127.0.0.1:{port})/acore_characters",
+        "E2E_WORLD_DSN": f"root:{password}@tcp(127.0.0.1:{port})/acore_world",
+        "FORGE_TARGET_CHARACTER": target,
+        "FORGE_PEER_COUNT": str(peers),
+        "FORGE_PEER_READY": str(folder / "ready.json"),
+        "FORGE_PEER_RELEASE": str(folder / "release"),
+        "FORGE_PEER_LEAVE": str(folder / "request-leave"),
+        "FORGE_PEER_LEFT": str(folder / "left"),
+    })
+    return env
 
 # TargetUnit/InteractUnit are protected in 3.3.5 and the creature name is
 # localized, so success is only claimed once the real loot window has items.
@@ -41,24 +58,12 @@ def _target_code(name: str) -> str:
             "return (UnitExists('target') and UnitIsDead('target')) and 1 or 0")
 
 
-INTERACT_KEY = "CTRL-SHIFT-F12"
-BIND_CODE = (f"local prev = GetBindingAction('{INTERACT_KEY}') or '' "
-             f"SetBinding('{INTERACT_KEY}', 'INTERACTTARGET') return prev")
-
-
-def _restore_code(previous: str) -> str:
-    if previous:
-        return f"SetBinding('{INTERACT_KEY}', {json.dumps(previous)}) return true"
-    return f"SetBinding('{INTERACT_KEY}') return true"
-
-
-def _open_corpse(names: list[str], pid: int, *, rpc=request, press_key=None, interact=None,
+def _open_corpse(names: list[str], pid: int, *, rpc, interact=None,
                  loot_timeout: float = 5) -> tuple[str | None, int]:
     """Target the corpse by each candidate name, then open its loot. Returns (name, items).
 
-    Lua InteractUnit is tried first; it needs a hardware event, so the fallback
-    temporarily binds one fixed chord to INTERACTTARGET, presses it once in the
-    verified WoW window and restores the previous binding.
+    Lua InteractUnit is tried first; it needs a hardware event, so the fallback is
+    the backend's real right click on the targeted unit (`interact`).
     """
     targeted = None
     for name in names:
@@ -69,35 +74,20 @@ def _open_corpse(names: list[str], pid: int, *, rpc=request, press_key=None, int
     if targeted is None:
         raise RuntimeError(f"Could not target the fixture corpse by any of {names} "
                            "(TargetUnit blocked as protected, wrong localized name, or out of range)")
-    # Lua numbers arrive from the SDK as JSON floats (1.0), not ints.
+    # Lua numbers arrive as JSON floats (1.0), not ints.
     opened = lambda n: isinstance(n, (int, float)) and not isinstance(n, bool) and n > 0
     rpc("lua.evaluate", {"code": "InteractUnit('target') return true"}, expected_pid=pid)
     items = _poll_lua(LOOT_OPEN_CODE, pid, opened, timeout=min(loot_timeout, 2), rpc=rpc)
     if opened(items):
         return targeted, int(items)
-    if interact is not None:
-        # A backend that clicks the targeted unit for real itself (the browser client's right click).
-        interact()
-        items = _poll_lua(LOOT_OPEN_CODE, pid, opened, timeout=loot_timeout, rpc=rpc)
-        if not opened(items):
-            raise RuntimeError(f"Targeted corpse {targeted!r}, but neither InteractUnit nor a right click "
-                               "on it opened loot (out of range or corpse not lootable)")
-        return targeted, int(items)
-    if press_key is None:
+    if interact is None:
         raise RuntimeError(f"Targeted corpse {targeted!r}, but InteractUnit did not open loot "
-                           "and no interact key fallback is available")
-    bound = rpc("lua.evaluate", {"code": BIND_CODE}, expected_pid=pid)
-    previous = bound.get("result") if bound.get("ok") is True else None
-    if not isinstance(previous, str) or not re.fullmatch(r"[A-Za-z0-9_: -]{0,64}", previous):
-        raise RuntimeError("Could not bind the temporary interact key; nothing was pressed")
-    try:
-        press_key()
-        items = _poll_lua(LOOT_OPEN_CODE, pid, opened, timeout=loot_timeout, rpc=rpc)
-    finally:
-        rpc("lua.evaluate", {"code": _restore_code(previous)}, expected_pid=pid)
+                           "and the backend cannot click the unit")
+    interact()
+    items = _poll_lua(LOOT_OPEN_CODE, pid, opened, timeout=loot_timeout, rpc=rpc)
     if not opened(items):
-        raise RuntimeError(f"Targeted corpse {targeted!r}, but neither InteractUnit nor the "
-                           f"{INTERACT_KEY} interact key opened loot (out of range or corpse not lootable)")
+        raise RuntimeError(f"Targeted corpse {targeted!r}, but neither InteractUnit nor a right click "
+                           "on it opened loot (out of range or corpse not lootable)")
     return targeted, int(items)
 
 
@@ -111,7 +101,7 @@ VISIBLE_POPUPS_CODE = ("local t = {} for i = 1, 4 do local f = _G['StaticPopup' 
 POPUP_NAME = re.compile(r"StaticPopup[1-4]")
 
 
-def _accept_invite(pid: int, *, rpc=request, screenshot=None, timeout: float = 10):
+def _accept_invite(pid: int, *, rpc, screenshot=None, timeout: float = 10):
     """Accept the fixture's party invite in whichever popup slot holds it."""
     name = _poll_lua(FIND_INVITE_CODE, pid, lambda n: isinstance(n, str) and bool(POPUP_NAME.fullmatch(n)),
                      timeout=timeout, rpc=rpc)
@@ -127,7 +117,7 @@ def _accept_invite(pid: int, *, rpc=request, screenshot=None, timeout: float = 1
     return image
 
 
-def _leave_party(pid: int, *, rpc=request) -> None:
+def _leave_party(pid: int, *, rpc) -> None:
     """Best-effort cleanup so no fixture bot stays in the GUI character's party."""
     try:
         rpc("lua.evaluate", {"code": LEAVE_PARTY_CODE}, expected_pid=pid)
@@ -162,7 +152,7 @@ def _wait_for_status(path: Path, status: str, proc, *, timeout: float, clock=tim
         sleep(0.2)
 
 
-def _poll_lua(code: str, pid: int, accept, *, timeout: float, rpc=request):
+def _poll_lua(code: str, pid: int, accept, *, timeout: float, rpc):
     """Poll a constant Lua expression until ``accept(result)``; return the last result."""
     until = time.monotonic() + timeout
     result = None
@@ -258,7 +248,7 @@ PLAN = {"fixture": "master_loot", "changes": [
     "Keeps the real master-loot window open while the plan's bridge suite runs",
     "Lets peer_roll / peer_trade / peer_say plan steps make the bot /rnd, accept a trade "
     "or say a checked text (with an item link it builds) in party chat"],
-    "limitations": ["Uses SDK game-thread Lua for invite acceptance",
+    "limitations": ["Uses the client's Lua channel for invite acceptance",
                     "Targets the corpse by its client-locale name (from the world DB) with protected "
                     "TargetUnit; opens loot with InteractUnit or, failing that, one press of a "
                     "temporarily bound CTRL-SHIFT-F12 interact key (previous binding restored)",
@@ -286,46 +276,23 @@ def fixture_plan(*, boe: bool = False) -> dict:
 
 @dataclass
 class FixtureClient:
-    """What the fixture does on the game clients, per backend: fixed Lua (`rpc`, SDK-shaped, routed
-    by `pid`); opening the targeted corpse when Lua InteractUnit cannot (`press_interact` binds and
-    presses a key on Windows, `interact` clicks the unit for real in the browser client);
-    screenshots; the idle reset."""
+    """What the fixture does on the game clients: fixed Lua (`rpc`, SDK-shaped, routed by `pid`),
+    the real right click on the targeted unit when Lua InteractUnit cannot open it (`interact`),
+    and screenshots."""
 
     rpc: object
     pid: int
     member_pid: int | None
     screenshot: object                      # (path, role) -> path
-    press_interact: object = None
     interact: object = None
-    reset_idle: object = None
-
-
-def _windows_client(cfg, member: str | None) -> FixtureClient:
-    wow = _test_copy(cfg.wow_dir)
-    api = WindowsAPI()
-    pid = api.window_pid(api.find_window(cfg.window_name, _client_binary(wow)))
-    member_pid = None
-    if member:
-        from . import clients
-        member_pid = clients.pid_of("member")
-        if not member_pid:
-            raise RuntimeError("The member client is not running")
-    return FixtureClient(
-        rpc=request, pid=pid, member_pid=member_pid,
-        screenshot=lambda path, role="main": WindowsClientController(cfg, role=role).screenshot(path),
-        press_interact=WindowsClientController(cfg).press_interact_key,
-        # Without real input the SDK client cycles idle-logout dialogs, which can
-        # hide (and so auto-decline) the fixture's party invite.
-        reset_idle=lambda: reset_idle_timer(lambda method, params=None: request(method, params, expected_pid=pid),
-                                            WindowsClientController(cfg).press_idle_key))
 
 
 @contextmanager
 def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None = None, lead: bool = False,
-                        boe: bool = False, client: FixtureClient | None = None):
+                        boe: bool = False, client: FixtureClient):
     """Hold a real master-loot window open on the graphical client for the duration.
 
-    `client` is the backend's FixtureClient; without it, the marked Windows test client (SDK).
+    `client` is the backend's FixtureClient (the browser session builds it).
     """
     if not CHARACTER.fullmatch(character):
         raise ValueError("Invalid test character")
@@ -333,7 +300,6 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
         raise RuntimeError("Set [realm] source_dir in forge.local.toml")
     if member and (not CHARACTER.fullmatch(member) or member == character):
         raise ValueError("Invalid member character")
-    client = client or _windows_client(cfg, member)
     rpc, pid, member_pid = client.rpc, client.pid, client.member_pid
     output.mkdir(parents=True, exist_ok=True)
     realm = cfg.realm_dir.resolve()
@@ -342,14 +308,12 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
         rpc("lua.evaluate", {"code": LEAVE_PARTY_CODE}, expected_pid=member_pid)
     left = rpc("lua.evaluate", {"code": LEAVE_PARTY_CODE}, expected_pid=pid)
     if left.get("ok") is not True:
-        raise RuntimeError("SDK could not submit stale-party cleanup")
+        raise RuntimeError("The client could not submit stale-party cleanup")
     time.sleep(1)
     members = rpc("lua.evaluate", {"code": "return GetNumPartyMembers()"}, expected_pid=pid)
     if members.get("ok") is not True or members.get("result") != 0:
         raise RuntimeError("Graphical test character is still in a party before fixture start")
     locale = rpc("lua.evaluate", {"code": "return GetLocale()"}, expected_pid=pid).get("result")
-    if client.reset_idle:
-        client.reset_idle()
     with tempfile.TemporaryDirectory(prefix="forge-loot-") as temp:
         folder = Path(temp)
         ready, release = folder / "ready.json", folder / "release"
@@ -375,7 +339,7 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
                     try:
                         corpse, items = _open_corpse(
                             _corpse_names(state, "The Rake" if boe else "Crimson Templar"), pid, rpc=rpc,
-                            press_key=client.press_interact, interact=client.interact)
+                            interact=client.interact)
                     finally:
                         image = client.screenshot(output / "loot-open.png", "main")
                 except Exception as exc:

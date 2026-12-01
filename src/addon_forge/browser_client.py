@@ -337,9 +337,13 @@ class BrowserClient:
         self.close()
 
 
+# What never goes into the client: specs, evidence, version control and caches (FR-4.9).
+SKIP = {".git", "__pycache__", ".pytest_cache", "tests", ".forge-runs"}
+
+
 def stage_addon(addon: Path, addons_dir: Path) -> Path:
-    """Copies a valid addon into the browser client's add-on folder, as deploy() does (FR-16.5)."""
-    from .deploy import SKIP
+    """Copies a valid addon into the browser client's add-on folder (FR-16.5): invalid addons
+    and symlinks are refused, and specs and evidence stay behind."""
     from .validate import check_addon, is_valid
     addon = addon.expanduser().resolve()
     issues = check_addon(addon)

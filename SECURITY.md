@@ -7,7 +7,8 @@ are in [ARCHITECTURE.md](ARCHITECTURE.md), and UI rendering rules are in
 [DESIGN.md](DESIGN.md). Threats (`T-`) are in [THREAT_MODEL.md](THREAT_MODEL.md).
 
 Rule status: `ACTIVE` (enforced today), `PLANNED` (decided, enforcement point
-named, not built yet), `BLOCKED` (waits for an `OD-` decision).
+named, not built yet), `BLOCKED` (waits for an `OD-` decision), `REMOVED` (the
+code it guarded was removed; the rule keeps its ID).
 
 ## Secure-Coding Inputs
 
@@ -115,7 +116,7 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   PR #14 `test_typed_steps.py::test_lua_literal_escapes_for_lua_51`.
 
 **SC-005 - Allow-listed SDK calls to the verified client**
-- **Status:** ACTIVE
+- **Status:** REMOVED 2026-12-01 (OQ-13: the real-client path it guarded was removed)
 - **Rule:** Forge MUST call only the allow-listed SDK methods (`client.ping`,
   `client.getScreen`, `client.getCharacters`, `client.login`,
   `client.enterWorld`, `unit.get`, `lua.evaluate`), and only over a pipe whose
@@ -150,7 +151,7 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   `::test_overlapping_paths_rejected`.
 
 **SC-007 - Minimal keyboard input**
-- **Status:** ACTIVE
+- **Status:** REMOVED 2026-12-01 (OQ-13: the real-client path it guarded was removed)
 - **Rule:** On Windows, typed chat MUST be limited to `/reload`, `/forge ...`
   and `/targetexact NAME` (single-line printable ASCII, at most 180
   characters). Key presses for hardware events MUST use a fixed chord that is
@@ -301,7 +302,7 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   `test_offline.py::test_spec_files_are_not_deployed_or_loaded`.
 
 **SC-017 - Treat the SDK as untrusted third-party code**
-- **Status:** ACTIVE
+- **Status:** REMOVED 2026-12-01 (OQ-13: the real-client path it guarded was removed)
 - **Rule:** The SDK MUST be built only from the pinned upstream commit plus
   the reviewed Forge patch, only with `--approve-build`, in a workspace
   outside the WoW folder and Git. Missing build tools MUST NOT be downloaded
@@ -367,7 +368,7 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   (nothing pushed).
 
 **SC-021 - Close only the marked client; bound the session**
-- **Status:** ACTIVE for closing; PLANNED for the 10-minute limit (FR-7.7)
+- **Status:** REMOVED 2026-12-01 (OQ-13: the real-client path it guarded was removed)
 - **Rule:** A session MAY close a running WoW process only when its
   executable is the marked test copy's, checked again on the process handle
   right before it is ended, and MUST stop after 10 minutes.

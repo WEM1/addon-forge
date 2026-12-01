@@ -32,7 +32,7 @@ def create_member_account(cfg, account: str, character: str, *, run=None, save=N
     from pathlib import Path
 
     from .agent_realm import _go_environment, _preflight
-    from .win_login import save_credentials
+    from .vault import save_credentials
 
     if not ACCOUNT_PATTERN.fullmatch(account):
         raise ValueError("Account name must be 3-16 ASCII letters/digits and start with a letter")

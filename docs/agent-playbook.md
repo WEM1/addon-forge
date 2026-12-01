@@ -178,7 +178,7 @@ guild (README "Releasing an addon", REQUIREMENTS.md FR-15):
   (`FULLSCREEN_DIALOG`). Offline `layoutIssues` checks one addon only, so
   look at a live screenshot when addons share the screen.
 
-## WoWControlSDK facts (verified live)
+## WoWControlSDK facts (history: the SDK path was removed on 2026-12-01, OQ-13)
 
 - SDK `lua.evaluate` may call protected `TargetUnit`, but opening loot
   (`InteractUnit`) needs a hardware event: bind `INTERACTTARGET` to a fixed

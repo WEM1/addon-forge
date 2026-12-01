@@ -15,7 +15,6 @@ import sys
 import tomllib
 import uuid
 
-from .deploy import deploy
 from .realm_connect import configure_realmlist
 
 OFFICIAL_REPO = "https://github.com/azerothcore/azerothcore-wotlk.git"
@@ -375,9 +374,7 @@ def local_config_file(config_path: Path, target: Path, realm: Path) -> None:
     config = (
         "# Generated for the isolated local realm, not Rising Gods.\n"
         "[client]\n"
-        f"wow_dir = {_toml_path(target)}\n"
-        'window_name = "World of Warcraft"\n'
-        "report_timeout = 60\n\n"
+        f"wow_dir = {_toml_path(target)}\n\n"
         "[realm]\n"
         f"source_dir = {_toml_path(realm)}\n"
     )
@@ -441,11 +438,6 @@ def setup(source: Path | None, target: Path, realm: Path, locale: str | None,
     client_realmlist, backup = configure_realmlist(target, locale=locale)
     print(f"Test realmlist: {client_realmlist} (backup: {backup})")
     local_config_file(config_path, target, realm)
-    for path in ("wow/ForgeTestBridge", "examples/ForgeExample"):
-        addon = Path.cwd() / path
-        if not addon.is_dir():
-            raise RuntimeError(f"Run setup from Addon Forge repository root: {addon}")
-        print(f"Installed test addon: {deploy(addon, target)}")
     print("Building and starting the local AzerothCore containers...")
     # Build the images without starting dependent services. Validate the
     # persisted database credentials before allowing importer/worldserver startup.

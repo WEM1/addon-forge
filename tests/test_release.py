@@ -86,7 +86,7 @@ def website_sync(calls):
 
 
 def cfg(tmp, addons=None, website=None):
-    return Config(wow_dir=tmp / "WoW", wine_prefix=tmp / "wine",
+    return Config(wow_dir=tmp / "WoW",
                   release_addons_repo=addons, release_website_repo=website)
 
 

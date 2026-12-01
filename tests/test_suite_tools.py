@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from addon_forge import mcp_server, wowapi, wowcontrol
+from addon_forge import bridge, mcp_server, wowapi
 from addon_forge.config import Config
 from addon_forge.headless import run_specs
 from addon_forge.scaffold import new_addon
@@ -86,106 +86,21 @@ def test_bridge_run_sends_constant_lua_with_validated_paths():
     def rpc(method, params=None, *, expected_pid):
         sent.append((method, params, expected_pid))
         return {"ok": True, "result": json.dumps({"completed": True, "runId": "abc"})}
-    cfg = Config(wow_dir=Path("."), wine_prefix=Path("."))
-    report = wowcontrol.bridge_run(cfg, "smoke", "abc", ("MyDB.count",), rpc=rpc, pid=7)
+    report = bridge.bridge_run("smoke", "abc", ("MyDB.count",), rpc=rpc, pid=7)
     assert report["runId"] == "abc"
     method, params, pid = sent[0]
     assert method == "lua.evaluate" and pid == 7
     assert 'ForgeTestBridge:RunJSON("smoke", "abc", {"MyDB.count"})' in params["code"]
     for bad in (("x'); os.exit() --",), ("A.b.c.d.e.f.g",), tuple(f"P{i}" for i in range(11))):
         with pytest.raises(ValueError):
-            wowcontrol.bridge_run(cfg, "smoke", "abc", bad, rpc=rpc, pid=7)
+            bridge.bridge_run("smoke", "abc", bad, rpc=rpc, pid=7)
     with pytest.raises(ValueError):
-        wowcontrol.bridge_run(cfg, "smoke;", "abc", (), rpc=rpc, pid=7)
+        bridge.bridge_run("smoke;", "abc", (), rpc=rpc, pid=7)
 
 
 def test_bridge_run_reports_missing_bridge():
-    cfg = Config(wow_dir=Path("."), wine_prefix=Path("."))
     with pytest.raises(RuntimeError, match="not loaded"):
-        wowcontrol.bridge_run(cfg, "smoke", "abc", rpc=lambda *a, **k: {"ok": True, "result": "bridge_missing"}, pid=1)
-
-
-def test_api_dump_reassembles_chunks_and_fits_the_pipe(tmp_path):
-    names = [f"Global{i}" for i in range(1500)] + ["Button:SetText", "Frame:SetWidth", "ForgeApiDump"]
-    def rpc(method, params=None, *, expected_pid):
-        if method == "client.getScreen":
-            return {"screen": "world", "inWorld": True}
-        code = params["code"]
-        assert len(json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params})) <= 2048
-        start = int(code.split("local i, out, size = ")[1].split(",")[0])
-        chunk = names[start - 1:start + 499]
-        return {"ok": True, "result": f"{len(names)}|{start - 1 + len(chunk)}|{','.join(chunk)}"}
-    cfg = Config(wow_dir=Path("."), wine_prefix=Path("."))
-    result = wowcontrol.dump_api(cfg, rpc=rpc, pid=3)
-    assert result["globals"] == 1500 and result["methods"] == 2
-    assert wowapi.known_globals() and "Global42" in wowapi.known_globals()
-    assert "SetText" in wowapi.known_methods()["Button"]
-    assert wowapi.lookup("Button:SetTextColor")["exists"] is False
-
-
-def test_api_dump_refuses_outside_world():
-    cfg = Config(wow_dir=Path("."), wine_prefix=Path("."))
-    with pytest.raises(RuntimeError, match="world"):
-        wowcontrol.dump_api(cfg, rpc=lambda *a, **k: {"screen": "charselect", "inWorld": False}, pid=3)
-
-
-class MessagePipe:
-    """Fake pywin32 transport returning a large message in ERROR_MORE_DATA pieces."""
-    def __init__(self, payload: bytes, piece: int):
-        self.payload, self.piece = payload, piece
-    def WriteFile(self, handle, data):
-        pass
-    def ReadFile(self, handle, size):
-        chunk, self.payload = self.payload[:self.piece], self.payload[self.piece:]
-        return (wowcontrol.ERROR_MORE_DATA if self.payload else 0), chunk
-    def CloseHandle(self, handle):
-        pass
-
-
-def test_request_reassembles_large_message_mode_replies(monkeypatch):
-    from addon_forge import wowcontrol_pipe
-    monkeypatch.setattr(wowcontrol_pipe, "open_verified_pipe", lambda transport, pid: 1)
-    big = "x" * 200_000
-    payload = json.dumps({"jsonrpc": "2.0", "id": 1, "result": {"ok": True, "result": big}}).encode()
-    reply = wowcontrol.request("lua.evaluate", {"code": "return 1"}, expected_pid=5,
-                               transport=MessagePipe(payload, 65536))
-    assert reply["result"] == big
-    truncated = MessagePipe(payload[:100], 65536)
-    with pytest.raises(RuntimeError, match="truncated or malformed"):
-        wowcontrol.request("lua.evaluate", {"code": "return 1"}, expected_pid=5, transport=truncated)
-
-
-class FlakyPipe:
-    """CreateFile fails like the SDK's single-threaded pipe between instances."""
-    GENERIC_READ, GENERIC_WRITE, OPEN_EXISTING = 1, 2, 3
-    def __init__(self, failures, code=2):
-        self.failures, self.code, self.calls = failures, code, 0
-    def CreateFile(self, *args):
-        self.calls += 1
-        if self.calls <= self.failures:
-            raise OSError(self.code, "CreateFile", "Das System kann die angegebene Datei nicht finden.")
-        return 42
-
-
-def test_pipe_connect_retries_while_sdk_is_between_instances():
-    from addon_forge.wowcontrol_pipe import _connect
-    pipe = FlakyPipe(failures=3)
-    assert _connect(pipe, sleep=lambda s: None) == 42 and pipe.calls == 4
-    busy = FlakyPipe(failures=2, code=231)
-    assert _connect(busy, sleep=lambda s: None) == 42
-
-
-def test_pipe_connect_gives_up_with_a_clear_error_and_never_retries_other_errors():
-    from addon_forge.wowcontrol_pipe import _connect
-    now = [0.0]
-    def sleep(s):
-        now[0] += s
-    with pytest.raises(RuntimeError, match="did not become available"):
-        _connect(FlakyPipe(failures=10**6), clock=lambda: now[0], sleep=sleep, timeout=1)
-    denied = FlakyPipe(failures=1, code=5)  # access denied: not a transient gap
-    with pytest.raises(OSError):
-        _connect(denied, sleep=lambda s: None)
-    assert denied.calls == 1
+        bridge.bridge_run("smoke", "abc", rpc=lambda *a, **k: {"ok": True, "result": "bridge_missing"}, pid=1)
 
 
 def _codex(tmp_path):

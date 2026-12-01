@@ -38,11 +38,15 @@ The installation requires **Linux or WSL2** with Nix, hcloud, and SSH.
 The cloud realm does **not** run a WoW client, offer GPU/X11 automation or
 expose public game ports. Review CI and disk prerequisites before installing.
 
-## Native Windows graphical WoW testing (experimental)
+## Live acceptance in a headless browser client
 
-Windows 10/11 can use a **native WoW 3.3.5a client without Wine/WSL** for graphical smoke tests. See [Windows setup and limitations](docs/windows-testing.md). Install from Windows PowerShell with `py -3.11 -m pip install -e ".[windows]"`, configure `[client] wow_dir` in `forge.toml`, then use the existing `forge deploy`, `forge client start`, `forge client screenshot`, and `forge test` commands.
-
-On Windows, suites run through the WoWControlSDK (`automation_backend = "wowcontrol"`): the bridge returns its report as JSON in the same call, with no `/reload` or SavedVariables round trip. The only typed input left is a validated `/targetexact NAME`, used by peer fixtures because targeting is a protected action. Login also goes through the SDK; the former pixel-calibrated keyboard login was removed. Windows CI uses a mocked Win32 UI and SDK. See the [verification matrix](docs/qa-workflow.md#verification-status).
+Live runs happen in **wotlk-client**, a browser reimplementation of the 3.3.5a
+client that runs Blizzard's own interface files from your installed client in
+a headless Chromium. Nothing opens on your desktop and no `Wow.exe` starts. See
+[docs/browser-backend.md](docs/browser-backend.md): `forge browser setup`, then
+`forge agent session PLAN.json --approve-fixtures`. The former real-client path
+(the WoWControlSDK on Windows, a Wine client on Linux) was removed on
+2026-12-01 (REQUIREMENTS.md OQ-13).
 
 ## Complete Windows/Linux ↔ Hetzner workflow (experimental; to be removed, FR-11.7)
 
@@ -117,35 +121,30 @@ forge realm status
 
 Create test credentials and a character using the server console. Point the **authorized, locally installed** original WoW 3.3.5a client (build 12340) at the test realm. Do not distribute the client files in this repository. First verify manually that it starts under Wine and the test character enters the world.
 
-## Deploy the bridge and an example addon
+## Run the example addon's plan live
 
 ```bash
-forge check wow/ForgeTestBridge
 forge check examples/ForgeExample
-forge deploy wow/ForgeTestBridge
-forge deploy examples/ForgeExample
-forge client start
+forge spec examples/ForgeExample
+forge --config forge.local.toml agent session examples/forge-example-scenario.json
+forge --config forge.local.toml agent session examples/forge-example-scenario.json --approve-fixtures
 ```
 
-Log in, enable both addons in the add-on list, and reach the world. The bridge only supports its own `/forge run SUITE RUN_ID` command and the SDK `ForgeTestBridge:RunJSON` call; it cannot read/write files or the network.
-
-```bash
-forge client screenshot .forge-runs/first.png
-forge test --suite smoke --require-test example_frame_visible
-```
-
-`forge test` runs the suite with a random run id and checks the **matching** report's assertions and captured Lua errors, saving JSON/screenshot artifacts. On Windows the report comes back through the SDK; on Wine/Linux it is read from `WTF/Account/*/SavedVariables/ForgeTestBridge.lua` after `/reload`. A missing report is an **infrastructure error**, not an addon failure.
+The session stages the addon and the test bridge into the browser client, logs
+in with the vault credentials (`forge client login save --account NAME`), runs
+the plan and judges it from the bridge's independent report. A missing report
+is an **infrastructure error**, not an addon failure.
 
 ## Building addons with an agent
 
 `forge ai` (a separate OpenAI-compatible backend) was removed in favour of the agent loop above. Point your agent at the MCP server; `opencode.json` and `.mcp.json` already register it:
 
 ```bash
-forge --config forge.local.toml mcp            # check/spec/new/api tools; real-client runs refused
+forge --config forge.local.toml mcp            # check/spec/new/api tools; live runs refused
 forge --config forge.local.toml mcp --allow-fixtures   # human opt-in: forge_run_plan may use the realm
 ```
 
-Acceptance plans drive the real client with data-only `steps` (`slash`, `roll`, `wait`, `click`, `hardware_click`, `paste`, `screenshot`, ...; see [docs/qa-workflow.md](docs/qa-workflow.md)). `click` calls the frame's `Click()` from SDK Lua, which is no hardware event; for client functions that refuse that (`ADDON_ACTION_BLOCKED`, such as `CalendarAddEvent`), `hardware_click` clicks the same registered frame through a temporary key binding pressed with real input. The frame must have that global name.
+Acceptance plans drive the client with data-only `steps` (`slash`, `roll`, `wait`, `click`, `hardware_click`, `paste`, `screenshot`, ...; see [docs/qa-workflow.md](docs/qa-workflow.md)). `click` calls the frame's `Click()` from Lua; `hardware_click` is a real mouse click on the same registered frame through the browser client's input path. The frame must have that global name.
 
 Offline specs live in `projects/MyAddon/tests/*.spec.lua` and are never deployed:
 
@@ -160,7 +159,7 @@ end)
 
 The harness API: `forge.fire(event, ...)`, `forge.advance(seconds)`, `forge.slash(text[, {hardware = true}])`, `forge.click(frame)`, `forge.hardwareClick(frame)`, `forge.clickText(text[, button, {hardware = true}])`, `forge.drag(frame, dx, dy)` (move or resize with the mouse), `forge.type(editbox, text)`, `forge.press(editbox, "ENTER")`, `forge.unit(token, fields)`, `forge.party{...}`, `forge.raid{...}`, `forge.item(id, fields)` (`cached = false`: unknown to the client until a tooltip asks), `forge.openLoot{...}`, `forge.roll(name, value)`, `forge.combat(true)`, `forge.stub(name, value)`, `forge.saved(name)`, `forge.reload()`, `forge.chat()`, `forge.sent()`, `forge.addonMessages()`, `forge.blocked()`, `forge.protectedCalls()`, `forge.chatEvent(event, text, sender[, opts])`, `forge.bag(bag, slots, links)`, `forge.guild{...}`, `forge.invites()`, `forge.calendarPlayers{...}`, `forge.calendarEvents()`. Expectations: `toBe`, `toEqual`, `toContain`, `toMatch`, `toBeNil`, `toBeTruthy`, `toBeFalsy`, `toBeGreaterThan`, `toBeShown`, `toBeHidden`.
 
-Addon and spec code run sandboxed (no `os`/`io`/Python access, instruction budget, memory cap). The emulation is not the client: anything it does not model is reported (unknown globals, unmodelled widget methods and templates) so the real-client plan stays the final gate. Run `forge api dump` once with the test client in world to record the real `_G` and widget method lists in `wow/api/` (git-ignored); checks and specs then flag anything that does not exist on 3.3.5a.
+Addon and spec code run sandboxed (no `os`/`io`/Python access, instruction budget, memory cap). The emulation is not the client: anything it does not model is reported (unknown globals, unmodelled widget methods and templates) so the live plan stays the final gate. A recorded `_G` and widget method list of the real client in `wow/api/` (git-ignored) lets checks and specs flag anything that does not exist on 3.3.5a; `forge api dump`, which recorded it, was removed with the real-client path.
 
 **Security notes:** Use this with a private test realm where you are authorized to automate the client. Model output is untrusted; review generated Lua before entering a public/private multiplayer realm. The test bridge should not be included in release archives.
 
@@ -172,11 +171,9 @@ forge new NAME [--notes TEXT] [--character NAME]
 forge check PATH_TO_ADDON
 forge spec PATH_TO_ADDON [--json]
 forge api lookup NAME|Widget:Method ...
-forge api dump
 forge mcp [--allow-fixtures]
-forge deploy PATH_TO_ADDON
-forge client start | screenshot OUTPUT.png | login save --account NAME
-forge test --suite smoke --require-test example_frame_visible
+forge client login save --account NAME [--slot main|member]
+forge browser setup [--approve-local-setup] [--install-prereqs]
 forge agent run-plan PLAN.json [--approve-fixtures]
 forge agent session PLAN.json [--approve-fixtures]
 forge release PATH_TO_ADDON [--approve-fixtures]

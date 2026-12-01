@@ -13,6 +13,7 @@ Each requirement has a status and evidence:
 - `TO BE REMOVED`: code exists, but the user decided to drop it. The ID stays
   so references still resolve.
 - `DEFERRED`: wanted, but not now.
+- `REMOVED`: the code was removed; the entry keeps the ID and its history.
 
 Test evidence is `file::test` under `tests/`. All tests on `main` passed on
 2026-10-20 (293 passed, 2 skipped). Evidence marked "PR #14" is on the
@@ -140,7 +141,7 @@ handling, sandbox limits, loopback-only binding, input validation) are in
 - **FR-3.4** `forge api dump` MUST record the in-world test client's `_G` keys
   and widget methods in `wow/api/`, and MUST refuse when the client is not in
   the world.
-  *IMPLEMENTED (live: 33,826 globals, 2,261 methods):
+  *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: IMPLEMENTED (live: 33,826 globals, 2,261 methods):
   `test_suite_tools.py::test_api_dump_reassembles_chunks_and_fits_the_pipe`,
   `::test_api_dump_refuses_outside_world`*
 - **FR-3.5** The MCP lookup tool MUST accept at most 50 names per call.
@@ -148,7 +149,7 @@ handling, sandbox limits, loopback-only binding, input validation) are in
 - **FR-3.6** `forge api dump` MUST also record the font file and size of the
   client's standard font objects (for example `GameFontNormal`), and offline
   text sizes MUST use them when present.
-  *NOT IMPLEMENTED: decided 2026-10-20 (DESIGN.md DQ-2)*
+  *NOT IMPLEMENTED; it needed `forge api dump` (FR-3.4), which was removed on 2026-12-01. Before: NOT IMPLEMENTED: decided 2026-10-20 (DESIGN.md DQ-2)*
 
 ### 4. Offline specs (`forge spec`, `forge_spec`)
 
@@ -279,7 +280,7 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `::test_member_addons_are_validated`*
 - **FR-5.7** An SDK-observer plan MUST allow only `player_in_world` checks with
   `peers` = 0, and MUST be rejected before any client is started.
-  *IMPLEMENTED: `test_scenario_plan.py::test_sdk_only_plan_accepts_world_observation`,
+  *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: IMPLEMENTED: `test_scenario_plan.py::test_sdk_only_plan_accepts_world_observation`,
   `::test_sdk_only_rejects_frame_checks_before_starting_client`,
   `::test_sdk_only_rejects_peers`*
 
@@ -302,7 +303,7 @@ handling, sandbox limits, loopback-only binding, input validation) are in
 - **FR-6.4** When a deploy changes files while a test client is running, the
   run MUST stop with `infrastructure_error` and tell the user to use
   `agent session` or restart the client.
-  *IMPLEMENTED: `test_agent_workflow.py::test_changed_files_on_a_running_client_are_not_tested`,
+  *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: IMPLEMENTED: `test_agent_workflow.py::test_changed_files_on_a_running_client_are_not_tested`,
   `::test_differs_ignores_specs_and_detects_changes`*
 - **FR-6.5** The system MUST judge each check only from the bridge's
   independent snapshot, never from the addon's own assertions alone. A
@@ -321,7 +322,7 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   first failing step, and return a step log. `hardware_click` MUST bind a
   fixed unused key to the frame, press it with real input and restore the
   previous binding, even on failure.
-  *IMPLEMENTED (live): `test_agent_workflow.py::test_step_runner_sends_fixed_lua_and_stops_on_failure`,
+  *Since 2026-12-01 (OQ-13) steps go through the browser client's automation (FR-16.6), and `hardware_click` is a real mouse click there; the key-binding press over the SDK was removed. Before. Before: IMPLEMENTED (live): `test_agent_workflow.py::test_step_runner_sends_fixed_lua_and_stops_on_failure`,
   `::test_hardware_click_binds_presses_and_restores_the_key`,
   `::test_hardware_click_fails_without_a_click_and_still_restores`*
 - **FR-6.9** In a two-player plan, the system MUST run the bridge suite on both
@@ -356,20 +357,20 @@ handling, sandbox limits, loopback-only binding, input validation) are in
 
 ### 7. Live sessions (`agent session`, `agent prepare`)
 
-Not used for acceptance since 2026-12-01: live runs go to the browser backend
-(FR-16.12). These requirements describe the real-client path; whether its code
-stays is TO BE DECIDED (OQ-13).
+Removed on 2026-12-01 (OQ-13): live runs go to the browser backend (FR-16.12),
+and the real-client path (WoWControlSDK sessions on Windows, the Wine client on
+Linux) was removed. The entries keep their IDs and history.
 
 - **FR-7.1** `agent session PLAN --approve-fixtures` MUST check the plan's
   addons, deploy them before starting the client, start the marked test
   client, log in through the SDK with vault credentials, enter the plan's
   character, and then run the plan.
-  *IMPLEMENTED (live): `agent_session.py`;
+  *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: IMPLEMENTED (live): `agent_session.py`;
   `test_agent_prepare.py::test_session_preview_no_client_or_credentials`*
 - **FR-7.6** When the marked test client is already running, the session MUST
   close it before deploying, and MUST NOT close any other WoW process (the
   process path decides).
-  *IMPLEMENTED (live: a second session closed the first one's client, run
+  *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: IMPLEMENTED (live: a second session closed the first one's client, run
   `eb2de9a7d59b`): `windows_client.close_test_clients` (WM_CLOSE, then end the
   process after re-checking its executable), called by `agent_session.run_session`;
   `test_agent_prepare.py::test_close_test_clients_closes_only_the_marked_copy`,
@@ -378,25 +379,25 @@ stays is TO BE DECIDED (OQ-13).
   `::test_session_closes_a_running_test_client_before_deploying`*
 - **FR-7.7** A session MUST stop after 10 minutes with `infrastructure_error`
   and release the desktop.
-  *NOT IMPLEMENTED: decided 2026-10-20*
+  *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: NOT IMPLEMENTED: decided 2026-10-20*
 - **FR-7.2** For a two-player plan the session MUST start a second client with
   the `member` credentials, write the member's addon selection when
   `member_addons` is set, and fail as `infrastructure_error` when the member
   does not enter the world.
-  *IMPLEMENTED (live, run `a70a09025c67`):
+  *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: IMPLEMENTED (live, run `a70a09025c67`):
   `test_agent_prepare.py::test_member_client_starts_next_to_main_with_member_credentials`,
   `test_agent_workflow.py::test_member_character_loads_only_the_chosen_addons`*
 - **FR-7.3** After login, the session MUST prevent the client's idle logout
   with one press of an unbound key, and MUST refuse when that key is bound.
-  *IMPLEMENTED (live): `test_agent_prepare.py::test_idle_reset_presses_only_an_unbound_key_and_cancels_camp`,
+  *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: IMPLEMENTED (live): `test_agent_prepare.py::test_idle_reset_presses_only_an_unbound_key_and_cancels_camp`,
   `::test_idle_reset_refuses_a_bound_key`*
 - **FR-7.4** The session MUST verify that the world identity matches the
   plan's character (two stable matches) before it runs the plan.
-  *IMPLEMENTED: `test_agent_prepare.py::test_world_identity_requires_two_unit_matches_without_lua`
+  *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: IMPLEMENTED: `test_agent_prepare.py::test_world_identity_requires_two_unit_matches_without_lua`
   and related tests*
 - **FR-7.5** Sessions MUST run on native Windows with the `wowcontrol`
   backend, and on Linux with the headless `xdotool` backend (FR-11.9).
-  *PARTIAL: Windows IMPLEMENTED (`agent_session.py`). On Linux, PR #14 runs
+  *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: PARTIAL: Windows IMPLEMENTED (`agent_session.py`). On Linux, PR #14 runs
   `client headless`, `client login enter` and `run-plan` as separate commands;
   `agent session` there is NOT IMPLEMENTED*
 
@@ -417,7 +418,7 @@ stays is TO BE DECIDED (OQ-13).
 - **FR-8.3** The bridge MUST return its report as JSON in the same SDK call
   (Windows) or through SavedVariables after `/reload` (Linux). On Linux,
   `/forge watch PATH` MUST tell the bridge which globals to report.
-  *IMPLEMENTED (live on both; Linux in PR #14):
+  *Since 2026-12-01 (OQ-13) the JSON comes back through the browser client's automation command; the SDK pipe and the Linux SavedVariables round trip were removed. Before. Before: IMPLEMENTED (live on both; Linux in PR #14):
   `test_suite_tools.py::test_bridge_run_sends_constant_lua_with_validated_paths`,
   `test_reports.py::test_parse_savedvariables`*
 - **FR-8.4** The bridge report MUST stay below about 28 KB, dropping chat, then
@@ -429,10 +430,10 @@ stays is TO BE DECIDED (OQ-13).
 - **FR-9.1** The system MUST deploy only a valid addon into
   `<wow_dir>/Interface/AddOns/<Name>`, excluding `tests/`, `.forge-runs/`,
   `.git` and caches, replace the old copy, and roll back on failure.
-  *IMPLEMENTED: `deploy.py`; `test_deploy.py::test_deploy_and_replace`*
+  *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: IMPLEMENTED: `deploy.py`; `test_deploy.py::test_deploy_and_replace`*
 - **FR-9.2** The system MUST refuse to deploy when the addon contains symlinks
   or the target folder has no `Wow.exe`.
-  *IMPLEMENTED: `deploy.py`; no dedicated test*
+  *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: IMPLEMENTED: `deploy.py`; no dedicated test*
 
 ### 10. Realm fixtures and peers
 
@@ -499,7 +500,7 @@ stays is TO BE DECIDED (OQ-13).
 - **FR-10.5** A plan with `peers` = 1-4 MUST run that many AzerothGhost
   protocol peers only while the client suite runs. `agent party-lifecycle`
   MUST check the client before and after the peers leave.
-  *IMPLEMENTED (live for 1 and 3 peers): `test_peer_scenario.py`*
+  *NOT IMPLEMENTED on the browser backend: peers ran next to the real client, removed on 2026-12-01 (OQ-13); the browser refuses peer plans before a run (FR-16.6). Before. Before: IMPLEMENTED (live for 1 and 3 peers): `test_peer_scenario.py`*
 - **FR-10.6** `agent realm-fixture` MUST run only the upstream smoke tests
   `create-character`, `login-world` and `teleport`.
   *IMPLEMENTED: `test_agent_realm.py::test_unrecognized_scenarios_refused`,
@@ -551,19 +552,19 @@ stays is TO BE DECIDED (OQ-13).
   *IMPLEMENTED: `test_local_realm.py::test_resume_uses_no_build_and_preserves_volumes`*
 - **FR-11.3** `client login save` MUST store test credentials for the `main`
   or `member` slot, and only for the marked test copy.
-  *IMPLEMENTED: `test_win_login.py::test_password_saved_only_to_vault`,
+  *Since 2026-12-01 the browser backend logs in with these credentials (FR-16.4). Before. Before: IMPLEMENTED: `test_win_login.py::test_password_saved_only_to_vault`,
   `::test_refuses_unmarked_wow`, `::test_member_slot_has_its_own_vault_entry`*
 - **FR-11.4** `client windowed` MUST set the test client's resolution while
   the game is closed, and keep a backup of the previous configuration.
-  *IMPLEMENTED: `test_client_settings.py`*
+  *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: IMPLEMENTED: `test_client_settings.py`*
 - **FR-11.5** `agent wowcontrol-setup` MUST only preview without
   `--approve-build`. With approval it MUST build the pinned WoWControlSDK
   commit outside the WoW folder and Git, and enable the SDK backend only when
   a realm name is given.
-  *IMPLEMENTED (live): `test_wowcontrol_build.py`*
+  *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: IMPLEMENTED (live): `test_wowcontrol_build.py`*
 - **FR-11.6** `agent wowcontrol-status` MUST read the client screen state
   without login or game input.
-  *IMPLEMENTED: `test_agent_prepare.py::test_sdk_client_status_read_only_and_pid_bound`*
+  *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: IMPLEMENTED: `test_agent_prepare.py::test_sdk_client_status_read_only_and_pid_bound`*
 - **FR-11.7** `realmlist` and `tunnel` (reach a realm over SSH).
   *TO BE REMOVED: decided 2026-10-20; they existed only for the cloud realm.
   Code: `realm_connect.py`, `test_realm_connect.py`*
@@ -574,7 +575,7 @@ stays is TO BE DECIDED (OQ-13).
   with GLX (`xvfb = "nix"` takes Xvfb and Mesa from one nixpkgs) and the Wine
   client on it, so nothing appears on the desktop. `client login enter` MUST
   log in with the vault credentials and enter the world.
-  *IMPLEMENTED (live, PR #14):
+  *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: IMPLEMENTED (live, PR #14):
   `test_xvfb_display.py::test_xvfb_from_nix_uses_matching_mesa_drivers`,
   `::test_headless_display_must_be_configured`,
   PR #14 `test_typed_steps.py::test_login_types_the_vault_password_through_stdin_only`*
@@ -582,7 +583,7 @@ stays is TO BE DECIDED (OQ-13).
   same templates as on Windows, split under the 255-character chat limit. Each
   step's result MUST become an extra plan check, and `hardware_click` MUST be
   a plain click (a typed line is already a hardware event).
-  *IMPLEMENTED (live, PR #14):
+  *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: IMPLEMENTED (live, PR #14):
   `test_typed_steps.py::test_short_step_is_one_line_and_long_step_is_chunked_within_the_chat_limit`,
   `::test_typed_run_steps_numbers_steps_and_turns_hardware_click_into_a_click`*
 - **FR-11.11** On Linux, `local-realm setup` MUST accept the user's rootless
@@ -590,7 +591,7 @@ stays is TO BE DECIDED (OQ-13).
   (`--pull-images`), and MAY turn off Warden for fixtures only with
   `--disable-warden-for-fixtures`. Test credentials MUST go to the Secret
   Service, and plaintext keyrings MUST be refused.
-  *IMPLEMENTED (live, PR #14):
+  *Linux setup part kept as decided; the Wine client it served was removed on 2026-12-01 (OQ-13). Before. Before: IMPLEMENTED (live, PR #14):
   `test_local_realm.py::test_rootless_socket_of_this_user_counts_as_local`,
   `::test_setup_can_pull_prebuilt_images_instead_of_building`,
   `::test_compose_override_for_rootless_docker_and_opt_in_warden`,
@@ -598,12 +599,12 @@ stays is TO BE DECIDED (OQ-13).
 - **FR-11.12** Linux MUST support the same plans as Windows: `member` (two
   clients), `peers` and the `master_loot`, `raid_lead` and `boe_loot`
   fixtures.
-  *NOT IMPLEMENTED: decided 2026-10-20. PR #14 refuses these on the Linux
+  *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: NOT IMPLEMENTED: decided 2026-10-20. PR #14 refuses these on the Linux
   backend*
 - **FR-11.13** On Linux, the WoWControlSDK MUST run inside the Wine test
   client, so Linux runs use the same SDK channel as Windows (per-process pipe,
   JSON reports, fixed Lua).
-  *NOT IMPLEMENTED: decided 2026-10-21 (ARCHITECTURE.md AQ-1); unknown whether
+  *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: NOT IMPLEMENTED: decided 2026-10-21 (ARCHITECTURE.md AQ-1); unknown whether
   the SDK works under Wine*
 
 ### 12. MCP server (`forge mcp`)
@@ -890,12 +891,11 @@ harder (ARCHITECTURE.md DR-10).
 
 ## Open Questions
 
-- **OQ-13** The real-client path (WoWControlSDK sessions, sections 7 and
-  parts of 6, 10 and 11, and the Linux Wine client) is no longer used for
-  tests. Should its code be removed, or kept unused?
-  *Open*
+OQ-12 and OQ-13 were answered on 2026-12-01:
 
-OQ-12 was answered on 2026-12-01:
+- **OQ-13** Answered: remove the real-client path (WoWControlSDK sessions,
+  section 7, the SDK parts of sections 3, 6, 8, 9 and 11, and the Linux Wine
+  client).
 
 - **OQ-12** Answered: the browser backend logs into Forge's own realm
   (FR-16.13), not raid-guide's.

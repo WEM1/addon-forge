@@ -24,7 +24,7 @@ def _plan(tmp_path, **extra):
     body = {"version": 1, "addon": "ForgeExample", "character": "Forgechar", "peers": 0,
             "checks": [{"type": "player_in_world", "value": True}], **extra}
     plan.write_text(json.dumps(body))
-    cfg = Config(wow_dir=tmp_path / "wow", wine_prefix=tmp_path / "wine", automation_backend="browser",
+    cfg = Config(wow_dir=tmp_path / "wow", automation_backend="browser",
                  browser_client_dir=tmp_path / "wotlk-client")
     return cfg, plan
 
@@ -134,7 +134,7 @@ def test_master_loot_runs_on_the_browser_with_its_own_client_and_bot(tmp_path, m
     assert seen["character"] == "Forgechar" and seen["lead"] is True and seen["boe"] is False
     # The browser's own fixture client: Lua through the page, no Windows key presses.
     client = seen["client"]
-    assert client.press_interact is None and client.reset_idle is None and callable(client.interact)
+    assert callable(client.interact)
     assert client.rpc("lua.evaluate", {"code": "return 1"}, expected_pid=1) == {"ok": True, "result": "ok"}
     assert seen["roll"] == (1, 100) and result["fixtures"]["master_loot"]["item"] == 20513
     assert "peer" not in result["fixtures"]["master_loot"]
@@ -265,15 +265,18 @@ def test_config_reads_the_browser_section(tmp_path):
         load_config(path)
 
 
-def test_release_runs_only_on_the_browser_backend(tmp_path):
-    from addon_forge.release import release
-    cfg, _ = _plan(tmp_path)
-    real = Config(wow_dir=tmp_path / "wow", wine_prefix=tmp_path / "wine", automation_backend="wowcontrol")
-    with pytest.raises(ValueError, match="browser backend"):
-        release(real, tmp_path / "ForgeExample", approve=True)
-    # A browser config gets past the backend rule (and stops at the next one: no wow-addons checkout).
-    with pytest.raises(ValueError, match="addons_repo"):
-        release(cfg, tmp_path / "ForgeExample", approve=True)
+def test_removed_backends_are_refused_with_a_clear_message(tmp_path):
+    """OQ-13: the real-client backends were removed; a config naming one fails with the fix."""
+    from addon_forge.config import load_config
+    for backend in ("wowcontrol", "win32"):
+        path = tmp_path / f"{backend}.toml"
+        path.write_text(f'[client]\nwow_dir = "{(tmp_path / "wow").as_posix()}"\nautomation_backend = "{backend}"\n')
+        with pytest.raises(ValueError, match="removed on 2026-12-01"):
+            load_config(path)
+    old = tmp_path / "old.toml"
+    old.write_text(f'[client]\nwow_dir = "{(tmp_path / "wow").as_posix()}"\nwine_prefix = "x"\nwindow_name = "y"\n'
+                   'report_timeout = 35\nwowcontrol_realm = "z"\n')
+    assert load_config(old).automation_backend == "browser"
 
 
 def test_run_plan_uses_the_browser_backend(tmp_path):
@@ -286,7 +289,7 @@ def test_run_plan_uses_the_browser_backend(tmp_path):
 
 def test_setup_only_previews_without_approval(tmp_path):
     from addon_forge.browser_setup import setup
-    cfg = Config(wow_dir=tmp_path / "wow", wine_prefix=tmp_path / "wine", browser_client_dir=tmp_path / "c")
+    cfg = Config(wow_dir=tmp_path / "wow", browser_client_dir=tmp_path / "c")
     result = setup(cfg, run=lambda *a, **k: pytest.fail("preview ran a command"))
     assert result["status"] == "plan_only"
     assert any("Chromium build" in step for step in result["steps"]) and any("npm ci" in step for step in result["steps"])
@@ -295,7 +298,7 @@ def test_setup_only_previews_without_approval(tmp_path):
 def test_setup_refuses_a_checkout_with_local_changes(tmp_path):
     from addon_forge.browser_setup import setup
     (tmp_path / "c" / ".git").mkdir(parents=True)
-    cfg = Config(wow_dir=tmp_path / "wow", wine_prefix=tmp_path / "wine", browser_client_dir=tmp_path / "c")
+    cfg = Config(wow_dir=tmp_path / "wow", browser_client_dir=tmp_path / "c")
     calls = []
 
     def run(argv, **kwargs):
