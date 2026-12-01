@@ -1,0 +1,167 @@
+"""The easy way in (REQUIREMENTS.md FR-17): `forge` alone explains what Forge does, and `forge test`
+finds and tests an addon with one command. It only combines what the other modules do."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+ADDON_ROOTS = ("examples", "projects")
+CONFIG_FILES = ("forge.local.toml", "forge.toml")
+
+
+def default_config() -> Path:
+    """forge.local.toml (written by setup) when it exists, else forge.toml."""
+    for name in CONFIG_FILES:
+        if Path(name).is_file():
+            return Path(name)
+    return Path(CONFIG_FILES[-1])
+
+
+def find_addons(roots=ADDON_ROOTS) -> list[Path]:
+    """Addon folders (one top-level .toc) under examples/ and projects/."""
+    found = []
+    for root in roots:
+        base = Path(root)
+        if base.is_dir():
+            found += [p for p in sorted(base.iterdir()) if p.is_dir() and len(list(p.glob("*.toc"))) == 1]
+    return found
+
+
+def resolve_addon(name: str | Path) -> Path:
+    """A path to an addon folder, or a bare addon name looked up in examples/ and projects/."""
+    path = Path(name)
+    if path.is_dir():
+        return path
+    for root in ADDON_ROOTS:
+        candidate = Path(root) / str(name)
+        if candidate.is_dir():
+            return candidate
+    known = ", ".join(p.name for p in find_addons()) or "none yet (forge new MyAddon)"
+    raise ValueError(f"No addon {str(name)!r}. Known addons: {known}")
+
+
+def plans_of(addon: Path) -> list[dict]:
+    """The addon's live acceptance plans (FR-15.2) with what each one does."""
+    from .release import addon_plans
+    out = []
+    for path in addon_plans(addon):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        out.append({"plan": path.name, "path": str(path), "checks": len(data.get("checks", [])),
+                    "steps": len(data.get("steps", [])), "fixtures": data.get("fixtures", []),
+                    "two_players": bool(data.get("member"))})
+    return out
+
+
+def addon_summary(addon: Path) -> dict:
+    specs = sorted((addon / "tests").glob("*.spec.lua"))
+    return {"addon": addon.name, "path": addon.as_posix(), "spec_files": len(specs), "plans": len(plans_of(addon))}
+
+
+def test_addon(addon: Path) -> dict:
+    """Static check and offline specs, plus the live plans that `--live` would run."""
+    from .headless import run_specs
+    from .validate import check_addon, is_valid
+    diagnostics = check_addon(addon)
+    check = {"passed": is_valid(diagnostics),
+             "errors": [d.message for d in diagnostics if d.severity == "error"],
+             "warnings": [d.message for d in diagnostics if d.severity == "warning"]}
+    specs = run_specs(addon) if check["passed"] else None
+    failed = []
+    if specs:
+        for run in specs["runs"]:
+            failed += [f"{run['spec']}: {e.splitlines()[0]}" for e in run["load_errors"] + run["errors"]]
+            failed += [f"{run['spec']}: {t['name']}" for t in run["tests"] if t.get("status") != "passed"]
+    status = "passed" if check["passed"] and specs and specs["status"] == "passed" else "failed"
+    return {"status": status, "addon": addon.name, "check": check,
+            "specs": None if specs is None else {"status": specs["status"], "passed": specs["passed"],
+                                                  "tests": specs["tests"], "files": specs["specs"], "failed": failed},
+            "plans": plans_of(addon)}
+
+
+def run_live(cfg, addon: Path, *, plan_filter: str | None = None, session=None) -> list[dict]:
+    """Every live plan of the addon, one at a time; stops at the first infrastructure_error (FR-16.14)."""
+    if session is None:
+        from .agent_session import run_session
+        session = run_session
+    plans = [p for p in plans_of(addon) if not plan_filter or plan_filter.lower() in p["plan"].lower()]
+    if not plans:
+        raise ValueError(f"No live plan of {addon.name} matches {plan_filter!r}")
+    results = []
+    for plan in plans:
+        outcome = session(cfg, Path(plan["path"]), approve=True)
+        checks = (outcome.get("independent") or {}).get("checks") or []
+        results.append({"plan": plan["plan"], "status": outcome.get("status"), "run_id": outcome.get("run_id"),
+                        "checks": f"{sum(bool(c.get('passed')) for c in checks)}/{len(checks)}",
+                        "stage": outcome.get("stage"), "error": (outcome.get("error") or "")[:300]})
+        if outcome.get("status") == "infrastructure_error":
+            results += [{"plan": p["plan"], "status": "not_run"} for p in plans[len(results):]]
+            break
+    return results
+
+
+def overview(config: Path) -> str:
+    """What `forge` alone prints: what Forge does, the setup state and the next step."""
+    addons = find_addons()
+    setup = "ready" if config.is_file() else f"not set up ({config} missing: see docs/getting-started.md)"
+    names = ", ".join(a.name for a in addons) or "none yet"
+    return f"""Addon Forge: build and test WoW 3.3.5a addons (Lua 5.1, Interface 30300).
+
+  forge test                       list the addons and their tests
+  forge test RaidLedger            check + offline specs (seconds, any OS, no game)
+  forge test RaidLedger --live --approve-fixtures
+                                   + every live plan in the headless browser client
+  forge new MyAddon                start a new addon with a spec and a live plan
+  forge api lookup GetNumGroupMembers   does this API exist on 3.3.5a?
+  forge doctor                     what is installed and configured
+
+Addons found: {names}
+Live testing: {setup}
+Guide: docs/getting-started.md    Everything Forge does: REQUIREMENTS.md"""
+
+
+def print_list(addons: list[Path]) -> None:
+    if not addons:
+        print("No addons yet. Start one with: forge new MyAddon")
+        return
+    print(f"{'Addon':22} {'Spec files':>10} {'Live plans':>10}  Folder")
+    for addon in addons:
+        s = addon_summary(addon)
+        print(f"{s['addon']:22} {s['spec_files']:>10} {s['plans']:>10}  {s['path']}")
+    print("\nTest one: forge test <Addon>    (add --live --approve-fixtures for the live plans)")
+
+
+def print_result(result: dict) -> None:
+    check, specs = result["check"], result["specs"]
+    print(f"{result['addon']}")
+    note = f" ({len(check['warnings'])} warning(s))" if check["warnings"] else ""
+    print(f"  1. Static check   {'ok' if check['passed'] else 'FAILED'}{note}")
+    for error in check["errors"][:10]:
+        print(f"       {error}")
+    if specs is None:
+        print("  2. Offline specs  skipped (fix the static check first)")
+    else:
+        print(f"  2. Offline specs  {'ok' if specs['status'] == 'passed' else 'FAILED'} "
+              f"({specs['passed']}/{specs['tests']} tests in {specs['files']} file(s))")
+        for line in specs["failed"][:15]:
+            print(f"       {line}")
+        if specs["failed"]:
+            print(f"       details: forge spec {result['addon']}")
+    plans = result["plans"]
+    if not plans:
+        print("  3. Live plans     none (copy one from examples/*-acceptance.json)")
+        return
+    print(f"  3. Live plans     {len(plans)}, not run (add --live --approve-fixtures; they change the test realm)")
+    for plan in plans:
+        extra = ", ".join(filter(None, [", ".join(plan["fixtures"]), "two players" if plan["two_players"] else ""]))
+        print(f"       {plan['plan']}: {plan['checks']} checks, {plan['steps']} steps{' (' + extra + ')' if extra else ''}")
+
+
+def print_live(results: list[dict]) -> None:
+    print("\nLive plans (headless browser client):")
+    for r in results:
+        line = f"  {r['status'].upper():20} {r['plan']}"
+        if r.get("run_id"):
+            line += f"  {r['checks']} checks, run {r['run_id']}"
+        if r.get("error"):
+            line += f"\n                       {r.get('stage') or ''}: {r['error']}"
+        print(line)

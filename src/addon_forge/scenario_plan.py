@@ -279,19 +279,30 @@ def _list(value):
 ADDON_IN_ERROR = re.compile(r"AddOns[\\/]+([^\\/:]+)[\\/]", re.IGNORECASE)
 
 
-def split_errors(errors, owner) -> tuple[list, list]:
+def split_errors(errors, owner, sources=None) -> tuple[list, list]:
     """Split captured Lua errors into (owned, foreign).
 
-    The test client may have other addons enabled; an error that names a
-    different addon's file does not judge `owner` (one name, or several: the
-    plan's addon and its companions). Errors without a file path stay owned, so
+    The test client may have other addons enabled; an error raised in a
+    different addon's code does not judge `owner` (one name, or several: the
+    plan's addon and its companions). `sources` (bridge v4) maps each message
+    to the addon the bridge found on the error's stack, and then decides alone:
+    the message text is not read, since an addon can write any file name into
+    it (FR-6.13, THREAT_MODEL.md T-013). Without `sources` the file path in the
+    message decides. An error with no addon behind it stays owned, so
     unattributable failures still fail closed.
     """
     owners = {o.lower() for o in ((owner,) if isinstance(owner, str) else (owner or ()))}
+    by_stack = sources is not None
+    sources = sources if isinstance(sources, dict) else {}
     owned, foreign = [], []
     for error in _list(errors):
-        match = ADDON_IN_ERROR.search(error) if isinstance(error, str) else None
-        if owners and match and match.group(1).lower() not in owners | {"forgetestbridge"}:
+        if by_stack:
+            source = sources.get(error) if isinstance(error, str) else None
+            name = source if isinstance(source, str) and source else None
+        else:
+            match = ADDON_IN_ERROR.search(error) if isinstance(error, str) else None
+            name = match.group(1) if match else None
+        if owners and name and name.lower() not in owners | {"forgetestbridge"}:
             foreign.append(error)
         else:
             owned.append(error)
@@ -345,7 +356,8 @@ def evaluate(plan: dict, report: dict, client: str = "main") -> dict:
             actual = events.get(val, 0)
             passed = type(actual) is int and actual > 0
         elif kind == "no_lua_errors":
-            actual = split_errors(report.get("errors"), (plan["addon"], *plan.get("companions", ())))[0]
+            actual = split_errors(report.get("errors"), (plan["addon"], *plan.get("companions", ())),
+                                  report.get("errorSources"))[0]
             passed = not actual
         else:
             actual = state.get("party", {}).get("count")

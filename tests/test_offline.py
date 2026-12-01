@@ -467,3 +467,23 @@ end)
     result = run_specs(pinned)
     assert result["status"] == "passed", result
     assert [r["locale"] for r in result["runs"] if r["spec"]] == ["deDE"]
+
+
+def test_an_addons_error_handler_runs_before_the_stack_unwinds(tmp_path):
+    """Wow.exe 0x819BB0/0x819730: the seterrorhandler function sees the raiser in debugstack (FR-6.13)."""
+    lua = ("ProbeStack = 'none'\n"
+           "seterrorhandler(function(message) ProbeStack = debugstack(2) end)\n"
+           "local f = CreateFrame('Frame')\n"
+           "f:RegisterEvent('LOOT_OPENED')\n"
+           "f:SetScript('OnEvent', function() local t = nil; return t.x end)\n")
+    spec = ("test('the event handler raises', function()\n"
+            "    forge.fire('LOOT_OPENED')\n"
+            "end)\n"
+            "test('the handler saw the raising file', function()\n"
+            "    expect(ProbeStack).toContain('Interface" + '\\\\' + "AddOns" + '\\\\' + "Probe" + '\\\\' + "Probe.lua:5')\n"
+            "end)\n")
+    result = run_specs(addon(tmp_path, lua, spec=spec))
+    runs = {r["spec"]: r for r in result["runs"]}
+    first, second = runs["tests/probe.spec.lua"]["tests"]
+    assert second["status"] == "passed", second
+    assert first["status"] == "failed" and "attempt to index" in str(first), "Forge still reports the error (FR-4.6)"

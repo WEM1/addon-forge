@@ -1,0 +1,103 @@
+"""FR-17: the easy way in. `forge` alone explains Forge; `forge test` finds and tests an addon."""
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from addon_forge import cli, workbench
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def workspace(tmp_path, monkeypatch):
+    """A checkout-like folder: examples/ForgeExample with its plan, run from there."""
+    shutil.copytree(ROOT / "examples" / "ForgeExample", tmp_path / "examples" / "ForgeExample")
+    shutil.copy(ROOT / "examples" / "forge-example-scenario.json", tmp_path / "examples")
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def test_forge_alone_explains_what_it_does_and_what_is_set_up(workspace, capsys):
+    """FR-17.1"""
+    assert cli.main([]) == 0
+    out = capsys.readouterr().out
+    for command in ("forge test", "forge test RaidLedger --live --approve-fixtures", "forge new", "forge doctor"):
+        assert command in out
+    assert "Addons found: ForgeExample" in out and "not set up" in out and "getting-started" in out
+    (workspace / "forge.local.toml").write_text("[client]\nwow_dir = 'x'\n", encoding="utf-8")
+    cli.main([])
+    assert "Live testing: ready" in capsys.readouterr().out
+
+
+def test_the_local_config_is_the_default_when_it_exists(workspace):
+    """FR-17.4: setup writes forge.local.toml, so nobody has to type --config."""
+    assert workbench.default_config() == Path("forge.toml")
+    (workspace / "forge.local.toml").write_text("", encoding="utf-8")
+    assert workbench.default_config() == Path("forge.local.toml")
+
+
+def test_forge_test_lists_addons_and_tests_one_by_name(workspace, capsys):
+    """FR-17.2"""
+    assert cli.main(["test"]) == 0
+    listing = capsys.readouterr().out
+    assert "ForgeExample" in listing and "examples/ForgeExample" in listing
+    assert cli.main(["test", "ForgeExample"]) == 0
+    out = capsys.readouterr().out
+    assert "1. Static check   ok" in out and "2. Offline specs  ok" in out
+    assert "forge-example-scenario.json" in out and "--approve-fixtures" in out
+    with pytest.raises(ValueError, match="Known addons: ForgeExample"):
+        workbench.resolve_addon("Nope")
+
+
+def test_a_failing_addon_says_what_failed(workspace, capsys):
+    lua = workspace / "examples" / "ForgeExample" / "ForgeExample.lua"
+    lua.write_text(lua.read_text(encoding="utf-8") + "\nlocal x = C_Timer.After\n", encoding="utf-8")
+    assert cli.main(["test", "ForgeExample"]) == 1
+    out = capsys.readouterr().out
+    assert "1. Static check   FAILED" in out and "C_Timer" in out and "skipped" in out
+
+
+def test_live_plans_run_only_with_approval_one_at_a_time(workspace, monkeypatch, capsys):
+    """FR-17.3: --live without --approve-fixtures runs nothing; with it every plan, stopping at an
+    infrastructure_error (like forge release, FR-15.2)."""
+    ran = []
+    monkeypatch.setattr("addon_forge.agent_session.run_session",
+                        lambda cfg, plan, approve=False, entry="cli": pytest.fail("ran without approval"))
+    assert cli.main(["test", "ForgeExample", "--live"]) == 0   # offline passed; nothing live ran
+    assert "need your approval" in capsys.readouterr().out
+    plans = [{"plan": f"P{i}-acceptance.json", "path": f"P{i}-acceptance.json"} for i in range(3)]
+    monkeypatch.setattr(workbench, "plans_of", lambda addon: plans)
+    statuses = iter(["passed", "infrastructure_error", "passed"])
+
+    def session(cfg, plan, approve=False):
+        ran.append(plan.name)
+        return {"status": next(statuses), "run_id": "r", "independent": {"checks": [{"passed": True}]}}
+
+    results = workbench.run_live(object(), Path("x"), session=session)
+    assert ran == ["P0-acceptance.json", "P1-acceptance.json"]
+    assert [r["status"] for r in results] == ["passed", "infrastructure_error", "not_run"]
+    assert [r["plan"] for r in workbench.run_live(object(), Path("x"), plan_filter="p2",
+                                                  session=lambda *a, **k: {"status": "passed"})] == ["P2-acceptance.json"]
+
+
+def test_mcp_offers_the_same_one_step_test(workspace):
+    """FR-17.5: agents get forge_test too."""
+    from addon_forge import mcp_server
+    assert "forge_test" in {t["name"] for t in mcp_server.TOOLS}
+    forge = mcp_server.Forge(workspace / "examples", workspace / "forge.toml", allow_fixtures=False)
+    result = forge.forge_test("ForgeExample")
+    assert result["status"] == "passed" and result["plans"][0]["plan"] == "forge-example-scenario.json"
+    json.dumps(result)   # MCP replies are JSON
+
+
+def test_check_and_spec_take_an_addon_name_too(workspace, capsys):
+    """FR-17.2: the name `forge test` shows works for every command."""
+    assert cli.main(["check", "ForgeExample"]) == 0
+    assert cli.main(["spec", "ForgeExample"]) == 0
+    assert cli.main(["check", "examples/ForgeExample"]) == 0
+    capsys.readouterr()
+    assert cli.main(["check", "Nope"]) != 0
+    captured = capsys.readouterr()
+    assert "Known addons: ForgeExample" in captured.out + captured.err

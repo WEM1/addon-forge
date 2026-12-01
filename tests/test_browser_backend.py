@@ -30,7 +30,7 @@ def _plan(tmp_path, **extra):
 
 
 def _report(run_id, errors=None):
-    return {"runId": run_id, "completed": True, "bridgeVersion": 3, "schemaVersion": 3,
+    return {"runId": run_id, "completed": True, "bridgeVersion": 4, "schemaVersion": 4,
             "tests": [{"name": "bridge_loaded", "status": "passed"}], "errors": errors or [],
             "snapshot": {"player": {"exists": True, "name": "Forgechar", "inWorld": True}}}
 

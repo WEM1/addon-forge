@@ -355,7 +355,8 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   *IMPLEMENTED (live): `test_agent_workflow.py::test_report_success_requires_independent_snapshot`,
   `::test_no_telemetry_never_passes`;
   `test_scenario_plan.py::test_check_frame_not_reported_is_not_a_false_pass`*
-- **FR-6.6** A report from a bridge other than v3 MUST give
+- **FR-6.6** A report from a bridge other than the current version (v4 since
+  2026-12-01, FR-6.13) MUST give
   `infrastructure_error` with restart instructions.
   *IMPLEMENTED: `test_agent_workflow.py::test_old_bridge_report_is_infrastructure_error`*
 - **FR-6.7** `no_lua_errors` MUST count errors from the addon, its companions,
@@ -397,16 +398,19 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   Decided 2026-10-21 (SECURITY.md OD-008, THREAT_MODEL.md T-001)*
 - **FR-6.13** The judge MUST attribute captured Lua errors to an addon by
   where they were raised (the bridge records the error's source location), not
-  by file names in the message text.
-  *NOT IMPLEMENTED: decided 2026-10-21 (SECURITY.md OD-009, THREAT_MODEL.md
-  T-013); needs a bridge report change (ARCHITECTURE.md DR-7)*
-
-### 7. Live sessions (`agent session`, `agent prepare`)
-
-Removed on 2026-12-01 (OQ-13): live runs go to the browser backend (FR-16.12),
-and the real-client path (WoWControlSDK sessions on Windows, the Wine client on
-Linux) was removed. The entries keep their IDs and history.
-
+  by file names in the message text. The bridge's error handler reads the
+  stack (`debugstack`), which the client shows while the failing code is still
+  on it (Wow.exe installs `FrameScript_HandleError`, 0x819730, as the
+  `lua_pcall` error function at 0x819BB0). The source is the first
+  `Interface\AddOns\<Name>\` frame that is not the bridge, an addon before
+  a `Blizzard_*` one. An error with no addon behind it stays owned (fail
+  closed). Bridge report v4 carries it as `errorSources`.
+  *PARTIAL (2026-12-01; the v4 report ran live on wotlk-client `d706513` in the
+  31 example plans and in run `58700d5c813b`, all without a Lua error, so the
+  attribution of a real error is not seen live): bridge `errorSource`, report v4,
+  `scenario_plan.split_errors`; wotlk-client `d706513` runs the handler before
+  the stack unwinds, and the offline emulator does too; `test_agent_workflow.py::test_errors_are_attributed_by_where_they_were_raised`, `test_offline.py::test_an_addons_error_handler_runs_before_the_stack_unwinds`, `test_reports.py::test_the_bridge_passes_its_own_offline_spec` (runs `wow/ForgeTestBridge/tests/bridge.spec.lua`). Decided
+  2026-10-21 (SECURITY.md OD-009, THREAT_MODEL.md T-013)*
 - **FR-7.1** `agent session PLAN --approve-fixtures` MUST check the plan's
   addons, deploy them before starting the client, start the marked test
   client, log in through the SDK with vault credentials, enter the plan's
@@ -428,6 +432,11 @@ Linux) was removed. The entries keep their IDs and history.
   *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: NOT IMPLEMENTED: decided 2026-10-20*
 - **FR-7.2** For a two-player plan the session MUST start a second client with
   the `member` credentials, write the member's addon selection when
+  `member_addons` is set, and fail as `infrastructure_error` when the member
+  does not enter the world.
+  *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: IMPLEMENTED (live, run `a70a09025c67`):
+  `test_agent_prepare.py::test_member_client_starts_next_to_main_with_member_credentials`,
+  `test_agent_workflow.py::test_member_character_loads_only_the_chosen_addons`*
 - **FR-7.8** The session MUST enter the world with one real Enter key press
   on the verified test-client window at character select, instead of the
   SDK's Lua `EnterWorld()`, and only when the SDK reports the character
@@ -449,11 +458,6 @@ Linux) was removed. The entries keep their IDs and history.
   manual click on "Enter World" in the same injected client got one answer
   and stayed in the world. Neither a clean realm restart, nor selecting like
   the button, nor silence during loading changed it.*
-  `member_addons` is set, and fail as `infrastructure_error` when the member
-  does not enter the world.
-  *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: IMPLEMENTED (live, run `a70a09025c67`):
-  `test_agent_prepare.py::test_member_client_starts_next_to_main_with_member_credentials`,
-  `test_agent_workflow.py::test_member_character_loads_only_the_chosen_addons`*
 - **FR-7.3** After login, the session MUST prevent the client's idle logout
   with one press of an unbound key, and MUST refuse when that key is bound.
   *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: IMPLEMENTED (live): `test_agent_prepare.py::test_idle_reset_presses_only_an_unbound_key_and_cancels_camp`,
@@ -479,7 +483,8 @@ Linux) was removed. The entries keep their IDs and history.
   version, test results, captured Lua errors (each distinct message once, with
   a count, at most 50) and a snapshot: player, target, party or raid,
   registered frames (shown, size, text), recent chat, event counts and watched
-  globals.
+  globals. Since v4 it also maps each captured error to the addon it was
+  raised in (`errorSources`, FR-6.13).
   *IMPLEMENTED (live): `test_reports.py::test_parse_versioned_bridge_snapshot`,
   `::test_bridge_source_contains_telemetry_contract`*
 - **FR-8.3** The bridge MUST return its report as JSON in the same SDK call
@@ -547,6 +552,9 @@ Linux) was removed. The entries keep their IDs and history.
   fixture runs*
 - **FR-10.2** `master_loot` MUST revive the graphical and member characters
   before and after the kill, and confirm that the corpse is gone from the
+  world.
+  *IMPLEMENTED (live): `docs/agent-playbook.md` (Test-environment facts);
+  no dedicated test*
 - **FR-10.17** `master_loot` (and the fixtures built on it) MUST start from a
   clean plan character: it dissolves any group the character is still in and
   brings the character to the fixture bot in the open world (`.summon`),
@@ -562,9 +570,6 @@ Linux) was removed. The entries keep their IDs and history.
   Found 2026-11-24: session `21c0ab606090` failed as `infrastructure_error`
   because the character was still in Icecrown Citadel (map 631) from the
   Marrowgar sessions and never got the party invite.*
-  world.
-  *IMPLEMENTED (live): `docs/agent-playbook.md` (Test-environment facts);
-  no dedicated test*
 - **FR-10.3** `raid_lead` MUST make the plan's character the party leader.
   `boe_loot` MUST use a creature that always drops a bind-on-equip item.
   *IMPLEMENTED (live, runs `81bb5148cbe4`, `88000397b237`):
@@ -585,6 +590,8 @@ Linux) was removed. The entries keep their IDs and history.
   (trade window, loot window, distance, the bot's faction group, attackable,
   the client's error text) and the bot's last trade status:
   `test_agent_workflow.py::test_peer_trade_runs_the_trade_handshake_in_order`,
+  `::test_peer_trade_checks_distance_and_closes_the_loot_window_first`,
+  `::test_peer_trade_reports_the_client_side_when_the_bot_sees_no_trade`,
   `test_loot_scenario.py::test_fixture_peer_waits_until_the_bot_listens`*
 - **FR-10.14** `peer_say` MUST make the fixture bot say the step's text in
   party chat, followed by a link to the item when the step names one. The bot
@@ -605,11 +612,11 @@ Linux) was removed. The entries keep their IDs and history.
   `create-character`, `login-world` and `teleport`.
   *IMPLEMENTED: `test_agent_realm.py::test_unrecognized_scenarios_refused`,
   `::test_unapproved_realm_scenario_never_invokes_docker`*
-- **FR-10.7** `local-realm create-member` MUST create the second test account
-  and character and save the credentials in the `member` vault slot without
-  showing the password.
-  `::test_peer_trade_checks_distance_and_closes_the_loot_window_first`,
-  `::test_peer_trade_reports_the_client_side_when_the_bot_sees_no_trade`,
+- **FR-10.7** `local-realm create-player --slot main|member` MUST create a test
+  account and character and save the credentials in that vault slot without
+  showing the password; `create-member` is `--slot member` (since 2026-12-01
+  the main player too, so a new user needs no game client for the setup,
+  `test_vault.py::test_the_main_test_player_is_created_the_same_way`).
   *IMPLEMENTED (live): `test_win_login.py::test_member_account_fixture_gets_the_password_only_by_environment`,
   `::test_failed_member_fixture_saves_nothing_and_redacts`*
 - **FR-10.8** The first combat fixture MUST be a general boss fight
@@ -908,7 +915,7 @@ harder (ARCHITECTURE.md DR-10).
   and judge them the same way (FR-6.3, FR-6.5, FR-6.10): steps as the fixed
   Lua templates of FR-6.8 through the client's automation interface,
   `hardware_click` as a real mouse click on the frame through the client's
-  input path, the bridge suite and its v3 report, and the same checks. A
+  input path, the bridge suite and its versioned report, and the same checks. A
   plan element the backend cannot perform yet MUST be refused before the run
   with `infrastructure_error` naming it, never skipped.
   *PARTIAL (live: session `1870879b8c96`, 2026-12-01, wotlk-client `4e603e9`, `examples/RaidLedger-window-acceptance.json` passed headless: slash, paste, click, wait and screenshot steps, bridge v3 report, 8 independent checks): `browser_session.unsupported` (refuses peers and the SDK observer), `browser_hardware_click`; the `master_loot`, `raid_lead` and `boe_loot` fixtures and the `peer_*` steps run through a browser `loot_scenario.FixtureClient` (Lua via the page, the corpse opened by Lua `InteractUnit` or a real right click); live: session `14760d04920b` (2026-12-01, wotlk-client `dcd76e0`) passed `RaidLedger-acceptance.json` with `master_loot`, 20 of 20 checks; `::test_master_loot_runs_on_the_browser_with_its_own_client_and_bot`; `tests/test_browser_backend.py::test_unsupported_plan_parts_are_refused_before_any_process`. `hardware_click` live in session `4ec97d9f0f60` (a real click, OnClick counted); since wotlk-client `87bc42b` the client enforces Wow.exe's protected actions for `CalendarAddEvent`, `SetRaidSubgroup` and `SwapRaidSubgroup` (add-on code only in a real click or key press, or out of combat; taint approximated by the Lua call stack), and `RaidLedger-calendar-acceptance.json` passed with it (run `6cec7774860b`, 16 of 16); wotlk-client `52461f6` extends the check to the other `CanPerformAction` functions it implements (macros, bindings, action bar, pet and spell targeting, auto-equip, autorun and jump), except `AttackTarget`, `StartAttack` and `EquipCursorItem`; spell casting is protected by Wow.exe's Lua VM and is not checked; with `52461f6` all 31 example plans ran live one after another on 2026-12-01: 30 passed, and `RaidWishlist-won-again-acceptance.json` (run `5340b29bd823`) ended as `infrastructure_error` before the client acted (the fixture's handshake rename, FR-10.1); `roll` live in run `6dfbd238c8bd` (`RaidLedger-acceptance.json`, 20 of 20; 14 plans use it) (decided 2026-12-01)*
@@ -968,6 +975,48 @@ harder (ARCHITECTURE.md DR-10).
   `test_browser_backend.py::test_session_time_limit_follows_the_plan`, `::test_a_hung_session_ends_at_its_time_limit_with_the_running_stage`. Not triggered live. Decided 2026-12-01 by the owner, after a
   debate between Claude Opus and Fable; replaces the removed FR-7.7*
 
+### 17. Easy start (`forge`, `forge test`)
+
+Decided 2026-12-01: the owner's friend changed RaidLedger in PR #87 without
+knowing what Forge can do or which tests to run. A new user must find the
+commands and test an addon without reading the specs.
+
+- **FR-17.1** `forge` without a command MUST print, on one screen, the main
+  commands, the addons it finds and whether live testing is set up, and point
+  to `docs/getting-started.md`.
+  *IMPLEMENTED (2026-12-01): `workbench.overview`;
+  `test_workbench.py::test_forge_alone_explains_what_it_does_and_what_is_set_up`*
+- **FR-17.2** `forge test` MUST list the addons under `examples/` and
+  `projects/` with their spec files and live plans. `forge test <Addon>` MUST
+  run the static check and, when it passes, the offline specs, print a short
+  summary that names each failure, and list the addon's live plans. Every
+  command that takes an addon (`test`, `check`, `spec`, `release`) MUST accept
+  its name as well as its folder, and an unknown name MUST list the known ones.
+  *IMPLEMENTED (2026-12-01): `workbench.test_addon`, `resolve_addon`;
+  `test_workbench.py::test_forge_test_lists_addons_and_tests_one_by_name`,
+  `::test_a_failing_addon_says_what_failed`, `::test_check_and_spec_take_an_addon_name_too`*
+- **FR-17.3** `forge test <Addon> --live` MUST run the addon's live plans
+  (FR-15.2) one at a time only with `--approve-fixtures`, and otherwise say
+  that the plans need that approval. It stops at the first
+  `infrastructure_error` like `forge release`; `--plan` picks plans by name.
+  *IMPLEMENTED (2026-12-01): `workbench.run_live`;
+  `test_workbench.py::test_live_plans_run_only_with_approval_one_at_a_time`.
+  Not run live yet; it calls the same `run_session` as `agent session`*
+- **FR-17.4** Every command MUST use `forge.local.toml` (written by
+  `local-realm setup`) when it exists and no `--config` is given, else
+  `forge.toml`.
+  *IMPLEMENTED (2026-12-01): `workbench.default_config`;
+  `test_workbench.py::test_the_local_config_is_the_default_when_it_exists`*
+- **FR-17.5** The MCP server MUST offer `forge_test`, the same one-step test
+  as FR-17.2 without the live part.
+  *IMPLEMENTED (2026-12-01): `mcp_server.Forge.forge_test`;
+  `test_workbench.py::test_mcp_offers_the_same_one_step_test`*
+- **FR-17.6** `docs/getting-started.md` MUST take a new user from a fresh
+  checkout through installing, testing an addon, writing a spec, the one-time
+  live setup, live tests and a release, and the README MUST start with it.
+  *IMPLEMENTED (2026-12-01): `docs/getting-started.md` (its spec example ran
+  offline); the live-setup steps were not walked on a fresh machine*
+
 ## Non-Functional Requirements
 
 - **NFR-1.1** Addons MUST target WoW 3.3.5a build 12340: Lua 5.1 and
@@ -1009,8 +1058,10 @@ harder (ARCHITECTURE.md DR-10).
 - **NFR-1.11** Setup MUST work for a few friends on their own PCs, not only
   the owner's machines: no hard-coded paths, and guides that start from a
   fresh checkout.
-  *PARTIAL: decided 2026-10-20. `docs/agent-playbook.md` names the owner's
-  test-client path (`F:\Wow\wow_second`)*
+  *PARTIAL: decided 2026-10-20; `docs/getting-started.md` starts from a fresh
+  checkout (FR-17.6), not yet walked on a friend's machine.
+  `docs/agent-playbook.md` names the owner's test-client path
+  (`F:\Wow\wow_second`)*
 - **NFR-1.12** The local realm MUST be built from pinned AzerothCore image
   versions and a pinned mod-ale build, so every user gets the same server.
   Updating a pin MUST be an explicit change.

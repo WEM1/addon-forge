@@ -92,6 +92,7 @@ UI rules are in [DESIGN.md](DESIGN.md), and security controls are in
 | Component | Responsibility | Owns data | Requirements | Status |
 |---|---|---|---|---|
 | CLI adapter (`cli.py`) | Parse commands, call the layer below, print JSON or text, exit codes | none | FR-2.8, FR-4.10, FR-6.10, FR-11.8 | SUPPORTED |
+| Easy start (`workbench.py`) | `forge` overview; `forge test`: find an addon by name, check, spec, list and run its live plans | none | FR-17.x | SUPPORTED |
 | MCP adapter (`mcp_server.py`) | JSON-RPC over stdio; confine paths to `projects/`; refuse live runs without `--allow-fixtures` | none | FR-12.1-FR-12.5 | SUPPORTED |
 | Scaffold (`scaffold.py`) | Write a new addon, spec and plan | new files | FR-1.x, FR-14.1 | PARTIAL (no requirements file) |
 | Static checker (`validate.py`, `lua51.py`) | TOC/XML load order, Lua 5.1 compile, bytecode global analysis | diagnostics | FR-2.x | SUPPORTED |
@@ -105,7 +106,7 @@ UI rules are in [DESIGN.md](DESIGN.md), and security controls are in
 | Client drivers: Windows and Linux (`windows_client.py`, `wowcontrol*.py`, `clients.py`, `addon_settings.py`, `agent_prepare.py`, `client.py`, `client_settings.py`) | — | — | FR-7.x, FR-11.4-FR-11.6, FR-11.9-FR-11.13 | REMOVED 2026-12-01 (OQ-13) |
 | Client driver: browser (`browser_client.py`, `browser_session.py`, `browser_setup.py`) | Start and stop the pinned wotlk-client gateway, web server and headless Chromium; send the client automation commands (fixed Lua, clicks, screenshots); stage addons and SavedVariables folders | `.forge-runs/browser/` (profiles, add-on and WTF folders) | FR-16.x | PARTIAL (live on Windows: session `1870879b8c96`; no fixtures, no member run yet) |
 | Bridge request, judge and reports (`bridge.py`, `reports.py`) | Ask the bridge for its suite report; correlate it by run ID; parse SavedVariables without executing them | result JSON | FR-8.3, FR-6.5 | SUPPORTED |
-| Test bridge (`wow/ForgeTestBridge`) | In-client tests, frame registry, error capture, snapshot, report v3 | report | FR-8.x | SUPPORTED |
+| Test bridge (`wow/ForgeTestBridge`) | In-client tests, frame registry, error capture with its source addon, snapshot, report v4 | report | FR-8.x | SUPPORTED |
 | Realm fixtures (`loot_scenario.py`, `agent_realm.py`, `agent_scenarios/*.go`) | Start Go fixtures; command-file handshake with the bot; cleanup | fixture logs | FR-10.x | PARTIAL (combat, full party) |
 | Realm setup (`local_realm.py`, `db_guard.py`, `local_account.py`) | Clone and configure AzerothCore; loopback-only compose; test copy; accounts | `.env`, `forge.local.toml`, test WoW copy | FR-11.1, FR-11.2, FR-10.7 | SUPPORTED |
 | SDK build (`wowcontrol_build.py`, `tools/wowcontrol-sdk/`) | — | — | FR-11.5 | REMOVED 2026-12-01 (OQ-13) |
@@ -206,7 +207,8 @@ flowchart LR
   `scaffold`) never imports a client, realm or orchestration module, so it
   runs on any OS without a game.
 - **DR-3** Only the orchestrator (`agent_workflow`), the session runner
-  (`agent_session`, `agent_prepare`) and the release (`release`, which runs
+  (`agent_session`, `agent_prepare`), the release (`release`, which runs
+  sessions) and the easy start (`workbench`, which runs checks, specs and
   sessions) combine layers. Lower layers never call them.
 - **DR-4** Only the client drivers talk to the game client (SDK pipe, window
   input, screenshots, display). Only the realm modules start Docker or Go.
@@ -216,7 +218,7 @@ flowchart LR
 - **DR-6** Each plan step and check type maps to exactly one fixed
   implementation; new behaviour means a new typed entry in the schema, never a
   free-form field.
-- **DR-7** The bridge report format is versioned (v3). The bridge and the
+- **DR-7** The bridge report format is versioned (v4 since 2026-12-01). The bridge and the
   judge change together, and the judge rejects other versions.
 - **DR-8** Forge holds no addon-specific logic. Fixtures and checks are
   generic and named; addon behaviour lives in the addon, its specs and its
