@@ -106,7 +106,7 @@ UI rules are in [DESIGN.md](DESIGN.md), and security controls are in
 | Client drivers: Windows and Linux (`windows_client.py`, `wowcontrol*.py`, `clients.py`, `addon_settings.py`, `agent_prepare.py`, `client.py`, `client_settings.py`) | — | — | FR-7.x, FR-11.4-FR-11.6, FR-11.9-FR-11.13 | REMOVED 2026-12-01 (OQ-13) |
 | Client driver: browser (`browser_client.py`, `browser_session.py`, `browser_setup.py`) | Start and stop the pinned wotlk-client gateway, web server and headless Chromium; send the client automation commands (fixed Lua, clicks, screenshots); stage addons and SavedVariables folders | `.forge-runs/browser/` (profiles, add-on and WTF folders) | FR-16.x | PARTIAL (live on Windows: session `1870879b8c96`; no fixtures, no member run yet) |
 | Bridge request, judge and reports (`bridge.py`, `reports.py`) | Ask the bridge for its suite report; correlate it by run ID; parse SavedVariables without executing them | result JSON | FR-8.3, FR-6.5 | SUPPORTED |
-| Test bridge (`wow/ForgeTestBridge`) | In-client tests, frame registry, error capture, snapshot, report v3 | report | FR-8.x | SUPPORTED |
+| Test bridge (`wow/ForgeTestBridge`) | In-client tests, frame registry, error capture with its source addon, snapshot, report v4 | report | FR-8.x | SUPPORTED |
 | Realm fixtures (`loot_scenario.py`, `agent_realm.py`, `agent_scenarios/*.go`) | Start Go fixtures; command-file handshake with the bot; cleanup | fixture logs | FR-10.x | PARTIAL (combat, full party) |
 | Realm setup (`local_realm.py`, `db_guard.py`, `local_account.py`) | Clone and configure AzerothCore; loopback-only compose; test copy; accounts | `.env`, `forge.local.toml`, test WoW copy | FR-11.1, FR-11.2, FR-10.7 | SUPPORTED |
 | SDK build (`wowcontrol_build.py`, `tools/wowcontrol-sdk/`) | — | — | FR-11.5 | REMOVED 2026-12-01 (OQ-13) |
@@ -218,7 +218,7 @@ flowchart LR
 - **DR-6** Each plan step and check type maps to exactly one fixed
   implementation; new behaviour means a new typed entry in the schema, never a
   free-form field.
-- **DR-7** The bridge report format is versioned (v3). The bridge and the
+- **DR-7** The bridge report format is versioned (v4 since 2026-12-01). The bridge and the
   judge change together, and the judge rejects other versions.
 - **DR-8** Forge holds no addon-specific logic. Fixtures and checks are
   generic and named; addon behaviour lives in the addon, its specs and its

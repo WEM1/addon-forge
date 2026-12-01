@@ -336,7 +336,8 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   *IMPLEMENTED (live): `test_agent_workflow.py::test_report_success_requires_independent_snapshot`,
   `::test_no_telemetry_never_passes`;
   `test_scenario_plan.py::test_check_frame_not_reported_is_not_a_false_pass`*
-- **FR-6.6** A report from a bridge other than v3 MUST give
+- **FR-6.6** A report from a bridge other than the current version (v4 since
+  2026-12-01, FR-6.13) MUST give
   `infrastructure_error` with restart instructions.
   *IMPLEMENTED: `test_agent_workflow.py::test_old_bridge_report_is_infrastructure_error`*
 - **FR-6.7** `no_lua_errors` MUST count errors from the addon, its companions,
@@ -378,16 +379,19 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   Decided 2026-10-21 (SECURITY.md OD-008, THREAT_MODEL.md T-001)*
 - **FR-6.13** The judge MUST attribute captured Lua errors to an addon by
   where they were raised (the bridge records the error's source location), not
-  by file names in the message text.
-  *NOT IMPLEMENTED: decided 2026-10-21 (SECURITY.md OD-009, THREAT_MODEL.md
-  T-013); needs a bridge report change (ARCHITECTURE.md DR-7)*
-
-### 7. Live sessions (`agent session`, `agent prepare`)
-
-Removed on 2026-12-01 (OQ-13): live runs go to the browser backend (FR-16.12),
-and the real-client path (WoWControlSDK sessions on Windows, the Wine client on
-Linux) was removed. The entries keep their IDs and history.
-
+  by file names in the message text. The bridge's error handler reads the
+  stack (`debugstack`), which the client shows while the failing code is still
+  on it (Wow.exe installs `FrameScript_HandleError`, 0x819730, as the
+  `lua_pcall` error function at 0x819BB0). The source is the first
+  `Interface\AddOns\<Name>\` frame that is not the bridge, an addon before
+  a `Blizzard_*` one. An error with no addon behind it stays owned (fail
+  closed). Bridge report v4 carries it as `errorSources`.
+  *PARTIAL (2026-12-01; the v4 report ran live on wotlk-client `d706513` in the
+  31 example plans and in run `58700d5c813b`, all without a Lua error, so the
+  attribution of a real error is not seen live): bridge `errorSource`, report v4,
+  `scenario_plan.split_errors`; wotlk-client `d706513` runs the handler before
+  the stack unwinds, and the offline emulator does too; `test_agent_workflow.py::test_errors_are_attributed_by_where_they_were_raised`, `test_offline.py::test_an_addons_error_handler_runs_before_the_stack_unwinds`, `test_reports.py::test_the_bridge_passes_its_own_offline_spec` (runs `wow/ForgeTestBridge/tests/bridge.spec.lua`). Decided
+  2026-10-21 (SECURITY.md OD-009, THREAT_MODEL.md T-013)*
 - **FR-7.1** `agent session PLAN --approve-fixtures` MUST check the plan's
   addons, deploy them before starting the client, start the marked test
   client, log in through the SDK with vault credentials, enter the plan's
@@ -460,7 +464,8 @@ Linux) was removed. The entries keep their IDs and history.
   version, test results, captured Lua errors (each distinct message once, with
   a count, at most 50) and a snapshot: player, target, party or raid,
   registered frames (shown, size, text), recent chat, event counts and watched
-  globals.
+  globals. Since v4 it also maps each captured error to the addon it was
+  raised in (`errorSources`, FR-6.13).
   *IMPLEMENTED (live): `test_reports.py::test_parse_versioned_bridge_snapshot`,
   `::test_bridge_source_contains_telemetry_contract`*
 - **FR-8.3** The bridge MUST return its report as JSON in the same SDK call
@@ -891,7 +896,7 @@ harder (ARCHITECTURE.md DR-10).
   and judge them the same way (FR-6.3, FR-6.5, FR-6.10): steps as the fixed
   Lua templates of FR-6.8 through the client's automation interface,
   `hardware_click` as a real mouse click on the frame through the client's
-  input path, the bridge suite and its v3 report, and the same checks. A
+  input path, the bridge suite and its versioned report, and the same checks. A
   plan element the backend cannot perform yet MUST be refused before the run
   with `infrastructure_error` naming it, never skipped.
   *PARTIAL (live: session `1870879b8c96`, 2026-12-01, wotlk-client `4e603e9`, `examples/RaidLedger-window-acceptance.json` passed headless: slash, paste, click, wait and screenshot steps, bridge v3 report, 8 independent checks): `browser_session.unsupported` (refuses peers and the SDK observer), `browser_hardware_click`; the `master_loot`, `raid_lead` and `boe_loot` fixtures and the `peer_*` steps run through a browser `loot_scenario.FixtureClient` (Lua via the page, the corpse opened by Lua `InteractUnit` or a real right click); live: session `14760d04920b` (2026-12-01, wotlk-client `dcd76e0`) passed `RaidLedger-acceptance.json` with `master_loot`, 20 of 20 checks; `::test_master_loot_runs_on_the_browser_with_its_own_client_and_bot`; `tests/test_browser_backend.py::test_unsupported_plan_parts_are_refused_before_any_process`. `hardware_click` live in session `4ec97d9f0f60` (a real click, OnClick counted); since wotlk-client `87bc42b` the client enforces Wow.exe's protected actions for `CalendarAddEvent`, `SetRaidSubgroup` and `SwapRaidSubgroup` (add-on code only in a real click or key press, or out of combat; taint approximated by the Lua call stack), and `RaidLedger-calendar-acceptance.json` passed with it (run `6cec7774860b`, 16 of 16); wotlk-client `52461f6` extends the check to the other `CanPerformAction` functions it implements (macros, bindings, action bar, pet and spell targeting, auto-equip, autorun and jump), except `AttackTarget`, `StartAttack` and `EquipCursorItem`; spell casting is protected by Wow.exe's Lua VM and is not checked; with `52461f6` all 31 example plans ran live one after another on 2026-12-01: 30 passed, and `RaidWishlist-won-again-acceptance.json` (run `5340b29bd823`) ended as `infrastructure_error` before the client acted (the fixture's handshake rename, FR-10.1); `roll` live in run `6dfbd238c8bd` (`RaidLedger-acceptance.json`, 20 of 20; 14 plans use it) (decided 2026-12-01)*

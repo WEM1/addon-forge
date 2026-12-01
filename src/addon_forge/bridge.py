@@ -12,7 +12,7 @@ import json
 import re
 
 WATCH_PATH = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}(?:\.[A-Za-z0-9_]{1,64}){0,5}")
-BRIDGE_VERSION = 3
+BRIDGE_VERSION = 4   # v4: errorSources, the addon each error was raised in (FR-6.13)
 
 
 def bridge_run(suite: str, run_id: str, paths: tuple[str, ...] = (), *, rpc, pid: int | None = None) -> dict:
@@ -30,7 +30,7 @@ def bridge_run(suite: str, run_id: str, paths: tuple[str, ...] = (), *, rpc, pid
         raise RuntimeError("The client could not run the ForgeTestBridge suite")
     raw = reply.get("result")
     if raw == "bridge_missing":
-        raise RuntimeError("ForgeTestBridge v3 is not loaded in the client")
+        raise RuntimeError(f"ForgeTestBridge v{BRIDGE_VERSION} is not loaded in the client")
     try:
         report = json.loads(raw) if isinstance(raw, str) else None
     except ValueError as exc:
@@ -64,7 +64,7 @@ def judge(report: dict, run_id: str, required_tests: tuple[str, ...] = (),
     if not report.get("completed") or not isinstance(tests, list) or not tests:
         return TestResult("infrastructure_error", run_id, {"error": "Report contains no completed tests", "report": report})
     passed = all(isinstance(test, dict) and test.get("status") == "passed" for test in tests)
-    errors, foreign = split_errors(report.get("errors") or [], owner)
+    errors, foreign = split_errors(report.get("errors") or [], owner, report.get("errorSources"))
     seen_names = {t.get("name") for t in tests if isinstance(t, dict)}
     missing = sorted(set(required_tests) - seen_names)
     status = "passed" if passed and not errors and not missing else "failed"
