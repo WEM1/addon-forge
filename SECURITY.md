@@ -37,8 +37,8 @@ Confirmed facts that justify the rules:
 Gaps and conflicts:
 
 - ARCHITECTURE.md AQ-3 adds no SOAP entry point, but the AzerothCore compose
-  still publishes the SOAP port on `127.0.0.1` (`local_realm.py`); SC-024
-  closes it.
+  file always publishes the SOAP port; SC-024 closes it with a port override
+  (2026-12-01).
 - `scripts/setup_wizard.py` and `scripts/client_fetch.py` serve only the NixOS
   VM, which is TO BE REMOVED (FR-13.2). Their download checks are not carried
   into these rules.
@@ -401,13 +401,21 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   image without a digest.
 
 **SC-024 - No SOAP console**
-- **Status:** PLANNED
+- **Status:** ACTIVE
 - **Rule:** Realm setup MUST NOT publish the worldserver SOAP port, and Forge
-  MUST NOT use SOAP.
-- **Enforcement:** `local_realm` compose checks (not built).
+  MUST NOT use SOAP. Because AzerothCore's compose file always publishes it,
+  Forge replaces the worldserver's port list (world port only) in the realm's
+  `docker-compose.override.yml`, keeping the rest of that file, and only with
+  `--approve-local-setup` (`setup`, or `start` once for an existing realm;
+  decided 2026-12-01). A file it does not understand, or one that already
+  sets the worldserver's ports, is refused, never guessed. The `.env` keeps
+  the SOAP port on `127.0.0.1`, so a lost override still stays on loopback.
+- **Enforcement:** `local_realm.close_soap_port`; `local_realm.check_compose`
+  refuses any published SOAP port before every start, status or account
+  command.
 - **Evidence:** OD-005; ARCHITECTURE.md AQ-3.
-- **Verification:** `check_compose` rejects a published SOAP port; a test like
-  `test_local_realm.py::test_compose_rejects_exposed_public_bindings`.
+- **Verification:** `test_local_realm.py::test_compose_refuses_a_published_soap_port_even_on_loopback`, `::test_soap_override_keeps_the_users_own_settings`, `::test_soap_override_is_created_or_refused_never_guessed`, `::test_start_adds_the_override_only_with_approval`; `docker compose config` on the owner's realm
+  files with the override resolved without port 7878 (2026-12-01).
 
 **SC-025 - Source code only**
 - **Status:** ACTIVE

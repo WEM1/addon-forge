@@ -86,7 +86,11 @@ It performs the following:
 2. Clones official AzerothCore (or verifies an existing official checkout).
 3. Creates a private, randomly generated database password in the
    AzerothCore checkout's `.env`. All published service ports (MySQL 3306,
-   auth 3724, world 8085, SOAP 7878) bind **only to 127.0.0.1**.
+   auth 3724, world 8085) bind **only to 127.0.0.1**. The SOAP console port
+   7878 is not published at all: Forge adds a `ports: !override` for
+   `ac-worldserver` to the checkout's `docker-compose.override.yml` and keeps
+   everything else in that file (SECURITY.md SC-024). An existing realm gets
+   it once with `forge local-realm start --approve-local-setup`.
    Existing untrusted `.env` is not overwritten.
 4. Uses `docker compose config` to verify the resolved ports and password
    before starting containers. Aborts on unexpected ports or a remote Docker
