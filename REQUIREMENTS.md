@@ -16,9 +16,11 @@ Each requirement has a status and evidence:
 - `REMOVED`: the code was removed; the entry keeps the ID and its history.
 
 Test evidence is `file::test` under `tests/`. All tests on `main` passed on
-2026-10-20 (293 passed, 2 skipped). Evidence marked "PR #14" is on the
-unmerged branch `pull/14/head` (Linux headless runs, verified live on NixOS on
-2026-10-20); the user will merge it. Decisions marked "decided 2026-10-20" come
+2026-10-20 (293 passed, 2 skipped). Evidence marked "PR #14" was on
+the branch `linux-rootless-realm` (Linux headless runs, verified live on NixOS
+on 2026-10-20). PR #14 was closed unmerged on 2026-12-01, after the real-client
+path was removed (OQ-13): its code and tests are not on `main`, and the branch
+keeps them. Decisions marked "decided 2026-10-20" come
 from the first question pass (step A9). Secure-coding controls (credential
 handling, sandbox limits, loopback-only binding, input validation) are in
 `SECURITY.md`. This file states only the behaviour that users can see.
@@ -322,7 +324,7 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   first failing step, and return a step log. `hardware_click` MUST bind a
   fixed unused key to the frame, press it with real input and restore the
   previous binding, even on failure.
-  *Since 2026-12-01 (OQ-13) steps go through the browser client's automation (FR-16.6), and `hardware_click` is a real mouse click there; the key-binding press over the SDK was removed. Before. Before: IMPLEMENTED (live): `test_agent_workflow.py::test_step_runner_sends_fixed_lua_and_stops_on_failure`,
+  *Since 2026-12-01 (OQ-13) steps go through the browser client's automation (FR-16.6), and `hardware_click` is a real mouse click there; the key-binding press over the SDK was removed. Before: IMPLEMENTED (live): `test_agent_workflow.py::test_step_runner_sends_fixed_lua_and_stops_on_failure`,
   `::test_hardware_click_binds_presses_and_restores_the_key`,
   `::test_hardware_click_fails_without_a_click_and_still_restores`*
 - **FR-6.9** In a two-player plan, the system MUST run the bridge suite on both
@@ -418,7 +420,7 @@ Linux) was removed. The entries keep their IDs and history.
 - **FR-8.3** The bridge MUST return its report as JSON in the same SDK call
   (Windows) or through SavedVariables after `/reload` (Linux). On Linux,
   `/forge watch PATH` MUST tell the bridge which globals to report.
-  *Since 2026-12-01 (OQ-13) the JSON comes back through the browser client's automation command; the SDK pipe and the Linux SavedVariables round trip were removed. Before. Before: IMPLEMENTED (live on both; Linux in PR #14):
+  *Since 2026-12-01 (OQ-13) the JSON comes back through the browser client's automation command; the SDK pipe and the Linux SavedVariables round trip were removed. Before: IMPLEMENTED (live on both; Linux in PR #14):
   `test_suite_tools.py::test_bridge_run_sends_constant_lua_with_validated_paths`,
   `test_reports.py::test_parse_savedvariables`*
 - **FR-8.4** The bridge report MUST stay below about 28 KB, dropping chat, then
@@ -500,7 +502,7 @@ Linux) was removed. The entries keep their IDs and history.
 - **FR-10.5** A plan with `peers` = 1-4 MUST run that many AzerothGhost
   protocol peers only while the client suite runs. `agent party-lifecycle`
   MUST check the client before and after the peers leave.
-  *NOT IMPLEMENTED on the browser backend: peers ran next to the real client, removed on 2026-12-01 (OQ-13); the browser refuses peer plans before a run (FR-16.6). Before. Before: IMPLEMENTED (live for 1 and 3 peers): `test_peer_scenario.py`*
+  *NOT IMPLEMENTED on the browser backend: peers ran next to the real client, removed on 2026-12-01 (OQ-13); the browser refuses peer plans before a run (FR-16.6). Before: IMPLEMENTED (live for 1 and 3 peers): `test_peer_scenario.py`*
 - **FR-10.6** `agent realm-fixture` MUST run only the upstream smoke tests
   `create-character`, `login-world` and `teleport`.
   *IMPLEMENTED: `test_agent_realm.py::test_unrecognized_scenarios_refused`,
@@ -552,7 +554,7 @@ Linux) was removed. The entries keep their IDs and history.
   *IMPLEMENTED: `test_local_realm.py::test_resume_uses_no_build_and_preserves_volumes`*
 - **FR-11.3** `client login save` MUST store test credentials for the `main`
   or `member` slot, and only for the marked test copy.
-  *Since 2026-12-01 the browser backend logs in with these credentials (FR-16.4). Before. Before: IMPLEMENTED: `test_win_login.py::test_password_saved_only_to_vault`,
+  *Since 2026-12-01 the browser backend logs in with these credentials (FR-16.4). Before: IMPLEMENTED: `test_win_login.py::test_password_saved_only_to_vault`,
   `::test_refuses_unmarked_wow`, `::test_member_slot_has_its_own_vault_entry`*
 - **FR-11.4** `client windowed` MUST set the test client's resolution while
   the game is closed, and keep a backup of the previous configuration.
@@ -591,7 +593,7 @@ Linux) was removed. The entries keep their IDs and history.
   (`--pull-images`), and MAY turn off Warden for fixtures only with
   `--disable-warden-for-fixtures`. Test credentials MUST go to the Secret
   Service, and plaintext keyrings MUST be refused.
-  *Linux setup part kept as decided; the Wine client it served was removed on 2026-12-01 (OQ-13). Before. Before: IMPLEMENTED (live, PR #14):
+  *NOT IMPLEMENTED on `main`: the rootless Docker realm, prebuilt images, the Warden opt-in and the Secret Service vault were built in PR #14, closed unmerged on 2026-12-01 (OQ-13; the branch `linux-rootless-realm` keeps the code). Before: IMPLEMENTED (live, PR #14):
   `test_local_realm.py::test_rootless_socket_of_this_user_counts_as_local`,
   `::test_setup_can_pull_prebuilt_images_instead_of_building`,
   `::test_compose_override_for_rootless_docker_and_opt_in_warden`,
