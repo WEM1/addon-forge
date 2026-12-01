@@ -1,6 +1,5 @@
 import json
 from pathlib import Path
-from addon_forge.runner import TestResult
 import pytest
 
 from addon_forge.agent_workflow import run_plan
@@ -21,82 +20,30 @@ def setup_plan(tmp_path, peers=0, checks=None, spec=None, **extra):
         "version":1, "addon":"ForgeExample","character":"Forgechar",
         "peers":peers,"checks":checks or [{"type":"player_in_world","value":True}], **extra
     }))
-    cfg=Config(wow_dir=tmp_path/"test-wow",wine_prefix=tmp_path/"wine",
-               realm_dir=tmp_path/"realm")
+    cfg=Config(wow_dir=tmp_path/"test-wow", realm_dir=tmp_path/"realm")
     return cfg,plan
 
 
-def report(snapshot=None, **extra):
-    body = {"completed": True, "bridgeVersion": 3, "schemaVersion": 3, **extra}
-    if snapshot is not None:
-        body["snapshot"] = snapshot
-    return TestResult(status="passed", run_id="abc", details={"report": body})
-
-
 def test_preview_does_not_mutate_or_open_wow(tmp_path, monkeypatch):
-    cfg, plan=setup_plan(tmp_path,1)
+    cfg, plan=setup_plan(tmp_path)
     def never(*args,**kwargs):
-        pytest.fail("preview may not modify game")
-    monkeypatch.setattr("addon_forge.agent_workflow.deploy",never)
-    monkeypatch.setattr("addon_forge.agent_workflow.peer_scenario",never)
+        pytest.fail("preview may not start the client")
+    monkeypatch.setattr("addon_forge.browser_session.BrowserClient", never)
+    monkeypatch.setattr("addon_forge.browser_session.check_checkout", never)
     result = run_plan(cfg,plan)
-    assert result["status"]=="plan_only"
+    assert result["status"]=="plan_only" and result["backend"] == "browser"
     assert "Run offline headless specs" in result["operations"]
-
-
-def test_report_success_requires_independent_snapshot(tmp_path, monkeypatch):
-    cfg,plan=setup_plan(tmp_path)
-    monkeypatch.setattr("addon_forge.agent_workflow.check_addon", lambda p: [])
-    monkeypatch.setattr("addon_forge.agent_workflow.deploy",lambda *args:None)
-    monkeypatch.setattr("addon_forge.agent_workflow.differs", lambda *a: False)
-    monkeypatch.setattr("addon_forge.agent_workflow.run_smoke",
-                        lambda *a,**k:report({"player":{"exists":True}}))
-    result=run_plan(cfg,plan,approve=True)
-    assert result["status"]=="passed"
-    assert result["offline"]["status"] == "passed"
-
-
-def test_no_telemetry_never_passes(tmp_path,monkeypatch):
-    cfg,plan=setup_plan(tmp_path)
-    monkeypatch.setattr("addon_forge.agent_workflow.check_addon",lambda p:[])
-    monkeypatch.setattr("addon_forge.agent_workflow.deploy",lambda *a:None)
-    monkeypatch.setattr("addon_forge.agent_workflow.run_smoke",lambda *a,**k:report())
-    result=run_plan(cfg,plan,approve=True)
-    assert result["status"]=="infrastructure_error"
-
-
-def test_old_bridge_report_is_infrastructure_error(tmp_path, monkeypatch):
-    cfg,plan=setup_plan(tmp_path)
-    monkeypatch.setattr("addon_forge.agent_workflow.deploy",lambda *a:None)
-    old = TestResult(status="passed", run_id="abc", details={"report": {
-        "completed": True, "bridgeVersion": 2, "schemaVersion": 2, "snapshot": {"player": {"exists": True}}}})
-    monkeypatch.setattr("addon_forge.agent_workflow.run_smoke",lambda *a,**k:old)
-    assert run_plan(cfg,plan,approve=True)["status"] == "infrastructure_error"
 
 
 def test_failing_offline_spec_stops_before_deploy(tmp_path, monkeypatch):
     cfg,plan=setup_plan(tmp_path, spec="test('broken', function() expect(1).toBe(2) end)\n")
     def never(*a, **k):
         pytest.fail("a failing offline spec must not reach the client")
-    monkeypatch.setattr("addon_forge.agent_workflow.deploy", never)
-    monkeypatch.setattr("addon_forge.agent_workflow.run_smoke", never)
+    monkeypatch.setattr("addon_forge.browser_session.BrowserClient", never)
+    monkeypatch.setattr("addon_forge.browser_session.check_checkout", never)
     result = run_plan(cfg, plan, approve=True)
     assert result["status"] == "failed" and result["stage"] == "offline"
     assert result["offline"]["failures"][0]["failed_tests"][0]["name"] == "broken"
-
-
-def test_watched_paths_reach_the_bridge_run(tmp_path, monkeypatch):
-    checks = [{"type": "global_equals", "path": "ForgeExampleDB.count", "value": 2}]
-    cfg,plan=setup_plan(tmp_path, checks=checks)
-    monkeypatch.setattr("addon_forge.agent_workflow.deploy",lambda *a:None)
-    monkeypatch.setattr("addon_forge.agent_workflow.differs", lambda *a: False)
-    seen = {}
-    def fake_run(*a, **k):
-        seen["paths"] = k["paths"]
-        return report({"values": {"ForgeExampleDB.count": 2}})
-    monkeypatch.setattr("addon_forge.agent_workflow.run_smoke", fake_run)
-    assert run_plan(cfg,plan,approve=True)["status"] == "passed"
-    assert seen["paths"] == ("ForgeExampleDB.count",)
 
 
 BASE = {"version": 1, "addon": "X1", "character": "Test", "peers": 0}
@@ -147,7 +94,7 @@ def test_evaluate_new_checks_against_snapshot():
 
 
 def test_other_addons_errors_do_not_fail_this_addon():
-    from addon_forge.runner import judge
+    from addon_forge.bridge import judge
     from addon_forge.scenario_plan import split_errors
     foreign = "Interface\\AddOns\\RaidLedger\\RaidLedger.lua:158: attempt to call method 'SetTextColor'"
     own = "Interface\\AddOns\\ForgeExample\\ForgeExample.lua:3: boom"
@@ -160,37 +107,6 @@ def test_other_addons_errors_do_not_fail_this_addon():
     assert judge({**base, "errors": [own]}, "r1", owner="ForgeExample").status == "failed"
     plan = validate_plan({**BASE, "addon": "ForgeExample", "checks": [{"type": "no_lua_errors", "value": True}]})
     assert evaluate(plan, {"completed": True, "errors": [foreign], "snapshot": {}})["status"] == "passed"
-
-
-def test_changed_files_on_a_running_client_are_not_tested(tmp_path, monkeypatch):
-    cfg, plan = setup_plan(tmp_path)
-    monkeypatch.setattr("addon_forge.agent_workflow.deploy", lambda *a: None)
-    def never(*a, **k):
-        pytest.fail("stale client code must not be judged")
-    monkeypatch.setattr("addon_forge.agent_workflow.run_smoke", never)
-    result = run_plan(cfg, plan, approve=True)
-    assert result["status"] == "infrastructure_error" and result["stage"] == "deploy"
-    assert "ForgeExample" in result["deployed"] and "agent session" in result["error"]
-    monkeypatch.setattr("addon_forge.agent_workflow.run_smoke",
-                        lambda *a, **k: report({"player": {"exists": True}}))
-    assert run_plan(cfg, plan, approve=True, deployed_before_start=True)["status"] == "passed"
-
-
-def test_differs_ignores_specs_and_detects_changes(tmp_path):
-    from addon_forge.deploy import differs
-    addon = tmp_path / "src" / "Probe"
-    (addon / "tests").mkdir(parents=True)
-    (addon / "Probe.toc").write_text("## Interface: 30300\nProbe.lua\n")
-    (addon / "Probe.lua").write_text("local x = 1\n")
-    (addon / "tests" / "p.spec.lua").write_text("test('x', function() end)\n")
-    installed = tmp_path / "wow" / "Interface" / "AddOns" / "Probe"
-    assert differs(addon, tmp_path / "wow")
-    installed.mkdir(parents=True)
-    for name in ("Probe.toc", "Probe.lua"):
-        (installed / name).write_bytes((addon / name).read_bytes())
-    assert not differs(addon, tmp_path / "wow")
-    (addon / "Probe.lua").write_text("local x = 2\n")
-    assert differs(addon, tmp_path / "wow")
 
 
 def test_steps_are_strictly_validated():
@@ -236,19 +152,6 @@ def test_step_runner_sends_fixed_lua_and_stops_on_failure():
     assert waits == [2] and len(codes) == 3
     assert 'local cmd, rest = "/ledger", "start"' in codes[0]
     assert codes[1] == "RandomRoll(1, 100) return 'ok'"
-
-
-def test_failed_step_fails_the_plan_before_the_suite(tmp_path, monkeypatch):
-    cfg, plan = setup_plan(tmp_path, steps=[{"type": "roll", "value": [1, 100]}])
-    monkeypatch.setattr("addon_forge.agent_workflow.deploy", lambda *a: None)
-    monkeypatch.setattr("addon_forge.agent_workflow.differs", lambda *a: False)
-    monkeypatch.setattr("addon_forge.wowcontrol.client_pid", lambda cfg: 9)
-    monkeypatch.setattr("addon_forge.plan_steps.request", lambda *a, **k: {"ok": False})
-    def never(*a, **k):
-        pytest.fail("suite must not run after a failed step")
-    monkeypatch.setattr("addon_forge.agent_workflow.run_smoke", never)
-    result = run_plan(cfg, plan, approve=True)
-    assert result["status"] == "failed" and result["stage"] == "steps"
 
 
 def test_peer_and_screenshot_steps_are_validated():
@@ -406,7 +309,6 @@ def test_companion_slash_commands_may_be_used_in_steps(tmp_path):
     (tmp_path / "X2" / "X2.lua").write_text('SLASH_XTWO1 = "/xtwo"\nSlashCmdList.XTWO = function() end\n')
     result = run_plan(cfg, plan)
     assert result["status"] == "plan_only"
-    assert "with X2" in result["operations"][2]
 
 
 def test_two_player_plans_are_validated():
@@ -466,23 +368,6 @@ def test_member_addons_are_validated():
         validate_plan({**BASE, "member_addons": ["X1"], "checks": [{"type": "player_in_world", "value": True}]})
 
 
-def test_member_character_loads_only_the_chosen_addons(tmp_path):
-    from addon_forge.addon_settings import write_character_addons
-    addons = tmp_path / "Interface" / "AddOns"
-    for name in ("RaidLedger", "RaidWishlist", "ForgeTestBridge", "Blizzard_RaidUI"):
-        (addons / name).mkdir(parents=True)
-        (addons / name / f"{name}.toc").write_text("## Interface: 30300\n")
-    (addons / "archive").mkdir()                       # no .toc: not an addon
-    path = write_character_addons(tmp_path, "FORGEMEMBER", "AzerothCore", "Raidmember", ["RaidWishlist"])
-    assert path == tmp_path / "WTF" / "Account" / "FORGEMEMBER" / "AzerothCore" / "Raidmember" / "AddOns.txt"
-    assert path.read_text(encoding="utf-8").split() == [
-        "ForgeTestBridge:", "enabled", "RaidLedger:", "disabled", "RaidWishlist:", "enabled"]
-    with pytest.raises(ValueError):
-        write_character_addons(tmp_path, "FORGEMEMBER", "AzerothCore", "../Test", ["RaidWishlist"])
-    with pytest.raises(RuntimeError, match="not installed"):
-        write_character_addons(tmp_path, "FORGEMEMBER", "AzerothCore", "Raidmember", ["Missing"])
-
-
 def test_hardware_click_steps_are_validated():
     ok = validate_plan({**BASE, "steps": [{"type": "hardware_click", "value": "XCreate"}],
                         "checks": [{"type": "player_in_world", "value": True}]})
@@ -491,72 +376,6 @@ def test_hardware_click_steps_are_validated():
         with pytest.raises(ValueError, match="hardware_click"):
             validate_plan({**BASE, "steps": [{"type": "hardware_click", "value": bad}],
                            "checks": [{"type": "player_in_world", "value": True}]})
-
-
-def _click_rpc(bound, clicks):
-    codes = []
-    def rpc(method, params=None, *, expected_pid):
-        code = params["code"]
-        codes.append((expected_pid, code))
-        if "SetBindingClick" in code:
-            return {"ok": True, "result": bound}
-        if "hardwareClicks[" in code and code.startswith("return"):
-            return {"ok": True, "result": clicks.pop(0) if clicks else 0.0}
-        return {"ok": True, "result": "ok"}
-    return rpc, codes
-
-
-def test_hardware_click_binds_presses_and_restores_the_key():
-    from addon_forge.plan_steps import CLICK_KEY, run_steps
-    presses = []
-    rpc, codes = _click_rpc("bound:0:CLICK Other:LeftButton", [0.0, 1.0])
-    log = run_steps([{"type": "hardware_click", "value": "XCreate"}], 9, rpc=rpc, sleep=lambda s: None,
-                    press_click=lambda client="main": presses.append(client))
-    assert log[0]["result"] == "ok" and presses == ["main"]
-    bind = codes[0][1]
-    assert 'local name, key = "XCreate", \'CTRL-SHIFT-F10\'' in bind and CLICK_KEY == "CTRL-SHIFT-F10"
-    assert "f:GetName() ~= name or _G[name] ~= f" in bind and "SetBindingClick(key, name, 'LeftButton')" in bind
-    assert codes[-1][1] == "SetBinding('CTRL-SHIFT-F10', \"CLICK Other:LeftButton\") return 'ok'"
-
-
-def test_hardware_click_fails_without_a_click_and_still_restores():
-    from addon_forge.plan_steps import StepFailed, run_steps
-    rpc, codes = _click_rpc("bound:2:", [])
-    with pytest.raises(StepFailed, match="not_clicked"):
-        run_steps([{"type": "hardware_click", "value": "XCreate"}], 9, rpc=rpc, sleep=lambda s: None,
-                  press_click=lambda client="main": None)
-    assert codes[-1][1] == "SetBinding('CTRL-SHIFT-F10') return 'ok'"
-
-    def broken(client="main"):
-        raise RuntimeError("WoW is not the active window")
-    rpc, codes = _click_rpc("bound:0:", [])
-    with pytest.raises(StepFailed, match="key_press_failed"):
-        run_steps([{"type": "hardware_click", "value": "XCreate"}], 9, rpc=rpc, press_click=broken)
-    assert codes[-1][1] == "SetBinding('CTRL-SHIFT-F10') return 'ok'"
-
-
-def test_hardware_click_presses_nothing_for_an_unusable_frame():
-    from addon_forge.plan_steps import StepFailed, run_steps
-    presses = []
-    for answer in ("missing", "hidden", "no_global_name", "bind_failed"):
-        rpc, codes = _click_rpc(answer, [])
-        with pytest.raises(StepFailed, match=answer):
-            run_steps([{"type": "hardware_click", "value": "XCreate"}], 9, rpc=rpc,
-                      press_click=lambda client="main": presses.append(client))
-        assert len(codes) == 1
-    with pytest.raises(StepFailed, match="no_hardware_input"):
-        run_steps([{"type": "hardware_click", "value": "XCreate"}], 9, rpc=_click_rpc("bound:0:", [])[0])
-    assert presses == []
-
-
-def test_hardware_click_on_the_member_client():
-    from addon_forge.plan_steps import run_steps
-    presses = []
-    rpc, codes = _click_rpc("bound:0:", [1.0])
-    run_steps([{"type": "hardware_click", "value": "XCreate", "client": "member"}], 9, rpc=rpc,
-              sleep=lambda s: None, pids={"member": 12},
-              press_click=lambda client="main": presses.append(client))
-    assert presses == ["member"] and {pid for pid, _ in codes} == {12}
 
 
 def test_peer_say_steps_are_validated():
@@ -591,3 +410,17 @@ def test_peer_say_makes_the_fixture_bot_speak():
                   peer=FakePeer({"say": "unknown_item"}))
     with pytest.raises(StepFailed, match="no_fixture_peer"):
         run_steps([{"type": "peer_say", "value": ["roll"]}], 9, rpc=None)
+
+
+def test_hardware_click_is_the_backends_own_click():
+    from addon_forge.plan_steps import StepFailed, run_steps
+    seen = []
+    def click(name, lua, client):
+        seen.append((name, client))
+        return "ok"
+    log = run_steps([{"type": "hardware_click", "value": "XCreate"},
+                     {"type": "hardware_click", "value": "XCreate", "client": "member"}], 9, rpc=None,
+                    pids={"member": 12}, hardware_click=click)
+    assert [e["result"] for e in log] == ["ok", "ok"] and seen == [("XCreate", "main"), ("XCreate", "member")]
+    with pytest.raises(StepFailed, match="no_hardware_input"):
+        run_steps([{"type": "hardware_click", "value": "XCreate"}], 9, rpc=None)

@@ -32,14 +32,16 @@ def fake_clock():
 
 def test_invalid_character_is_rejected_before_any_client_access(tmp_path):
     with pytest.raises(ValueError):
-        with loot_scenario.master_loot_fixture(SimpleNamespace(), character="Bad Name", output=tmp_path):
+        with loot_scenario.master_loot_fixture(SimpleNamespace(), character="Bad Name", output=tmp_path,
+                                               client=None):
             pytest.fail("fixture must not start")
     assert not any(tmp_path.iterdir())
 
 
 def test_missing_realm_fails_before_client_access(tmp_path):
     with pytest.raises(RuntimeError, match="realm"):
-        with loot_scenario.master_loot_fixture(SimpleNamespace(realm_dir=None), character="Test", output=tmp_path):
+        with loot_scenario.master_loot_fixture(SimpleNamespace(realm_dir=None), character="Test", output=tmp_path,
+                                               client=None):
             pytest.fail("fixture must not start")
 
 
@@ -115,48 +117,6 @@ def test_leave_party_is_best_effort():
     def broken(*a, **k):
         raise RuntimeError("pipe closed")
     loot_scenario._leave_party(7, rpc=broken)
-
-
-def binding_rpc(loot_after_key=2, previous=""):
-    state = {"pressed": False, "codes": []}
-    def rpc(method, params=None, *, expected_pid):
-        code = params["code"]
-        state["codes"].append(code)
-        if code.startswith("TargetUnit("):
-            return {"ok": True, "result": 1}
-        if code.startswith("local prev"):
-            return {"ok": True, "result": previous}
-        if code.startswith("SetBinding") or code.startswith("InteractUnit"):
-            return {"ok": True, "result": True}
-        return {"ok": True, "result": loot_after_key if state["pressed"] else 0}
-    def press():
-        state["pressed"] = True
-    return rpc, press, state
-
-
-def test_interact_key_fallback_opens_loot_and_restores_binding(monkeypatch):
-    monkeypatch.setattr(loot_scenario.time, "sleep", lambda s: None)
-    rpc, press, state = binding_rpc(previous="TOGGLEAUTORUN")
-    assert loot_scenario._open_corpse(["Purpurroter Templer"], 7, rpc=rpc, press_key=press,
-                                      loot_timeout=0) == ("Purpurroter Templer", 2)
-    assert state["pressed"]
-    assert state["codes"][-1] == "SetBinding('CTRL-SHIFT-F12', \"TOGGLEAUTORUN\") return true"
-
-
-def test_interact_key_binding_is_restored_even_when_loot_stays_closed(monkeypatch):
-    monkeypatch.setattr(loot_scenario.time, "sleep", lambda s: None)
-    rpc, press, state = binding_rpc(loot_after_key=0)
-    with pytest.raises(RuntimeError, match="neither InteractUnit nor the CTRL-SHIFT-F12"):
-        loot_scenario._open_corpse(["X"], 7, rpc=rpc, press_key=press, loot_timeout=0)
-    assert state["codes"][-1] == "SetBinding('CTRL-SHIFT-F12') return true"
-
-
-def test_unexpected_previous_binding_never_presses_a_key(monkeypatch):
-    monkeypatch.setattr(loot_scenario.time, "sleep", lambda s: None)
-    rpc, press, state = binding_rpc(previous="x') os.exit() --")
-    with pytest.raises(RuntimeError, match="nothing was pressed"):
-        loot_scenario._open_corpse(["X"], 7, rpc=rpc, press_key=press, loot_timeout=0)
-    assert not state["pressed"]
 
 
 def test_sdk_float_numbers_count_as_open_loot(monkeypatch):

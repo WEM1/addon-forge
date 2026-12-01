@@ -1,8 +1,8 @@
-"""Marked test-copy check and Windows Credential Manager credentials.
+"""The marked test copy and the test accounts' credentials in Windows Credential Manager.
 
-The SDK login (wowcontrol.launch_and_enter) reads the account from the vault
-and passes it over the PID-verified pipe; it is never typed, logged or put on a
-command line. The former pixel-calibrated keyboard login was removed.
+The browser backend reads the client files of the marked test copy (FR-16.13) and
+logs in with these credentials (FR-16.4); a password is never typed, logged or put
+on a command line (SECURITY.md SC-011).
 """
 from __future__ import annotations
 
@@ -12,33 +12,37 @@ from pathlib import Path
 import re
 import sys
 
-from .windows_client import _client_binary
-
 TEST_MARKER = ".addon-forge-test-copy.json"
+SLOTS = ("main", "member")
+
+
+def _client_binary(wow_dir: Path) -> Path:
+    for basename in ("Wow.exe", "WoW.exe"):
+        path = wow_dir / basename
+        if path.is_file():
+            return path
+    raise FileNotFoundError(f"WoW client executable absent from {wow_dir}")
 
 
 def _test_copy(wow_dir: Path) -> Path:
+    """The marked, isolated test copy of the client (SC-006); anything else is refused."""
     wow = wow_dir.expanduser().resolve()
     marker = wow / TEST_MARKER
     if not marker.is_file() or marker.is_symlink():
         raise RuntimeError(
-            "Automatic login requires a marked, isolated Forge test WoW copy; "
-            "it will never run on an unmarked installation."
+            "Test accounts belong to a marked, isolated Forge test WoW copy; "
+            "they are never stored for an unmarked installation."
         )
     _client_binary(wow)
     return wow
-
-
-SLOTS = ("main", "member")
 
 
 def _vault_service(wow_dir: Path, slot: str = "main") -> str:
     import os
     if slot not in SLOTS:
         raise ValueError(f"Credential slot must be one of {SLOTS}")
-    # Case-insensitive Windows path: secrets scoped only to this test client.
-    # "main" keeps the original service name; a second player ("member") for
-    # two-client scenarios gets its own entry.
+    # Case-insensitive Windows path: secrets scoped only to this test copy. "main" keeps
+    # the original service name; the second player ("member") gets its own entry.
     path = os.path.normcase(str(wow_dir.resolve()))
     service = "AddonForge-WoW-Test-" + hashlib.sha256(path.encode("utf-8")).hexdigest()[:24]
     return service if slot == "main" else service + "-" + slot
@@ -46,7 +50,7 @@ def _vault_service(wow_dir: Path, slot: str = "main") -> str:
 
 def _vault():
     if sys.platform != "win32":
-        raise RuntimeError("Automatic login is only available on native Windows.")
+        raise RuntimeError("The test-account vault is Windows Credential Manager, available on native Windows only.")
     try:
         import keyring
     except ImportError as exc:

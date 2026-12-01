@@ -1,10 +1,10 @@
 """`agent session` on the browser backend (REQUIREMENTS.md FR-16).
 
-Same plan, same gates and same judgement as a real-client session (FR-6.3,
-FR-6.5, FR-6.10): static checks -> offline specs -> deploy into the browser
+The plan's gates and judgement (FR-6.3, FR-6.5, FR-6.10): static checks -> offline specs -> deploy into the browser
 client's add-on folder -> enter the world -> steps -> bridge suite ->
 independent checks. What the backend cannot do yet is refused before any
-process starts (FR-16.6). A browser pass never counts for a release (FR-16.12).
+process starts (FR-16.6). It is the only live acceptance, the release gate
+included (FR-16.12).
 """
 from __future__ import annotations
 
@@ -119,7 +119,7 @@ def run_browser_session(cfg: Config, plan_path: Path, *, approve: bool = False, 
         return {"status": "plan_only", **preview}
     if missing:
         return {"status": "infrastructure_error", "stage": "plan", **preview,
-                "error": "The browser backend cannot run " + ", ".join(missing) + " yet; use the real client"}
+                "error": "The browser backend cannot run " + ", ".join(missing) + " yet"}
     for checked in addons:
         errors = check_addon(checked)
         if not is_valid(errors):
@@ -139,7 +139,7 @@ def run_browser_session(cfg: Config, plan_path: Path, *, approve: bool = False, 
         return {"status": "infrastructure_error", "stage": "client", **preview, "error": str(exc)}
     preview["client_commit"] = commit
     if credentials is None:
-        from .win_login import _credentials
+        from .vault import _credentials
         credentials = lambda slot: _credentials(cfg.wow_dir, slot)  # noqa: E731
     pages = {"main": "1", **({"member": "2"} if plan.get("member") else {})}
     logins = {PAGES[slot]: credentials(slot) for slot in pages}
@@ -179,9 +179,6 @@ def run_browser_session(cfg: Config, plan_path: Path, *, approve: bool = False, 
 
 def _run(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...], run_id: str,
          evidence_dir: Path, pages: dict[str, str], bridge_version: int) -> dict:
-    from .plan_steps import StepFailed, run_steps
-    from .runner import judge
-    from .wowcontrol import bridge_run
     pids = {slot: int(page) for slot, page in pages.items()}
 
     def rpc(method, params, expected_pid=None):
@@ -211,9 +208,8 @@ def _run(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...]
 def _judge(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...], run_id: str, evidence_dir: Path,
            pages: dict[str, str], bridge_version: int, rpc, pids: dict, peer, out: dict) -> dict:
     """Steps, the bridge suite on every page and the independent checks (fixtures held open by the caller)."""
+    from .bridge import bridge_run, judge
     from .plan_steps import StepFailed, run_steps
-    from .runner import judge
-    from .wowcontrol import bridge_run
     if plan.get("steps"):
         def screenshot(name, which="main"):
             suffix = "" if which == "main" else "-" + which
@@ -228,7 +224,7 @@ def _judge(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ..
     for slot, page in pages.items():
         suite_id = run_id if slot == "main" else uuid.uuid4().hex[:12]
         try:
-            report = bridge_run(cfg, "smoke", suite_id, watch_paths(plan, slot), rpc=rpc, pid=int(page))
+            report = bridge_run("smoke", suite_id, watch_paths(plan, slot), rpc=rpc, pid=int(page))
         except RuntimeError as exc:
             return {**out, "status": "infrastructure_error", "stage": "suite", "error": f"{slot}: {exc}",
                     **_evidence(client, evidence_dir, run_id, pages)}

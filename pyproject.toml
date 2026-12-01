@@ -12,7 +12,7 @@ license = { text = "MIT" }
 dependencies = ["lupa>=2.2"]  # embedded Lua 5.1 for checks and offline specs
 
 [project.optional-dependencies]
-windows = ["Pillow>=10", "keyring>=25", "pywin32>=306"]
+windows = ["keyring>=25"]
 
 [project.scripts]
 forge = "addon_forge.cli:main"

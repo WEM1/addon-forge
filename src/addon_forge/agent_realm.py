@@ -35,8 +35,6 @@ def capabilities() -> dict:
         "experimental": True,
         "available": {
             "addon_static_validation": "forge check",
-            "addon_deploy": "forge deploy",
-            "graphical_client_assertions": "forge test",
             "upstream_server_fixtures": list(SCENARIOS),
         },
         "in_progress": [

@@ -13,10 +13,10 @@ UI rules are in [DESIGN.md](DESIGN.md), and security controls are in
   test bridge addon (`wow/ForgeTestBridge`); the Go realm fixtures
   (`agent_scenarios/`); addons built with Forge (Lua 5.1, Interface 30300).
 - Runtime and deployment environment: one developer machine per user (the
-  owner and a few friends). Windows 10/11 for live runs with the
-  WoWControlSDK; Linux (NixOS) for live runs with a headless Wine client
-  (PR #14); any OS for checks and offline specs. No server deployment: the
-  realm is a local Docker install bound to loopback.
+  owner and a few friends). Live runs in the headless browser client
+  (FR-16; Windows verified, Linux and macOS intended, NFR-1.13); any OS for
+  checks and offline specs. No server deployment: the realm is a local Docker
+  install bound to loopback.
 - Server framework: NONE (Forge is a local tool). The realm is upstream
   AzerothCore in Docker Compose; Forge does not build or change its code.
 - Client framework(s): NONE for Forge. Addons use the WoW 3.3.5a FrameXML and
@@ -56,21 +56,15 @@ UI rules are in [DESIGN.md](DESIGN.md), and security controls are in
   assertions (FR-6.5).
 - **Fail closed.** Unclear evidence is `infrastructure_error`, never
   `passed` (NFR-1.5; outcomes: FR-6.10).
-- **Two live backends with one plan format.** Windows: `wowcontrol` (external
-  SDK injected into the test client; JSON in one pipe call). Linux: `xdotool`
-  on Xvfb (typed `/run` lines; report through `/reload` and SavedVariables).
-  For Linux parity (FR-11.12) the WoWControlSDK is to run inside the Wine
-  client too, so both backends share the SDK channel (AQ-1, FR-11.13).
-  Typing stays the fallback while that is unproven.
-- **A browser client as a third backend (FR-16).** The external
+- **One live backend: a browser client (FR-16).** The external
   `wotlk-client` (TypeScript, MIT, pinned commit) runs Blizzard's FrameXML
   from the user's own client files in a headless Chromium and talks the
   3.3.5a protocol to the realm through a loopback Node gateway. Forge drives
   it only through the client's automation commands (DR-10); third-party
   add-on loading and SavedVariables are built in `wotlk-client`, not in
-  Forge. Since 2026-12-01 it is the only live acceptance, the release gate
-  included (FR-16.12); the SDK and Wine paths are no longer used for tests
-  (OQ-13).
+  Forge. It is the only live acceptance, the release gate included
+  (FR-16.12). The real-client backends (the WoWControlSDK on Windows, the
+  Wine client on Linux) were removed on 2026-12-01 (OQ-13).
 - **Fixtures run upstream harness code.** Realm fixtures are Go tests on the
   AzerothGhost e2e harness, started by Forge as child processes against the
   loopback realm; they use the bot's GM commands and the realm database.
@@ -105,17 +99,16 @@ UI rules are in [DESIGN.md](DESIGN.md), and security controls are in
 | Offline emulator (`headless/`) | Sandboxed 3.3.5a world; spec API; layout and sketch | spec results, sketches | FR-4.x | SUPPORTED |
 | Plan schema (`scenario_plan.py`) | Validate plans; judge checks against a snapshot; split foreign errors | none (pure) | FR-5.x, FR-6.5, FR-6.7 | SUPPORTED |
 | Orchestrator (`agent_workflow.py`) | Preview; gate; deploy; fixtures; steps; suite; judge; evidence | `.forge-runs/` | FR-6.x | SUPPORTED |
-| Session runner (`agent_session.py`, `agent_prepare.py`) | Start, log in, enter world, member client, then the orchestrator | none | FR-7.x | PARTIAL (FR-7.7, Linux) |
-| Step runner (`plan_steps.py`) | Fixed Lua per step type; hardware-click binding; typed `/run` lines on Linux | step log | FR-6.8, FR-11.10 | SUPPORTED |
-| Deploy (`deploy.py`) | Validated copy into `Interface/AddOns` with rollback; change detection | client addon folder | FR-9.x, FR-6.4 | SUPPORTED |
-| Client drivers: Windows (`windows_client.py`, `wowcontrol*.py`, `win_login.py`, `clients.py`, `addon_settings.py`) | Find the marked client window/PID; SDK requests; login; screenshots; key presses; per-character addon list | vault entries (main, member) | FR-7.x, FR-11.3-FR-11.6 | SUPPORTED |
-| Client drivers: Linux (`client.py`, `xvfb_display.py` in PR #14) | Xvfb display, Wine client, typed input, screenshots | vault entries | FR-11.9-FR-11.11 | PARTIAL (single client) |
+| Session runner (`agent_session.py`) | Hands `agent session` to the browser backend | none | FR-16.4 | SUPPORTED |
+| Step runner (`plan_steps.py`) | Fixed Lua per step type through the client's Lua channel; the backend's real click for `hardware_click` | step log | FR-6.8, FR-16.6 | SUPPORTED |
+| Deploy (`deploy.py`) | — | — | FR-9.x, FR-6.4 | REMOVED 2026-12-01 (OQ-13); `browser_client.stage_addon` stages addons (FR-16.5) |
+| Client drivers: Windows and Linux (`windows_client.py`, `wowcontrol*.py`, `clients.py`, `addon_settings.py`, `agent_prepare.py`, `client.py`, `client_settings.py`) | — | — | FR-7.x, FR-11.4-FR-11.6, FR-11.9-FR-11.13 | REMOVED 2026-12-01 (OQ-13) |
 | Client driver: browser (`browser_client.py`, `browser_session.py`, `browser_setup.py`) | Start and stop the pinned wotlk-client gateway, web server and headless Chromium; send the client automation commands (fixed Lua, clicks, screenshots); stage addons and SavedVariables folders | `.forge-runs/browser/` (profiles, add-on and WTF folders) | FR-16.x | PARTIAL (live on Windows: session `1870879b8c96`; no fixtures, no member run yet) |
-| Suite runner and reports (`runner.py`, `reports.py`, `sdk_observer.py`) | Run the bridge suite; correlate the report by run ID; parse SavedVariables without executing them | result JSON | FR-8.3, FR-6.5, FR-5.7 | SUPPORTED |
+| Bridge request, judge and reports (`bridge.py`, `reports.py`) | Ask the bridge for its suite report; correlate it by run ID; parse SavedVariables without executing them | result JSON | FR-8.3, FR-6.5 | SUPPORTED |
 | Test bridge (`wow/ForgeTestBridge`) | In-client tests, frame registry, error capture, snapshot, report v3 | report | FR-8.x | SUPPORTED |
-| Realm fixtures (`loot_scenario.py`, `peer_scenario.py`, `agent_realm.py`, `agent_scenarios/*.go`) | Start Go fixtures; command-file handshake with the bot; cleanup | fixture logs | FR-10.x | PARTIAL (combat, full party) |
+| Realm fixtures (`loot_scenario.py`, `agent_realm.py`, `agent_scenarios/*.go`) | Start Go fixtures; command-file handshake with the bot; cleanup | fixture logs | FR-10.x | PARTIAL (combat, full party) |
 | Realm setup (`local_realm.py`, `db_guard.py`, `local_account.py`) | Clone and configure AzerothCore; loopback-only compose; test copy; accounts | `.env`, `forge.local.toml`, test WoW copy | FR-11.1, FR-11.2, FR-10.7 | SUPPORTED |
-| SDK build (`wowcontrol_build.py`, `tools/wowcontrol-sdk/`) | Build the pinned external SDK with the Forge patch | `.forge-tools/wowcontrol-sdk` | FR-11.5 | SUPPORTED |
+| SDK build (`wowcontrol_build.py`, `tools/wowcontrol-sdk/`) | — | — | FR-11.5 | REMOVED 2026-12-01 (OQ-13) |
 | Release (`release.py`, `forge release`) | Run every plan of the addon as a live session; copy and commit into `wow-addons` on a release branch; sync the website bundle on its own branch; never push | release branches (made in temporary git worktrees) | FR-15.x | SUPPORTED (live: RaidWishlist 2.1.0) |
 | Removal set (`realm_connect.py` CLI commands, `cloud/`, `scripts/cloud/`, `nix/hosts`, `nix/disko`, `nix/modules`, `agent capabilities`) | — | — | FR-11.7, FR-13.1, FR-13.2, FR-10.10 | TO BE REMOVED |
 
@@ -143,11 +136,11 @@ UI rules are in [DESIGN.md](DESIGN.md), and security controls are in
   and the plan schema.
 - **TB-2 Addon and spec code -> host.** Runs only in the offline sandbox (no
   `os`, `io` or Python; budget and memory cap) or in the game client.
-- **TB-3 Forge -> game client.** Only the marked test copy, found by process
-  path and PID. Windows: allow-listed SDK methods over a PID-verified pipe.
-  Linux: typed lines on a private display.
-- **TB-4 External SDK -> Forge.** The SDK and its injector are third-party
-  native code, built from a pinned commit; its replies are parsed as data.
+- **TB-3 Forge -> game client.** The browser client, through its automation
+  commands only (TB-9); it reads the client files of the marked test copy.
+  (Before 2026-12-01: the real test client over the SDK pipe or typed lines.)
+- **TB-4 External SDK -> Forge.** Removed on 2026-12-01 with the SDK (OQ-13);
+  the browser client's own boundary is TB-9.
 - **TB-5 Client report -> Forge.** Bridge reports are data: JSON, or a strict
   SavedVariables subset parser that never executes Lua. The bridge shares the
   client's Lua state with the addon under test, so its snapshot is
@@ -179,12 +172,12 @@ flowchart LR
     Schema["Plan schema"]
     Offline["Static checks + offline sandbox"]
     Orch["Orchestrator + session runner"]
-    Drivers["Client drivers (SDK / Xvfb / browser)"]
+    Drivers["Browser client driver"]
     Fixtures["Fixture launcher"]
     Judge["Report parser + judge"]
   end
-  subgraph Client["Marked WoW 3.3.5a test client"]
-    SDK["WoWControlSDK (third party)"]
+  subgraph Client["wotlk-client in headless Chromium (pinned)"]
+    Auto["Automation commands (loopback gateway)"]
     Bridge["ForgeTestBridge"]
     TestAddon["Addon under test"]
   end
@@ -198,8 +191,8 @@ flowchart LR
   Adapters --> Schema --> Orch
   Addon -- "TB-2" --> Offline
   Orch --> Offline
-  Orch --> Drivers -- "TB-3" --> SDK --> Bridge
-  SDK -- "TB-4" --> Drivers
+  Orch --> Drivers -- "TB-3" --> Auto --> Bridge
+  Auto -- "TB-9" --> Drivers
   Bridge --> TestAddon
   Bridge -- "TB-5 report" --> Judge
   Orch --> Fixtures -- "TB-6" --> Go --> World
@@ -241,8 +234,6 @@ flowchart LR
 
 Known deviations, to fix in the backlog:
 
-- `wowcontrol` and `windows_client` import each other at function level
-  (against DR-9); `win_login` sits in the same cycle.
 - `local_realm` uses `realm_connect.configure_realmlist` to point the test
   copy at `127.0.0.1`. Removing the `realmlist` and `tunnel` commands
   (FR-11.7) must keep that function or move it into `local_realm`.
