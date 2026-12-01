@@ -28,7 +28,7 @@ from pathlib import Path
 
 # The wotlk-client commit Forge drives (FR-16.1). Changing it is an explicit
 # change, like the WoWControlSDK pin.
-PINNED_COMMIT = "0792e8c03245b78c677bcd4b4753aee51328563f"
+PINNED_COMMIT = "4e603e9c3d265484b5524980db2236b5e2fcb988"
 # The automation commands Forge sends (SC-027); `lua` carries only fixed templates.
 COMMANDS = frozenset({"state", "lua", "click", "wait", "errors", "screenshot", "key"})
 LOOPBACK = "127.0.0.1"
@@ -163,6 +163,10 @@ class BrowserClient:
             # One browser per page: a background tab would be throttled while it logs in.
             self._spawn(f"chromium-{page}", [chromium, "--headless=new", f"--user-data-dir={self.run_dir / f'profile-{page}'}",
                                              "--no-first-run", "--no-default-browser-check", "--window-size=1600,900",
+                                             # Chromium 1248's sandboxed network service cannot read chrome.exe on
+                                             # Windows, crashes and leaves the first page load hanging; it runs
+                                             # outside the sandbox, the pages stay sandboxed (SECURITY.md OD-012).
+                                             "--disable-features=NetworkServiceSandbox", "--disable-extensions",
                                              # The page's console goes to chromium-<page>.log (evidence).
                                              "--enable-logging=stderr", "--v=0",
                                              "--ignore-gpu-blocklist", f"{self.origin}/?locale={self.locale}&{query}"], None, None)

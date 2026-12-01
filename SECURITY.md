@@ -440,7 +440,9 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   with a fresh profile in a Forge folder, never the user's own profile. The
   `wotlk-client` checkout MUST be at the pinned commit with no local changes
   (FR-16.1). Forge reads the user's client files through the gateway only and
-  never copies them.
+  never copies them. Chromium starts with `--disable-extensions` and, as an
+  accepted risk (OD-012), `--disable-features=NetworkServiceSandbox`: only
+  its network process runs outside the sandbox, never `--no-sandbox`.
 - **Enforcement:** `browser_client.BrowserClient` (`COMMANDS`, loopback ports, child environments),
   `browser_client.check_checkout`; wotlk-client refuses ADDONS_DIR/WTF_DIR and --agent on a
   non-loopback address (`src/gateway/config.ts`).
@@ -451,7 +453,7 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
 
 ## Open Security Decisions
 
-None. Answered on 2026-10-21:
+None. OD-001 to OD-011 were answered on 2026-10-21, OD-012 on 2026-12-01:
 
 - **OD-001** Accepted: the SDK pipe keeps default ACLs on the user's own
   machine (SC-005).
@@ -474,3 +476,10 @@ None. Answered on 2026-10-21:
   copied into the realm (SC-014, FR-10.13).
 - **OD-011** Answered: `forge release` re-runs every plan live instead of
   trusting result files (SC-020, FR-15.2).
+- **OD-012** Accepted (2026-12-01): the browser backend runs Chromium's
+  network process outside its sandbox (`--disable-features=NetworkServiceSandbox`).
+  On Windows the pinned build 1248's sandboxed network service cannot read
+  `chrome.exe`, crashes and leaves the first page load hanging (diagnosed
+  2026-12-01). The page renderers stay sandboxed, and the browser loads only
+  pages from 127.0.0.1 (SC-027). The other choice, granting "ALL APPLICATION
+  PACKAGES" read access on the Chromium folder, was not taken.

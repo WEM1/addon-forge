@@ -216,6 +216,22 @@ guild (README "Releasing an addon", REQUIREMENTS.md FR-15):
 - A session's final screenshot (`RUN_ID.png`) shows the end state; use
   `screenshot` steps for anything in between.
 
+## Browser backend facts (verified live, 2026-12-01)
+
+- `automation_backend = "browser"` runs plans in wotlk-client headless
+  (`docs/browser-backend.md`); RaidLedger's window plan passed there (session
+  `1870879b8c96`). It is not the release gate; use it for fast loops.
+- Chromium 1248 on Windows: start it with
+  `--disable-features=NetworkServiceSandbox` (SECURITY.md OD-012), or the
+  first page load hangs after the network service crash
+  ("Sandbox cannot access executable" in `chromium-1.log`).
+- The client must call every add-on file with `local name, ns = ...` (the
+  add-on's name and a private table): RaidLedger's files all index `ns`. A
+  missing piece of the client shows as many identical "attempt to index"
+  errors, one per file.
+- A fresh wotlk-client checkout compiles on the first page load; Forge warms
+  the web server before Chromium opens the page.
+
 ## Offline emulation vs. the client (decompiled 12340 client)
 
 `headless/wow.lua` was audited on 2026-10-20 against a C++ decompilation of the

@@ -198,6 +198,9 @@ def test_processes_get_loopback_and_passwords_only_in_the_gateway_environment(tm
     assert all("secret-main" not in " ".join(argv) for argv, _ in spawned)
     assert "--host" in web_argv and "127.0.0.1" in web_argv
     assert "--headless=new" in chrome_argv and any(a.startswith("--user-data-dir=") for a in chrome_argv)
+    # Only the network process leaves the sandbox (OD-012); no --no-sandbox, no user extensions.
+    assert "--disable-features=NetworkServiceSandbox" in chrome_argv and "--disable-extensions" in chrome_argv
+    assert "--no-sandbox" not in chrome_argv
     with pytest.raises(ValueError, match="does not send"):
         client.command("reload")
 

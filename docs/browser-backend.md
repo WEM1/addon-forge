@@ -61,16 +61,22 @@ the `peer_*` steps. A call to a client function wotlk-client lacks raises
 
 | Behaviour | Offline (tests) | Live |
 |---|---|---|
-| Add-on loading from a folder, TOC fields, list API (FR-16.2) | wotlk-client `tests/addons.test.ts` | Yes: 2026-12-01, wotlk-client `d12b931`, a manual check (no Forge run ID) |
-| SavedVariables read before `ADDON_LOADED`, written at logout (FR-16.3) | wotlk-client `tests/addons.test.ts` | Yes: same check, written, then read back at the next login |
+| Add-on loading from a folder, TOC fields, list API, `local name, ns = ...` (FR-16.2) | wotlk-client `tests/addons.test.ts` | Yes: session `1870879b8c96` (RaidLedger and the bridge), and a manual check on wotlk-client `d12b931` |
+| SavedVariables read before `ADDON_LOADED`, written at logout (FR-16.3) | wotlk-client `tests/addons.test.ts` | Yes: written at the session's logout; read back at a second login in the manual check |
 | `ReloadUI` (save, then FrameXML and add-ons again) | No | Not yet |
-| Missing client functions raise a named error (FR-16.8) | both repositories | Not yet |
-| Pin and clean-checkout check (FR-16.1) | `tests/test_browser_backend.py` | Not yet |
-| Session: start, login, enter world, steps, bridge suite, judgement, logout, cleanup (FR-16.4 to FR-16.7, FR-16.9) | `tests/test_browser_backend.py` (a fake client) | Not yet |
+| Missing client functions raise a named error (FR-16.8) | both repositories | Not hit yet (RaidLedger's window plan called none) |
+| Pin and clean-checkout check (FR-16.1) | `tests/test_browser_backend.py` | Pinned checkout used; a refusal not seen live |
+| Session: start, login, enter world, steps, bridge suite, judgement, logout, cleanup (FR-16.4, FR-16.6, FR-16.7, FR-16.9) | `tests/test_browser_backend.py` (a fake client) | Yes: session `1870879b8c96`, `RaidLedger-window-acceptance.json` passed (13 steps, 8 checks); slash, paste, click, wait, screenshot. `hardware_click` and `roll` not yet |
 | Two clients (`member`) (FR-16.10) | fake client | Not yet |
-| `forge browser setup` (FR-16.11) | preview and refusal only | Not yet |
+| `forge browser setup` (FR-16.11) | preview and refusal only | Yes: 2026-12-01, ready |
 | Release refuses the backend (FR-16.12) | `tests/test_browser_backend.py` | n/a |
+| Windows (NFR-1.13) | | Yes |
 | Linux and macOS (NFR-1.13) | Forge's tests run there | Never run |
+
+Chromium runs with `--disable-features=NetworkServiceSandbox` (SECURITY.md
+OD-012): on Windows the pinned build 1248's sandboxed network service cannot
+read `chrome.exe`, crashes, and leaves the first page load hanging. The page
+renderers stay sandboxed.
 
 Known differences from the real client: taint is not modelled (so `ReloadUI`
 and protected functions are never blocked), add-on `Bindings.xml` is reported
