@@ -653,12 +653,17 @@ Linux) was removed. The entries keep their IDs and history.
 
 - **FR-13.1** Hetzner cloud realm (`cloud/`, `scripts/cloud/`, `nix/disko/`,
   `nix/hosts/forge-cloud*.nix`).
-  *TO BE REMOVED: decided 2026-10-20; never verified live*
+  *IMPLEMENTED (removed 2026-12-01: `cloud/`, `scripts/cloud/`,
+  `nix/disko/`, `nix/hosts/forge-cloud*.nix`, their tests and the `disko`
+  flake input). Decided 2026-10-20; never verified live*
 - **FR-13.2** NixOS all-in-one test VM (`nix/hosts/forge-vm.nix`,
   `docs/nixos-vm.md`, `scripts/setup_wizard.py`, `scripts/client_fetch.py`
   and their tests) and the NixOS workstation module (`nix/modules/`).
-  *TO BE REMOVED: decided 2026-10-20. The user's NixOS machine sets up its own
-  rootless Docker (`docs/linux-headless.md` in PR #14)*
+  *IMPLEMENTED (removed 2026-12-01: `nix/hosts/forge-vm.nix`,
+  `nix/modules/`, `docs/nixos-vm.md`, `scripts/setup_wizard.py`,
+  `scripts/client_fetch.py`, their tests, the flake's `setup` app, NixOS
+  modules and configurations, the VM-boot and compose checks, and the
+  opt-in realm-integration workflow). Decided 2026-10-20*
 - **FR-13.3** The flake MUST provide a dev shell (`nix develop`) and the
   `forge` package, and MUST build with lupa.
   *PARTIAL: `flake.nix`; lupa was added to the flake without a Nix build

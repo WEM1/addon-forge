@@ -39,9 +39,8 @@ Gaps and conflicts:
 - ARCHITECTURE.md AQ-3 adds no SOAP entry point, but the AzerothCore compose
   file always publishes the SOAP port; SC-024 closes it with a port override
   (2026-12-01).
-- `scripts/setup_wizard.py` and `scripts/client_fetch.py` serve only the NixOS
-  VM, which is TO BE REMOVED (FR-13.2). Their download checks are not carried
-  into these rules.
+- `scripts/setup_wizard.py` and `scripts/client_fetch.py` served only the
+  NixOS VM and were removed with it on 2026-12-01 (FR-13.2).
 - The rule "never upload client files, secrets or credential screenshots to
   an AI provider" (SC-018) has no technical enforcement; accepted
   (OD-006).

@@ -27,17 +27,6 @@ copy that preserves your original server settings, deploy Forge addons and
 start the realm. It previews changes unless you explicitly supply
 `--approve-local-setup`. A real WoW/Docker integration run is still needed.
 
-## Headless Hetzner Cloud realm (experimental; to be removed, REQUIREMENTS.md FR-13.1)
-
-Cloud deployment lives in [cloud/README.md](cloud/README.md). The opt-in
-`hcloud` bootstrap creates a billable SSH-restricted x86 server; an independent,
-explicitly destructive `nixos-anywhere` step installs a pinned NixOS system
-with Docker, Forge CLI, generated database credentials and AzerothCore Compose.
-
-The installation requires **Linux or WSL2** with Nix, hcloud, and SSH.
-The cloud realm does **not** run a WoW client, offer GPU/X11 automation or
-expose public game ports. Review CI and disk prerequisites before installing.
-
 ## Live acceptance in a headless browser client
 
 Live runs happen in **wotlk-client**, a browser reimplementation of the 3.3.5a
@@ -47,20 +36,6 @@ a headless Chromium. Nothing opens on your desktop and no `Wow.exe` starts. See
 `forge agent session PLAN.json --approve-fixtures`. The former real-client path
 (the WoWControlSDK on Windows, a Wine client on Linux) was removed on
 2026-12-01 (REQUIREMENTS.md OQ-13).
-
-## NixOS all-in-one test VM (experimental; to be removed, FR-13.2)
-
-A full local test appliance (Xfce/X11, Wine, Forge CLI, systemd-managed AzerothCore) is now described in [docs/nixos-vm.md](docs/nixos-vm.md). On a Nix-capable Linux host:
-
-```bash
-git clone https://github.com/robinschweitz/addon-forge.git
-cd addon-forge
-nix flake lock
-nix build .#nixosConfigurations.forge-vm.config.system.build.vm
-./result/bin/run-forge-vm-vm
-```
-
-The realm is provisioned on VM boot with generated database credentials. You must still provide your own authorized 3.3.5a game client, create a test account, and verify Wine graphics. This VM and its Nix evaluation are not yet tested on a live NixOS/KVM host. OCI images currently use mutable upstream tags.
 
 ## Quick start on NixOS / Linux with Nix
 
@@ -81,22 +56,8 @@ The single main Nix configuration file is **`flake.nix`**. It defines:
 - `nix build`: packaged `forge` CLI.
 - `nix run -- --help`: run the CLI.
 - `nix flake check`: Python tests.
-- `nixosModules.default`: opt-in NixOS workstation prerequisites for Docker/Wine/test control.
 
 **Reproducibility note:** The committed **`flake.lock`** pins an exact nixpkgs revision, verified by CI. Update it intentionally using `nix flake update` and commit the result. The proprietary WoW client, game data, local realm DB, credentials, GPU setup, and upstream OCI container image tags are not yet reproducible from the flake alone.
-
-To add the NixOS module to **your existing system flake** (do not replace your hardware configuration):
-
-```nix
-{
-  inputs.addon-forge.url = "path:/home/YOUR_USER/Dev/addon-forge";
-  # Within your nixosConfigurations.<hostname>.modules array:
-  # addon-forge.nixosModules.default
-  # { services.addon-forge = { enable = true; user = "YOUR_USER"; }; }
-}
-```
-
-The Docker group has root-equivalent privileges; enable only for a trusted local developer account. The module does not force X11 as your main desktop session: use a dedicated X11 login/session for `xdotool` test control.
 
 ## Set up local realm
 
