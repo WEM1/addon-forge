@@ -264,6 +264,11 @@ guild (README "Releasing an addon", REQUIREMENTS.md FR-15):
   bridge's error capture) and `SendAddonMessage`. A check that passes with
   an empty event list or no captured errors can hide such a client gap: read
   `client_errors` in the result too.
+- All 31 RaidLedger and RaidWishlist plans ran in the browser on 2026-12-01:
+  24 passed. Open client gaps: `IsInGuild`, the calendar, `SetHyperlink` on
+  a BoE item (positional format), and a master-loot handout to another player
+  that is neither confirmed nor recorded (no Lua error). Details and run files:
+  `docs/browser-backend.md`.
 
 ## Offline emulation vs. the client (decompiled 12340 client)
 

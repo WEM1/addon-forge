@@ -78,6 +78,25 @@ right click on it (`camera` to the unit, then `click-unit`). A call to a client 
 | Windows (NFR-1.13) | | Yes |
 | Linux and macOS (NFR-1.13) | Forge's tests run there | Never run |
 
+## All RaidLedger and RaidWishlist plans (2026-12-01, wotlk-client `dcd76e0`)
+
+24 of 31 plans passed in the browser. The rest, and why:
+
+| Plan | Result | Cause |
+|---|---|---|
+| `RaidLedger-calendar-acceptance.json` | failed, 7/16 | The plan's raid date (25.11.2026) has passed (PR #89 moves it); wotlk-client has no calendar functions yet |
+| `RaidLedger-raid-setup-acceptance.json` | infrastructure_error | wotlk-client lacks `IsInGuild` (named error, FR-16.8) |
+| `RaidLedger-boe-popup-acceptance.json` | failed at step 1 | wotlk-client: `GameTooltip:SetHyperlink` on the BoE item breaks in the positional `string.format` (a text where a number belongs) |
+| `RaidLedger-disenchanter-acceptance.json` | failed, 3/7 | Likely wotlk-client: a master-loot handout to another player (here the disenchanter) is neither confirmed (`CHAT_MSG_LOOT`) nor recorded; no Lua error |
+| `RaidLedger-pass-acceptance.json` | failed, 7/12 | Same: the award to the bot's off-spec roll is not recorded |
+| `RaidLedger-peer-acceptance.json` | failed at step 14 | Same: no history row for the bot's award, so the plan's click finds it hidden |
+| `RaidWishlist-two-player-acceptance.json` | failed at step 17 | Same as `peer` |
+
+All seven passed on the official client before; none is a RaidLedger or
+RaidWishlist bug that this run proved. The handout gap raises no error, so
+FR-16.8 cannot catch it: a client function that runs but does the wrong thing
+shows only as failed checks.
+
 Chromium runs with `--disable-features=NetworkServiceSandbox` (SECURITY.md
 OD-012): on Windows the pinned build 1248's sandboxed network service cannot
 read `chrome.exe`, crashes, and leaves the first page load hanging. The page
