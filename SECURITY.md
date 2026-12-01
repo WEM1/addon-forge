@@ -65,10 +65,11 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   `forge mcp --allow-fixtures`). Without it, it MUST only preview. Over MCP
   no agent input may set a flag. A shell-capable agent can pass the CLI flags
   itself; it MUST do so only with the human's standing permission and an
-  announcement, and every approved live run is logged (T-001, OD-008,
-  FR-6.12; log not built).
+  announcement, and every approved live run is logged in
+  `.forge-runs/run-log.jsonl` beside the plan (T-001, OD-008, FR-6.12).
 - **Enforcement:** CLI adapter; MCP `Forge.forge_run_plan`;
-  `agent_workflow.run_plan`; `local_realm.setup`; `wowcontrol_build.setup`.
+  `agent_workflow.run_plan`; `browser_session.run_browser_session` (the run log);
+  `local_realm.setup`.
 - **Evidence:** REQUIREMENTS.md FR-6.1, FR-11.1, FR-11.5, FR-12.3; TB-7.
 - **Verification:** `test_agent_workflow.py::test_preview_does_not_mutate_or_open_wow`,
   `test_suite_tools.py::test_mcp_run_plan_requires_human_flag`,
