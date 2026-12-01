@@ -92,7 +92,7 @@ UI rules are in [DESIGN.md](DESIGN.md), and security controls are in
 | Component | Responsibility | Owns data | Requirements | Status |
 |---|---|---|---|---|
 | CLI adapter (`cli.py`) | Parse commands, call the layer below, print JSON or text, exit codes | none | FR-2.8, FR-4.10, FR-6.10, FR-11.8 | SUPPORTED |
-| MCP adapter (`mcp_server.py`) | JSON-RPC over stdio; confine paths to `projects/`; refuse live runs without `--allow-fixtures` | none | FR-12.1-FR-12.5 | PARTIAL (`forge_session` missing) |
+| MCP adapter (`mcp_server.py`) | JSON-RPC over stdio; confine paths to `projects/`; refuse live runs without `--allow-fixtures` | none | FR-12.1-FR-12.5 | SUPPORTED |
 | Scaffold (`scaffold.py`) | Write a new addon, spec and plan | new files | FR-1.x, FR-14.1 | PARTIAL (no requirements file) |
 | Static checker (`validate.py`, `lua51.py`) | TOC/XML load order, Lua 5.1 compile, bytecode global analysis | diagnostics | FR-2.x | SUPPORTED |
 | API knowledge (`wowapi.py`) | Known-absent APIs; client dump; decompiled 12340 index; Codex reference | `wow/api/`, `.forge-tools/` (git-ignored) | FR-3.x | PARTIAL (FR-3.6) |

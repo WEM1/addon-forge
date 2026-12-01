@@ -20,7 +20,7 @@ PROTOCOL_VERSION = "2025-06-18"
 
 INSTRUCTIONS = """Addon Forge builds and tests WoW 3.3.5a (Interface 30300, Lua 5.1) addons.
 Loop: forge_new or edit files under projects/<Addon>/ -> forge_check -> forge_spec (offline
-headless specs in projects/<Addon>/tests/*.spec.lua) -> forge_plan_preview -> forge_run_plan.
+headless specs in projects/<Addon>/tests/*.spec.lua) -> forge_plan_preview -> forge_session (or forge_run_plan).
 Use forge_api_lookup before relying on an API you are unsure exists in 3.3.5a. Never weaken an
 acceptance plan's checks to make an addon pass; fix the addon instead."""
 
@@ -50,7 +50,17 @@ TOOLS = [
      "offline gates, staging, fixtures, steps, bridge suite, independent checks. Only works when the human "
      "started the server with --allow-fixtures; every run is logged in .forge-runs/run-log.jsonl.",
      "inputSchema": {"type": "object", "required": ["plan"], "properties": {"plan": {"type": "string"}}}},
+    {"name": "forge_session", "description": "Run the plan as a live session ('forge agent session'): start "
+     "the headless browser client, log in the plan's character (and the member), then run the plan like "
+     "forge_run_plan. Only works when the human started the server with --allow-fixtures; every run is "
+     "logged in .forge-runs/run-log.jsonl. Sessions run one at a time.",
+     "inputSchema": {"type": "object", "required": ["plan"], "properties": {
+         "plan": {"type": "string", "description": "Plan file name under projects/, e.g. MyAddon-acceptance.json"}}}},
 ]
+
+NOT_AUTHORIZED = {"status": "not_authorized",
+                  "error": "Live runs need the human's approval: the human restarts the MCP server with "
+                           "'forge mcp --allow-fixtures'. An agent cannot grant it itself."}
 
 
 class Forge:
@@ -95,13 +105,19 @@ class Forge:
 
     def forge_run_plan(self, plan: str):
         if not self.allow_fixtures:
-            return {"status": "not_authorized",
-                    "error": "Real-client runs need human approval: restart the MCP server with "
-                             "'forge mcp --allow-fixtures' (or run 'forge agent run-plan ... "
-                             "--approve-fixtures' yourself)."}
+            return dict(NOT_AUTHORIZED)
         from .agent_workflow import run_plan
         from .config import load_config
         return run_plan(load_config(self.config), self._inside(plan, suffix=".json"), approve=True, entry="mcp")
+
+    def forge_session(self, plan: str):
+        """FR-12.5, SECURITY.md SC-022: `agent session` over MCP, behind the human's flag."""
+        if not self.allow_fixtures:
+            return dict(NOT_AUTHORIZED)
+        path = self._inside(plan, suffix=".json")
+        from .agent_session import run_session
+        from .config import load_config
+        return run_session(load_config(self.config), path, approve=True, entry="mcp")
 
 
 def _reply(msg_id, result=None, error=None):

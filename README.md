@@ -90,7 +90,7 @@ is an **infrastructure error**, not an addon failure.
 
 ```bash
 forge --config forge.local.toml mcp            # check/spec/new/api tools; live runs refused
-forge --config forge.local.toml mcp --allow-fixtures   # human opt-in: forge_run_plan may use the realm
+forge --config forge.local.toml mcp --allow-fixtures   # human opt-in: forge_run_plan and forge_session may use the realm
 ```
 
 Acceptance plans drive the client with data-only `steps` (`slash`, `roll`, `wait`, `click`, `hardware_click`, `paste`, `screenshot`, ...; see [docs/qa-workflow.md](docs/qa-workflow.md)). `click` calls the frame's `Click()` from Lua; `hardware_click` is a real mouse click on the same registered frame through the browser client's input path. The frame must have that global name.

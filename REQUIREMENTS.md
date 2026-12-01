@@ -647,7 +647,9 @@ Linux) was removed. The entries keep their IDs and history.
 - **FR-12.5** The MCP server MUST offer `forge_session`, which runs
   `agent session` (FR-7.1) for a plan under the projects folder, and only when
   the human started the server with `--allow-fixtures`.
-  *NOT IMPLEMENTED: decided 2026-10-20*
+  *IMPLEMENTED (2026-12-01): `mcp_server.Forge.forge_session`; `test_suite_tools.py::test_mcp_session_requires_human_flag_and_stays_in_projects`, `::test_mcp_session_runs_the_session_and_names_mcp_in_the_run_log`. Not
+  run live over MCP (it calls the same `run_session` as the CLI). Decided
+  2026-10-20*
 
 ### 13. Nix
 
