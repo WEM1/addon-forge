@@ -1,0 +1,379 @@
+"""The browser backend (REQUIREMENTS.md FR-16, SECURITY.md SC-027) without a browser.
+
+A fake client stands in for wotlk-client: it answers the fixed Lua templates
+and the bridge call as the page would. Live runs are recorded in the spec.
+"""
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from addon_forge import browser_client as bc
+from addon_forge.browser_client import BrowserClient, BrowserError, check_checkout, stage_addon
+from addon_forge.browser_session import _not_implemented, run_browser_session, unsupported
+from addon_forge.config import Config, load_config
+
+EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "ForgeExample"
+
+
+def _plan(tmp_path, **extra):
+    import shutil
+    shutil.copytree(EXAMPLE, tmp_path / "ForgeExample")
+    plan = tmp_path / "ForgeExample-acceptance.json"
+    body = {"version": 1, "addon": "ForgeExample", "character": "Forgechar", "peers": 0,
+            "checks": [{"type": "player_in_world", "value": True}], **extra}
+    plan.write_text(json.dumps(body))
+    cfg = Config(wow_dir=tmp_path / "wow", wine_prefix=tmp_path / "wine", automation_backend="browser",
+                 browser_client_dir=tmp_path / "wotlk-client")
+    return cfg, plan
+
+
+def _report(run_id, errors=None):
+    return {"runId": run_id, "completed": True, "bridgeVersion": 3, "schemaVersion": 3,
+            "tests": [{"name": "bridge_loaded", "status": "passed"}], "errors": errors or [],
+            "snapshot": {"player": {"exists": True, "name": "Forgechar", "inWorld": True}}}
+
+
+class FakeClient:
+    """Answers like wotlk-client's automation commands; records what Forge sent."""
+
+    instances = []
+
+    def __init__(self, *, errors=None, **kwargs):
+        self.kwargs, self.sent, self.errors_in_report = kwargs, [], errors
+        self.run_dir = kwargs["run_dir"]
+        self.addons_dir = self.run_dir / "addons"
+        self.wtf_dir = self.run_dir / "wtf"
+        self.addons_dir.mkdir(parents=True, exist_ok=True)
+        self.entered, self.logged_out, self.closed = [], [], False
+        FakeClient.instances.append(self)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.closed = True
+
+    def wait_page(self, page):
+        pass
+
+    def enter_world(self, character, *, page="1"):
+        self.entered.append((page, character))
+
+    def rpc(self, page="1"):
+        def call(method, params, expected_pid=None):
+            code = params["code"]
+            self.sent.append((page, code))
+            if "RunJSON" in code:
+                run_id = json.loads("[" + code.split("RunJSON(")[1].split(")")[0] + "]")[1]
+                return {"ok": True, "result": json.dumps(_report(run_id, self.errors_in_report))}
+            return {"ok": True, "result": "ok"}
+        return call
+
+    def command(self, name, args=None, *, page="1", timeout=30):
+        self.sent.append((page, name, args))
+        return {}
+
+    def screenshot(self, path, *, page="1"):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"png")
+        return path
+
+    def errors(self, *, page="1"):
+        return []
+
+    def logout(self, *, page="1"):
+        self.logged_out.append(page)
+        return True
+
+
+def _factory(**options):
+    return lambda **kwargs: FakeClient(**options, **kwargs)
+
+
+CREDS = {"main": ("FORGETEST", "secret-main"), "member": ("FORGEMEMBER", "secret-member")}
+
+
+def test_preview_starts_nothing_and_names_the_backend(tmp_path):
+    cfg, plan = _plan(tmp_path)
+    result = run_browser_session(cfg, plan, client_factory=lambda **_: pytest.fail("preview started a client"))
+    assert result["status"] == "plan_only" and result["backend"] == "browser"
+    assert any("headless Chromium" in op for op in result["operations"])
+
+
+def test_unsupported_plan_parts_are_refused_before_any_process(tmp_path):
+    cfg, plan = _plan(tmp_path, peers=1)
+    assert unsupported(json.loads(plan.read_text())) == ["1 peer(s)"]
+    result = run_browser_session(cfg, plan, approve=True, client_factory=lambda **_: pytest.fail("started"))
+    assert result["status"] == "infrastructure_error" and result["stage"] == "plan"
+    assert "1 peer(s)" in result["error"] and result["unsupported"] == ["1 peer(s)"]
+
+
+def test_master_loot_runs_on_the_browser_with_its_own_client_and_bot(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+    from addon_forge import loot_scenario
+    seen = {}
+
+    class Bot:
+        def roll(self, low, high):
+            seen["roll"] = (low, high)
+            return "ok"
+
+    @contextmanager
+    def fixture(cfg, *, character, output, member=None, lead=False, boe=False, client=None):
+        seen.update(character=character, lead=lead, boe=boe, client=client)
+        yield {"item": 20513, "peer": Bot()}
+    monkeypatch.setattr(loot_scenario, "master_loot_fixture", fixture)
+    cfg, plan = _plan(tmp_path, fixtures=["master_loot", "raid_lead"], steps=[{"type": "peer_roll", "value": [1, 100]}])
+    assert unsupported(json.loads(plan.read_text())) == []
+    FakeClient.instances.clear()
+    result = run_browser_session(cfg, plan, approve=True, client_factory=_factory(),
+                                 credentials=CREDS.get, checkout=lambda _: "c0ffee")
+    assert result["status"] == "passed", result
+    assert seen["character"] == "Forgechar" and seen["lead"] is True and seen["boe"] is False
+    # The browser's own fixture client: Lua through the page, no Windows key presses.
+    client = seen["client"]
+    assert client.press_interact is None and client.reset_idle is None and callable(client.interact)
+    assert client.rpc("lua.evaluate", {"code": "return 1"}, expected_pid=1) == {"ok": True, "result": "ok"}
+    assert seen["roll"] == (1, 100) and result["fixtures"]["master_loot"]["item"] == 20513
+    assert "peer" not in result["fixtures"]["master_loot"]
+
+
+def test_interact_target_turns_the_camera_and_right_clicks_the_unit(tmp_path):
+    sent = []
+    client = BrowserClient(client_dir=tmp_path, client_files=tmp_path, run_dir=tmp_path, realm=(1, 2), logins={})
+    client.lua = lambda code, page="1": "0xF130000F3B0012AB"
+    client.command = lambda name, args=None, page="1", timeout=30: sent.append((name, args))
+    client.interact_target()
+    assert sent == [("camera", {"at": "f130000f3b0012ab", "face": True}),
+                    ("click-unit", {"target": "f130000f3b0012ab", "button": "RightButton"})]
+    client.lua = lambda code, page="1": None
+    with pytest.raises(BrowserError, match="No target"):
+        client.interact_target()
+
+
+def test_a_full_run_judges_the_bridge_report_and_logs_out(tmp_path):
+    cfg, plan = _plan(tmp_path, steps=[{"type": "screenshot", "value": "start"}])
+    FakeClient.instances.clear()
+    result = run_browser_session(cfg, plan, approve=True, client_factory=_factory(),
+                                 credentials=CREDS.get, checkout=lambda _: "c0ffee")
+    client = FakeClient.instances[0]
+    assert result["status"] == "passed", result
+    assert result["backend"] == "browser" and result["client_commit"] == "c0ffee"
+    assert client.entered == [("1", "Forgechar")] and client.logged_out == ["1"] and client.closed
+    assert (client.addons_dir / "ForgeExample").is_dir() and (client.addons_dir / "ForgeTestBridge").is_dir()
+    assert not (client.addons_dir / "ForgeExample" / "tests").exists()
+    # The client gets the realm, the files of the marked copy and the vault logins, never a password in a file.
+    assert client.kwargs["logins"] == {"1": CREDS["main"]}
+    assert "secret-main" not in (tmp_path / ".forge-runs" / f"{result['run_id']}.json").read_text()
+    assert result["screenshots"]
+
+
+def test_a_missing_client_api_is_an_infrastructure_error(tmp_path):
+    cfg, plan = _plan(tmp_path)
+    errors = [{"message": "Interface\\AddOns\\ForgeExample\\Core.lua:3: SetBindingClick is not implemented in wotlk-client",
+               "count": 1}]
+    result = run_browser_session(cfg, plan, approve=True, client_factory=_factory(errors=errors),
+                                 credentials=CREDS.get, checkout=lambda _: "c0ffee")
+    assert result["status"] == "infrastructure_error"
+    assert "SetBindingClick" in result["error"] and "FR-16.8" in result["error"]
+    assert _not_implemented(["x: GetFoo is not implemented in wotlk-client"]) == ["GetFoo"]
+    assert _not_implemented([{"message": "y.lua:2: EditBox:SetFoo is not implemented in wotlk-client"}]) == ["EditBox:SetFoo"]
+
+
+def test_member_plans_use_a_second_page_and_its_addon_list(tmp_path):
+    cfg, plan = _plan(tmp_path, member="Raidmember", member_addons=["ForgeExample"])
+    FakeClient.instances.clear()
+    result = run_browser_session(cfg, plan, approve=True, client_factory=_factory(),
+                                 credentials=CREDS.get, checkout=lambda _: "c0ffee")
+    client = FakeClient.instances[0]
+    assert result["status"] == "passed", result
+    assert client.entered == [("1", "Forgechar"), ("2", "Raidmember")]
+    assert client.kwargs["logins"] == {"1": CREDS["main"], "2": CREDS["member"]}
+
+
+def test_an_unpinned_or_changed_checkout_is_refused(tmp_path):
+    root = tmp_path / "wotlk-client"
+    (root / "src" / "gateway").mkdir(parents=True)
+    (root / "package.json").write_text("{}")
+    (root / "src" / "gateway" / "main.ts").write_text("")
+
+    def git(head, status=""):
+        def run(argv, **_):
+            out = head if "rev-parse" in argv else status
+            return subprocess.CompletedProcess(argv, 0, stdout=out + "\n", stderr="")
+        return run
+    assert check_checkout(root, run=git("abc"), pinned="abc") == "abc"
+    with pytest.raises(BrowserError, match="Forge pins abc"):
+        check_checkout(root, run=git("def"), pinned="abc")
+    with pytest.raises(BrowserError, match="local changes"):
+        check_checkout(root, run=git("abc", " M src/world/AddOns.ts"), pinned="abc")
+    with pytest.raises(BrowserError, match="not a wotlk-client checkout"):
+        check_checkout(tmp_path, run=git("abc"), pinned="abc")
+    cfg, plan = _plan(tmp_path / "p")
+    result = run_browser_session(cfg, plan, approve=True, client_factory=lambda **_: pytest.fail("started"),
+                                 credentials=CREDS.get, checkout=lambda _: (_ for _ in ()).throw(BrowserError("pins x")))
+    assert result["status"] == "infrastructure_error" and result["stage"] == "client"
+
+
+def test_processes_get_loopback_and_passwords_only_in_the_gateway_environment(tmp_path, monkeypatch):
+    spawned = []
+
+    class Proc:
+        pid, returncode = 4242, None
+
+        def poll(self):
+            return None
+
+    def popen(argv, **kwargs):
+        spawned.append((argv, kwargs.get("env")))
+        return Proc()
+    monkeypatch.setattr(BrowserClient, "_wait_http", lambda self, url, timeout: None)
+    monkeypatch.setattr(bc, "find_chromium", lambda configured=None: Path("chrome"))
+    client = BrowserClient(client_dir=tmp_path, client_files=tmp_path / "wow", run_dir=tmp_path / "run",
+                           realm=(3724, 8085), logins={"1": ("FORGETEST", "secret-main")}, popen=popen)
+    client.start()
+    (gateway_argv, gateway_env), (web_argv, web_env), (chrome_argv, chrome_env) = spawned
+    assert gateway_env["GATEWAY_HOST"] == "127.0.0.1" and gateway_env["TEST_PASSWORD"] == "secret-main"
+    assert gateway_env["ADDONS_DIR"] == str(tmp_path / "run" / "addons")
+    assert "TEST_PASSWORD" not in web_env and chrome_env is None
+    assert all("secret-main" not in " ".join(argv) for argv, _ in spawned)
+    assert "--host" in web_argv and "127.0.0.1" in web_argv
+    assert "--headless=new" in chrome_argv and any(a.startswith("--user-data-dir=") for a in chrome_argv)
+    # Only the network process leaves the sandbox (OD-012); no --no-sandbox, no user extensions.
+    assert "--disable-features=NetworkServiceSandbox" in chrome_argv and "--disable-extensions" in chrome_argv
+    assert "--no-sandbox" not in chrome_argv
+    with pytest.raises(ValueError, match="does not send"):
+        client.command("reload")
+
+
+def test_stage_addon_copies_a_valid_addon_without_specs(tmp_path):
+    target = stage_addon(EXAMPLE, tmp_path / "addons")
+    assert (target / "ForgeExample.toc").is_file() and not (target / "tests").exists()
+
+
+def test_config_reads_the_browser_section(tmp_path):
+    path = tmp_path / "forge.toml"
+    path.write_text('[client]\nwow_dir = "W"\nautomation_backend = "browser"\n'
+                    '[browser]\nclient_dir = "C"\nlocale = "enGB"\nauth_port = 3725\n')
+    cfg = load_config(path)
+    assert cfg.automation_backend == "browser" and cfg.browser_locale == "enGB" and cfg.browser_auth_port == 3725
+    assert cfg.browser_client_dir == (tmp_path / "C").resolve() or cfg.browser_client_dir.name == "C"
+    path.write_text('[client]\nwow_dir = "W"\n[browser]\nlocale = "enUS"\n')
+    with pytest.raises(ValueError, match="deDE or enGB"):
+        load_config(path)
+
+
+def test_release_runs_only_on_the_browser_backend(tmp_path):
+    from addon_forge.release import release
+    cfg, _ = _plan(tmp_path)
+    real = Config(wow_dir=tmp_path / "wow", wine_prefix=tmp_path / "wine", automation_backend="wowcontrol")
+    with pytest.raises(ValueError, match="browser backend"):
+        release(real, tmp_path / "ForgeExample", approve=True)
+    # A browser config gets past the backend rule (and stops at the next one: no wow-addons checkout).
+    with pytest.raises(ValueError, match="addons_repo"):
+        release(cfg, tmp_path / "ForgeExample", approve=True)
+
+
+def test_run_plan_uses_the_browser_backend(tmp_path):
+    from addon_forge.agent_workflow import run_plan
+    cfg, plan = _plan(tmp_path)
+    result = run_plan(cfg, plan)
+    assert result["status"] == "plan_only" and result["backend"] == "browser"
+    assert any("headless Chromium" in op for op in result["operations"])
+
+
+def test_setup_only_previews_without_approval(tmp_path):
+    from addon_forge.browser_setup import setup
+    cfg = Config(wow_dir=tmp_path / "wow", wine_prefix=tmp_path / "wine", browser_client_dir=tmp_path / "c")
+    result = setup(cfg, run=lambda *a, **k: pytest.fail("preview ran a command"))
+    assert result["status"] == "plan_only"
+    assert any("Chromium build" in step for step in result["steps"]) and any("npm ci" in step for step in result["steps"])
+
+
+def test_setup_refuses_a_checkout_with_local_changes(tmp_path):
+    from addon_forge.browser_setup import setup
+    (tmp_path / "c" / ".git").mkdir(parents=True)
+    cfg = Config(wow_dir=tmp_path / "wow", wine_prefix=tmp_path / "wine", browser_client_dir=tmp_path / "c")
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0, stdout=" M src/x.ts\n" if "status" in argv else "", stderr="")
+    with pytest.raises(RuntimeError, match="local changes"):
+        setup(cfg, approve=True, run=run)
+    assert not any("checkout" in argv for argv in calls)
+
+
+def test_the_pinned_chromium_is_found_in_old_and_new_layouts(tmp_path):
+    from addon_forge.browser_client import find_chromium
+    from addon_forge.browser_setup import CHROMIUM_REVISION
+    with pytest.raises(BrowserError, match=f"Chromium build {CHROMIUM_REVISION} is not installed"):
+        find_chromium(root=tmp_path, platform="win32")
+    old = tmp_path / f"chromium-{CHROMIUM_REVISION}" / "chrome-win" / "chrome.exe"
+    old.parent.mkdir(parents=True)
+    old.write_bytes(b"")
+    assert find_chromium(root=tmp_path, platform="win32") == old
+    new = tmp_path / f"chromium-{CHROMIUM_REVISION}" / "chrome-win64" / "chrome.exe"
+    new.parent.mkdir(parents=True)
+    new.write_bytes(b"")
+    assert find_chromium(root=tmp_path, platform="win32") == new
+    linux = tmp_path / f"chromium-{CHROMIUM_REVISION}" / "chrome-linux64" / "chrome"
+    linux.parent.mkdir(parents=True)
+    linux.write_bytes(b"")
+    assert find_chromium(root=tmp_path, platform="linux") == linux
+    # Another build never stands in for the pinned one.
+    (tmp_path / "chromium-1194" / "chrome-win").mkdir(parents=True)
+
+
+def test_a_client_gap_only_in_the_client_log_still_ends_as_infrastructure_error(tmp_path):
+    cfg, plan = _plan(tmp_path)
+
+    class LogOnly(FakeClient):
+        def errors(self, *, page="1"):
+            return [{"source": "lua", "message": r"Interface\AddOns\ForgeExample\Core.lua:9: SendAddonMessage is not implemented in wotlk-client"},
+                    {"source": "lua", "message": r"Interface\AddOns\Other\x.lua:1: GetFoo is not implemented in wotlk-client"}]
+    result = run_browser_session(cfg, plan, approve=True, client_factory=lambda **kw: LogOnly(**kw),
+                                 credentials=CREDS.get, checkout=lambda _: "c0ffee")
+    assert result["status"] == "infrastructure_error"
+    assert "SendAddonMessage" in result["error"] and "GetFoo" not in result["error"]
+
+
+def test_evidence_keeps_the_clients_ui_messages_and_loot_packets(tmp_path):
+    from addon_forge.browser_session import _evidence
+    asked = []
+
+    class Logging(FakeClient):
+        def log(self, kind, match, *, page="1"):
+            asked.append((kind, match))
+            return [{"event": match, "args": ["Ihr habt keinen Platz"]}] if kind == "events" else [{"name": "SMSG_LOOT_RESPONSE"}]
+    client = Logging(run_dir=tmp_path)
+    found = _evidence(client, tmp_path, "r1", {"main": "1"})
+    assert asked == [("events", "UI_ERROR_MESSAGE"), ("events", "UI_INFO_MESSAGE"), ("packets", "LOOT")]
+    assert len(found["client_messages"]["main"]) == 2 and found["loot_packets"]["main"] == [{"name": "SMSG_LOOT_RESPONSE"}]
+
+
+def test_enter_world_waits_for_the_character_list(tmp_path):
+    """Character select may show before the list arrives: Forge waits for it, then enters."""
+    from addon_forge.browser_client import BrowserClient
+    client = BrowserClient(client_dir=tmp_path, client_files=tmp_path, run_dir=tmp_path, realm=(1, 2), logins={})
+    calls, listed = [], {"n": 0}
+
+    def command(name, args=None, *, page="1", timeout=30):
+        calls.append((name, (args or {}).get("lua") or (args or {}).get("code") or (args or {}).get("target")))
+        if name == "wait":
+            if args["lua"] == "GetNumCharacters() > 0":
+                listed["n"] = 1
+            return {"ok": True}
+        if name == "state":
+            return {"screen": "charselect"}
+        if name == "lua":
+            return {"ok": True, "values": ["Test" if listed["n"] else ""]}
+        return None
+
+    client.command = command
+    client.enter_world("Test")
+    waits = [what for name, what in calls if name == "wait"]
+    assert "GetNumCharacters() > 0" in waits
+    assert ("click", "CharSelectEnterWorldButton") in calls

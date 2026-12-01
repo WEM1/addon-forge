@@ -356,6 +356,10 @@ handling, sandbox limits, loopback-only binding, input validation) are in
 
 ### 7. Live sessions (`agent session`, `agent prepare`)
 
+Not used for acceptance since 2026-12-01: live runs go to the browser backend
+(FR-16.12). These requirements describe the real-client path; whether its code
+stays is TO BE DECIDED (OQ-13).
+
 - **FR-7.1** `agent session PLAN --approve-fixtures` MUST check the plan's
   addons, deploy them before starting the client, start the marked test
   client, log in through the SDK with vault credentials, enter the plan's
@@ -451,6 +455,21 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `test_loot_scenario.py::test_fixture_plan_says_the_corpse_holds_only_the_fixture_item`.
   Decided 2026-10-26 after the RaidWishlist 2.3.0 release refused: Crimson
   Templar also dropped Essence of Fire (7078) and RaidLedger rolled that.*
+- **FR-10.18** `master_loot` (and the fixtures built on it) MUST remove the
+  items it hands out (the Abyssal Crest 20513 and the Lionfur Armor 17922)
+  from the plan's characters, once right after the party forms and again
+  when it ends, so their bags never fill up from test runs. It removes only
+  these item IDs, with the server's own `.additem <item> -<count>` on the
+  selected character, and touches nothing else the characters own.
+  *IMPLEMENTED (live: browser session run `0480c30b93f3`, 2026-12-01, the fixture
+  log shows both removals and `RaidLedger-boe-popup-acceptance.json` passed
+  15/15): `agent_scenarios/loot_roll_test.go`
+  (`removeFixtureItems`);
+  `agent_scenarios/loot_check_test.go::TestItemCleanupSendsOnlyFixedRemovals`.
+  Decided 2026-12-01 after `RaidLedger-boe-popup-acceptance.json`
+  failed in the browser with "Inventar des Spielers ist voll" (run
+  `469df67414fe`): the test character's bags had filled up from the day's
+  fixture runs*
 - **FR-10.2** `master_loot` MUST revive the graphical and member characters
   before and after the kill, and confirm that the corpse is gone from the
   world.
@@ -674,7 +693,8 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `F:/wow-addons` has `core.autocrlf=true`).
   *IMPLEMENTED (live: RaidWishlist 2.1.0, 2026-10-24, five plans passed, robinschweitz/wow-addons#7 and robinschweitz/raid-website#153): `release.py::release`; `test_release.py::test_every_plan_passes_then_both_repositories_get_a_branch_and_a_commit`, `::test_released_files_carry_no_carriage_return` (line endings: offline only)*
 - **FR-15.2** `forge release` MUST run every acceptance plan of the addon
-  itself, as live sessions on exactly the files being released (it needs
+  itself, as live sessions on the browser backend (FR-16.12, since
+  2026-12-01) on exactly the files being released (it needs
   `--approve-fixtures`), and MUST refuse unless all pass. It MUST NOT rely on
   earlier result files, and MUST name the plans that failed. The plans of an
   addon are the plan files beside its folder whose `addon` is that addon.
@@ -703,6 +723,116 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   repository.
   *IMPLEMENTED (live: RaidWishlist 2.1.0, 2026-10-24, five plans passed, robinschweitz/wow-addons#7 and robinschweitz/raid-website#153): `test_release.py::test_preview_changes_nothing_and_starts_no_client`, `::test_cli_previews_a_release`*
 
+### 16. Browser backend (`automation_backend = "browser"`)
+
+Decided 2026-12-01: a second live backend on the browser client
+`robinschweitz/wotlk-client` (MIT; started from raid-guide's `full-client`
+branch). It reimplements the 3.3.5a client: Blizzard's own FrameXML from the
+user's installed client, run on Lua 5.1, against AzerothCore through a small
+Node gateway. It needs no `Wow.exe` and no desktop. Decided 2026-12-01 (a
+second decision the same day): it is the only live acceptance, the release gate
+included; Forge no longer starts the official client for tests, because a
+real-client session takes over the user's desktop. Phase 2 (a server-less
+`forge spec` on the same client core) is DEFERRED; Phase 1 must not make it
+harder (ARCHITECTURE.md DR-10).
+
+- **FR-16.1** Forge MUST use the browser client only from a checkout of
+  `wotlk-client` at the commit Forge pins, and MUST refuse a checkout at
+  another commit or with local changes, naming both commits. Forge copies no
+  code of it.
+  *PARTIAL (live: session `1870879b8c96`, 2026-12-01, wotlk-client `4e603e9`, `examples/RaidLedger-window-acceptance.json` passed headless): `browser_client.check_checkout`; `tests/test_browser_backend.py::test_an_unpinned_or_changed_checkout_is_refused`. A refused checkout not seen live (decided 2026-12-01)*
+- **FR-16.2** The browser client MUST load third-party add-ons from a folder
+  that Forge names, as the 12340 client does: the TOC fields of 3.3.5a
+  (`Interface`, `Title`, `Notes`, `Author`, `Version`, `Dependencies` and
+  `RequiredDeps`, `OptionalDeps`, `LoadOnDemand`, `DefaultState`,
+  `SavedVariables`, `SavedVariablesPerCharacter`, `X-` fields), the load order
+  and dependency order, out-of-date and missing-dependency refusals,
+  `ADDON_LOADED` per add-on, and the add-on list API (`GetNumAddOns`,
+  `GetAddOnInfo`, `GetAddOnMetadata`, `IsAddOnLoaded`, `IsAddOnLoadOnDemand`,
+  `LoadAddOn`, `EnableAddOn`, `DisableAddOn`, `EnableAllAddOns`,
+  `DisableAllAddOns`, `GetAddOnDependencies`). Each rule MUST cite the
+  Wow.exe address it follows.
+  *PARTIAL (live 2026-12-01, wotlk-client `d12b931` on branch `forge-addons`: a
+  disk add-on loaded at login with its `-deDE` title and `ADDON_LOADED`; no run
+  ID, a manual check): `src/world/AddOns.ts`, `src/gateway/DiskAddOns.ts`;
+  `tests/addons.test.ts`. Each file gets `local name, ns = ...` (wotlk-client
+  `4e603e9`, found live: RaidLedger needs it). Missing: add-on `Bindings.xml`
+  (reported as an error, not loaded)*
+- **FR-16.3** The browser client MUST read an add-on's SavedVariables after
+  its files run and before `ADDON_LOADED` (FR-4.1 order), and MUST write them
+  on `/reload` and on logout, per account (`SavedVariables`) and per character
+  (`SavedVariablesPerCharacter`), in the client's own `WTF` layout under a
+  folder Forge names.
+  *PARTIAL (live 2026-12-01, wotlk-client `d12b931`: written at logout after
+  `PLAYER_LOGOUT`, read back at the next login; Forge session `1870879b8c96`
+  logged out and RaidLedger's file holds the scale it set): `src/world/SavedVariables.ts`,
+  `src/gateway/WtfFolder.ts`; `tests/addons.test.ts`. `/reload` live 2026-12-01 (wotlk-client `1684585`,
+  manual check): `ReloadUI()` wrote the add-on's in-memory value, kept the
+  character in the world, and the new interface read it back*
+- **FR-16.4** With `automation_backend = "browser"`, `agent session` MUST
+  start the gateway and the web server bound to `127.0.0.1` only, start a
+  headless Chromium with its own fresh profile, log in the plan's test
+  account with vault credentials, enter the plan's character, and verify the
+  world identity (FR-7.4), without starting `Wow.exe` or touching the
+  desktop.
+  *IMPLEMENTED (live: session `1870879b8c96`, 2026-12-01, wotlk-client `4e603e9`, `examples/RaidLedger-window-acceptance.json` passed headless: gateway and web server on 127.0.0.1, Chromium 1248 headless, vault login, world as Test): `browser_client.BrowserClient`, `browser_session.run_browser_session`; `tests/test_browser_backend.py::test_a_full_run_judges_the_bridge_report_and_logs_out`, `::test_processes_get_loopback_and_passwords_only_in_the_gateway_environment` (decided 2026-12-01)*
+- **FR-16.5** The session MUST deploy the plan's addons and the test bridge
+  into the add-on folder of FR-16.2 with the same validation as FR-9.1 and
+  never into the real client. After a change to an addon's Lua or XML content
+  it MUST reload the interface; it MUST restart the page only when a TOC or
+  the list of files changed.
+  *PARTIAL (live: session `1870879b8c96` staged RaidLedger and the bridge): `browser_client.stage_addon`; each session starts fresh, so the reload after a change is not used yet (wotlk-client's `ReloadUI` is built, not verified live) (decided 2026-12-01)*
+- **FR-16.6** The browser backend MUST run the same plans as the real client
+  and judge them the same way (FR-6.3, FR-6.5, FR-6.10): steps as the fixed
+  Lua templates of FR-6.8 through the client's automation interface,
+  `hardware_click` as a real mouse click on the frame through the client's
+  input path, the bridge suite and its v3 report, and the same checks. A
+  plan element the backend cannot perform yet MUST be refused before the run
+  with `infrastructure_error` naming it, never skipped.
+  *PARTIAL (live: session `1870879b8c96`, 2026-12-01, wotlk-client `4e603e9`, `examples/RaidLedger-window-acceptance.json` passed headless: slash, paste, click, wait and screenshot steps, bridge v3 report, 8 independent checks): `browser_session.unsupported` (refuses peers and the SDK observer), `browser_hardware_click`; the `master_loot`, `raid_lead` and `boe_loot` fixtures and the `peer_*` steps run through a browser `loot_scenario.FixtureClient` (Lua via the page, the corpse opened by Lua `InteractUnit` or a real right click); live: session `14760d04920b` (2026-12-01, wotlk-client `dcd76e0`) passed `RaidLedger-acceptance.json` with `master_loot`, 20 of 20 checks; `::test_master_loot_runs_on_the_browser_with_its_own_client_and_bot`; `tests/test_browser_backend.py::test_unsupported_plan_parts_are_refused_before_any_process`. `hardware_click` live in session `4ec97d9f0f60` (a real click, OnClick counted); `roll` not run live (decided 2026-12-01)*
+- **FR-16.7** The session MUST save as evidence in `.forge-runs/` the result
+  JSON, an end screenshot, the `screenshot` step images and the client's Lua
+  errors, and the result MUST name the backend (`browser`) and the
+  `wotlk-client` commit.
+  *IMPLEMENTED (live: session `1870879b8c96`, 2026-12-01, wotlk-client `4e603e9`, `examples/RaidLedger-window-acceptance.json` passed headless: result JSON, end screenshot, three step screenshots, client errors): `browser_session._evidence` (decided 2026-12-01)*
+- **FR-16.8** A call to an API that the browser client lacks MUST raise a Lua
+  error naming the function (`<name> is not implemented in wotlk-client`), not
+  do nothing. A run whose owned errors include such an error MUST end as
+  `infrastructure_error` naming the functions, because it says nothing about
+  the addon.
+  *PARTIAL (live 2026-12-01, wotlk-client `1684585`, manual check: `CalendarNewEvent` and `Frame:IsDragging` raised the named error; the calendar has been built since wotlk-client `ff0624f`, live in run `585eddf22fb6`: `RaidLedger-calendar-acceptance.json` with PR #89's date passed 16/16. Holidays, raid lockouts and resets, guild events and editing events are not built and still raise the named error): wotlk-client `src/client/ClientApi.ts` (functions and widget methods; its 124 placeholder functions raise for a third-party add-on's own calls since wotlk-client `519d816` (live: session `612d3c45d4c1` passed with the guard in place, no client errors); calls through XML script handlers or Blizzard functions still reach the quiet placeholder); `tests/test_browser_backend.py::test_a_missing_client_api_is_an_infrastructure_error`. A plan run ending on such an error not seen live yet*
+- **FR-16.9** The session MUST end the Chromium, web server and gateway
+  processes it started, also on failure and on Ctrl+C, and MUST NOT end any
+  process it did not start.
+  *PARTIAL (live: session `1870879b8c96`, 2026-12-01, wotlk-client `4e603e9`, `examples/RaidLedger-window-acceptance.json` passed headless; also after three failed starts, each ended only its own processes): `BrowserClient.close`. Ctrl+C not tried (decided 2026-12-01)*
+- **FR-16.10** A two-player plan (`member`) MUST run its second client as a
+  second page with the `member` vault credentials, and its own SavedVariables.
+  Several browser sessions MAY run at once, each with its own ports, profile
+  and folders.
+  *PARTIAL (live: session `4ec97d9f0f60`, 2026-12-01, `RaidLedger-calendar-acceptance.json`: Test and Raidmember on two pages, the member limited to RaidWishlist, each judged against its own report): second page per member; `tests/test_browser_backend.py::test_member_plans_use_a_second_page_and_its_addon_list`. Several sessions at once not tried*
+- **FR-16.11** `forge browser setup` MUST, without `--approve-local-setup`,
+  only report what it would do. With approval it MUST check Node (and
+  install it only with `--install-prereqs`), install the `wotlk-client`
+  dependencies from its lock file, install the pinned Chromium build, check
+  that `CLIENT_DIR` holds a 3.3.5a client with the plan locales, and check
+  that the realm answers. It MUST NOT write client files, passwords or the
+  gateway `.env` into Git.
+  *IMPLEMENTED (live 2026-12-01: cloned, npm ci, tables from the realm source and the test copy, Chromium 1248, checks): `browser_setup.setup`; `tests/test_browser_backend.py::test_setup_only_previews_without_approval`, `::test_setup_refuses_a_checkout_with_local_changes` (decided 2026-12-01)*
+- **FR-16.12** The browser backend MUST be the only live acceptance: `agent
+  session`, `agent run-plan`, `forge_run_plan` and `forge release` (FR-15.2)
+  run plans on it, and Forge MUST NOT start the official client for a test.
+  A plan that hits a wotlk-client gap ends as `infrastructure_error` and so
+  blocks a release until the gap is filled in wotlk-client.
+  *PARTIAL (decided 2026-12-01, replacing the same day's "a browser pass does
+  not count"): `release.release` refuses another backend; `agent_workflow.run_plan`
+  hands a browser config to `browser_session`; `tests/test_browser_backend.py::test_release_runs_only_on_the_browser_backend`,
+  `::test_run_plan_uses_the_browser_backend`. No release run on it yet*
+- **FR-16.13** The browser backend MUST log into Forge's own local realm
+  (`[realm]` in `forge.local.toml`, FR-11.1), with the same test accounts and
+  fixtures as the real client, and MUST read the client files of the marked
+  test copy (`[client] wow_dir`, SECURITY.md SC-006).
+  *IMPLEMENTED (live: session `1870879b8c96`, 2026-12-01, wotlk-client `4e603e9`, `examples/RaidLedger-window-acceptance.json` passed headless, Forge's realm on 3724/8085, the marked test copy's files) (decided 2026-12-01)*
+
 ## Non-Functional Requirements
 
 - **NFR-1.1** Addons MUST target WoW 3.3.5a build 12340: Lua 5.1 and
@@ -711,9 +841,11 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   Python >= 3.11 and no system Lua (Lua 5.1 is embedded through lupa).
   *IMPLEMENTED: `pyproject.toml`; `.github/workflows/python.yml` (Ubuntu and
   Windows)*
-- **NFR-1.3** Live acceptance MUST run on native Windows 10/11 with the
-  WoWControlSDK, and on Linux with a headless Wine client.
-  *PARTIAL: FR-7.5, FR-11.12*
+- **NFR-1.3** Live acceptance MUST run on the browser backend (FR-16,
+  NFR-1.13), without the official client and without the user's desktop.
+  *PARTIAL: decided 2026-12-01, replacing "native Windows with the
+  WoWControlSDK, and Linux with a headless Wine client"; Windows live, Linux
+  and macOS not run (NFR-1.13)*
 - **NFR-1.4** An offline run that exceeds its instruction budget or memory
   cap (limits: SECURITY.md SC-008) MUST fail instead of hanging. *IMPLEMENTED: `test_offline.py::test_sandbox_blocks_host_access_and_infinite_loops`*
 - **NFR-1.5** Every unclear live outcome MUST fail closed as `failed` or
@@ -747,9 +879,25 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   *NOT IMPLEMENTED: decided 2026-10-21 (ARCHITECTURE.md AQ-2). Setup uses
   mutable upstream tags today*
 
+- **NFR-1.13** The browser backend (FR-16) MUST run headless on Windows,
+  Linux and macOS with no `Wow.exe`, using only the user's installed 3.3.5a
+  client files, Node and a pinned Chromium.
+  *PARTIAL: decided 2026-12-01; Windows live (session `1870879b8c96`);
+  Linux and macOS never run*
+
 ## Open Questions
 
-None. The first question pass (2026-10-20) answered OQ-1 to OQ-11:
+- **OQ-13** The real-client path (WoWControlSDK sessions, sections 7 and
+  parts of 6, 10 and 11, and the Linux Wine client) is no longer used for
+  tests. Should its code be removed, or kept unused?
+  *Open*
+
+OQ-12 was answered on 2026-12-01:
+
+- **OQ-12** Answered: the browser backend logs into Forge's own realm
+  (FR-16.13), not raid-guide's.
+
+The first question pass (2026-10-20) answered OQ-1 to OQ-11:
 
 - **OQ-1** Answered: statuses backed by recorded run IDs win.
   `docs/qa-workflow.md` is current; the README was fixed in step A7.

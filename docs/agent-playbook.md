@@ -41,22 +41,30 @@ isolated test client (German `deDE`, build 12340) unless marked otherwise.
 
 ## Who runs live sessions
 
-`--approve-fixtures` changes the disposable local test realm (spawns and kills
-creatures, creates bot players and parties), so it needs the human's approval.
-The human may give that approval once, as a standing permission for
-`agent session ... --approve-fixtures` on the local test realm. With it the
-agent runs live sessions itself:
+Since 2026-12-01 every live run happens in the headless browser client
+(`automation_backend = "browser"`, `docs/browser-backend.md`, REQUIREMENTS.md
+FR-16.12). Never start the official client (`Wow.exe`) for a test: a
+real-client session takes over the human's desktop, and the human decided
+against it. The sections below about the WoWControlSDK describe the old path;
+it is not used for tests any more (OQ-13).
 
-1. **Say so before every run.** The session launches the test client on the
-   human's desktop and sends keypresses; nobody may type or use WoW for the
-   ~2 minutes it takes.
-2. A session leaves the test client running when it ends; the next
-   `agent session` closes it before deploying (FR-7.6): only processes whose
-   executable is the marked copy's `Wow.exe`, never another WoW installation.
-   A client that ignores the close request for 20 s is ended.
+`--approve-fixtures` still changes the disposable local test realm (spawns and
+kills creatures, creates bot players and parties, summons the test
+character), so it needs the human's approval. The human may give that approval
+once, as a standing permission for `agent session ... --approve-fixtures` on
+the local test realm. With it the agent runs live sessions itself:
+
+1. **Say so before every run** (the realm changes), but the desktop stays free:
+   the browser runs headless, on 127.0.0.1 only.
+2. A browser session logs out (SavedVariables are written) and ends exactly the
+   processes it started; nothing keeps running.
 3. Run the session in the background from the repository root and read the
-   JSON result and the `.forge-runs/` evidence yourself.
-4. Report pass/fail with the run ID and what the checks proved.
+   JSON result and the `.forge-runs/` evidence yourself (`browser/<run id>/`
+   holds the process logs, the add-on and WTF folders).
+4. Report pass/fail with the run ID and what the checks proved. An
+   `infrastructure_error` naming `... is not implemented in wotlk-client` is a
+   client gap: fill it in wotlk-client (cite the Wow.exe address), never by
+   going back to the official client.
 
 Without standing permission, give the human the exact command and read their
 terminal when they say "check". The agent can only read the desktop app's own
@@ -240,6 +248,34 @@ guild (README "Releasing an addon", REQUIREMENTS.md FR-15):
   `AttachThreadInput` to the foreground thread; the next batch of five passed.
 - A session's final screenshot (`RUN_ID.png`) shows the end state; use
   `screenshot` steps for anything in between.
+
+## Browser backend facts (verified live, 2026-12-01)
+
+- `automation_backend = "browser"` runs plans in wotlk-client headless
+  (`docs/browser-backend.md`); RaidLedger's window plan passed there (session
+  `1870879b8c96`). It is not the release gate; use it for fast loops.
+- Chromium 1248 on Windows: start it with
+  `--disable-features=NetworkServiceSandbox` (SECURITY.md OD-012), or the
+  first page load hangs after the network service crash
+  ("Sandbox cannot access executable" in `chromium-1.log`).
+- The client must call every add-on file with `local name, ns = ...` (the
+  add-on's name and a private table): RaidLedger's files all index `ns`. A
+  missing piece of the client shows as many identical "attempt to index"
+  errors, one per file.
+- A fresh wotlk-client checkout compiles on the first page load; Forge warms
+  the web server before Chromium opens the page.
+- RaidLedger's main plan with the `master_loot` fixture passed in the browser
+  (session `14760d04920b`, 20 of 20) after wotlk-client gained: TargetUnit by
+  name (the fixture targets its corpse by name), `RegisterAllEvents` (the
+  bridge's event counts), script errors through `seterrorhandler` (the
+  bridge's error capture) and `SendAddonMessage`. A check that passes with
+  an empty event list or no captured errors can hide such a client gap: read
+  `client_errors` in the result too.
+- All 31 RaidLedger and RaidWishlist plans ran in the browser on 2026-12-01;
+  after fixing wotlk-client gaps 29 pass. Each failure so far was a client gap
+  (another player's loot line, `IsInGuild`, the tooltip `%c` sign,
+  `GiveMasterLoot` with a coin row), none an add-on bug: read a browser
+  failure as a possible client gap first. Details: `docs/browser-backend.md`.
 
 ## Offline emulation vs. the client (decompiled 12340 client)
 

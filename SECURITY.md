@@ -260,6 +260,8 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   again by the bot, and MUST go only to party chat, so it can never be a GM
   command (`.` or `!`), a slash command or an escape sequence (T-026); the
   item link is built by the bot, never taken from the plan.
+  The fixture's item cleanup (FR-10.18) sends only `.additem <id> -<count>`
+  for its own fixed item IDs, never an ID from a plan.
   Fixture logs MUST redact passwords; soft passes MUST be disabled.
   Fixtures use the MySQL `root` account of the loopback realm (accepted risk,
   OD-003). Plans MUST
@@ -348,7 +350,7 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
 **SC-020 - Release only what passed**
 - **Status:** ACTIVE
 - **Rule:** `forge release` MUST run every acceptance plan of the addon live
-  on exactly the files it releases, and copy the addon only when all pass. It
+  on the browser backend (FR-16.12) on exactly the files it releases, and copy the addon only when all pass. It
   MUST NOT trust earlier result files (OD-011). It MUST leave out `tests/`,
   `.forge-runs/` and the test bridge, and MUST NOT push to `wow-addons` or
   the website. It MUST refuse when an addon file changed after the first run.
@@ -428,9 +430,33 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   `seterrorhandler`, or raise an error naming another addon's file are
   rejected or judged as owned.
 
+**SC-027 - Browser client on loopback, fixed input only**
+- **Status:** ACTIVE
+- **Rule:** The browser backend (FR-16) MUST bind the `wotlk-client` gateway
+  and web server to `127.0.0.1` and refuse to start them on another address.
+  It MUST send the page only the fixed step templates of SC-004 and the
+  automation commands Forge names (`state`, `lua` with a fixed template,
+  `click`, `wait`, `errors`, `screenshot`, `key`, and `camera` plus
+  `click-unit` to right-click the fixture's corpse), never plan or agent
+  text as code. Test passwords reach the gateway only through its child
+  environment (SC-011), never its `.env`, argv or the page URL. Chromium runs
+  with a fresh profile in a Forge folder, never the user's own profile. The
+  `wotlk-client` checkout MUST be at the pinned commit with no local changes
+  (FR-16.1). Forge reads the user's client files through the gateway only and
+  never copies them. Chromium starts with `--disable-extensions` and, as an
+  accepted risk (OD-012), `--disable-features=NetworkServiceSandbox`: only
+  its network process runs outside the sandbox, never `--no-sandbox`.
+- **Enforcement:** `browser_client.BrowserClient` (`COMMANDS`, loopback ports, child environments),
+  `browser_client.check_checkout`; wotlk-client refuses ADDONS_DIR/WTF_DIR and --agent on a
+  non-loopback address (`src/gateway/config.ts`).
+- **Evidence:** FR-16.1, FR-16.4, FR-16.9; TB-9.
+- **Verification:** `tests/test_browser_backend.py::test_processes_get_loopback_and_passwords_only_in_the_gateway_environment`,
+  `::test_an_unpinned_or_changed_checkout_is_refused`,
+  `::test_a_full_run_judges_the_bridge_report_and_logs_out` (no password in the result file).
+
 ## Open Security Decisions
 
-None. Answered on 2026-10-21:
+None. OD-001 to OD-011 were answered on 2026-10-21, OD-012 on 2026-12-01:
 
 - **OD-001** Accepted: the SDK pipe keeps default ACLs on the user's own
   machine (SC-005).
@@ -453,3 +479,10 @@ None. Answered on 2026-10-21:
   copied into the realm (SC-014, FR-10.13).
 - **OD-011** Answered: `forge release` re-runs every plan live instead of
   trusting result files (SC-020, FR-15.2).
+- **OD-012** Accepted (2026-12-01): the browser backend runs Chromium's
+  network process outside its sandbox (`--disable-features=NetworkServiceSandbox`).
+  On Windows the pinned build 1248's sandboxed network service cannot read
+  `chrome.exe`, crashes and leaves the first page load hanging (diagnosed
+  2026-12-01). The page renderers stay sandboxed, and the browser loads only
+  pages from 127.0.0.1 (SC-027). The other choice, granting "ALL APPLICATION
+  PACKAGES" read access on the Chromium folder, was not taken.

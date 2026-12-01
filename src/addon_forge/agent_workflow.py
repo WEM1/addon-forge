@@ -66,6 +66,10 @@ def _member_suite(cfg: Config, plan: dict, evidence_dir: Path) -> dict:
 
 def run_plan(cfg: Config, plan_file: Path, *, approve: bool = False,
              deployed_before_start: bool = False) -> dict:
+    if cfg.automation_backend == "browser":
+        # The only live acceptance (FR-16.12): the plan runs in the headless browser client.
+        from .browser_session import run_browser_session
+        return run_browser_session(cfg, plan_file, approve=approve)
     plan = load_plan(plan_file)
     addon = (plan_file.parent / plan["addon"]).resolve()
     # Must be inside the scenario directory. No user-controlled paths inside plan.

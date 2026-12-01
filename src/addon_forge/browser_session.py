@@ -1,0 +1,282 @@
+"""`agent session` on the browser backend (REQUIREMENTS.md FR-16).
+
+Same plan, same gates and same judgement as a real-client session (FR-6.3,
+FR-6.5, FR-6.10): static checks -> offline specs -> deploy into the browser
+client's add-on folder -> enter the world -> steps -> bridge suite ->
+independent checks. What the backend cannot do yet is refused before any
+process starts (FR-16.6). A browser pass never counts for a release (FR-16.12).
+"""
+from __future__ import annotations
+
+import json
+import re
+import time
+from contextlib import ExitStack
+import uuid
+from dataclasses import asdict
+from pathlib import Path
+
+from .browser_client import NOT_IMPLEMENTED, BrowserClient, BrowserError, check_checkout, stage_addon
+from .config import Config
+from .scenario_plan import evaluate, load_plan, slash_commands, watch_paths
+from .validate import check_addon, is_valid
+
+# Steps and fixtures the browser backend performs; peers and the SDK observer it does not.
+STEPS = {"slash", "roll", "wait", "click", "hardware_click", "paste", "screenshot", "peer_roll", "peer_trade", "peer_say"}
+FIXTURES = {"master_loot", "raid_lead", "boe_loot"}
+PAGES = {"main": "1", "member": "2"}
+
+
+def unsupported(plan: dict) -> list[str]:
+    """Plan elements the browser backend cannot perform yet (FR-16.6)."""
+    found = []
+    if plan.get("observer", "bridge") != "bridge":
+        found.append(f"observer {plan['observer']}")
+    found += [f"fixture {name}" for name in plan.get("fixtures", []) if name not in FIXTURES]
+    if plan.get("peers"):
+        found.append(f"{plan['peers']} peer(s)")
+    found += sorted({f"step {step['type']}" for step in plan.get("steps", []) if step["type"] not in STEPS})
+    return found
+
+
+def _hardware_click_code(name: str) -> str:
+    n = json.dumps(name)
+    return ("local name = " + n + " local b = ForgeTestBridge local f = b and b.frames and b.frames[name] "
+            "if not f then return 'missing' end if not f:IsVisible() then return 'hidden' end "
+            "if type(f.Click) ~= 'function' then return 'not_clickable' end "
+            "if f:GetName() ~= name or _G[name] ~= f then return 'no_global_name' end "
+            "b.hardwareClicks = b.hardwareClicks or {} "
+            "if not b.hardwareClicks[name] then b.hardwareClicks[name] = 0 "
+            "f:HookScript('OnClick', function() b.hardwareClicks[name] = b.hardwareClicks[name] + 1 end) end "
+            "return 'ready:' .. b.hardwareClicks[name]")
+
+
+def browser_hardware_click(client: BrowserClient, sleep=time.sleep):
+    """A real mouse click on the registered frame through the client's input path, proven by OnClick."""
+    def click(name: str, lua, which: str) -> str:
+        ready = lua(_hardware_click_code(name))
+        if not isinstance(ready, str) or not ready.startswith("ready:"):
+            return ready if isinstance(ready, str) else "client_error"
+        before = float(ready.split(":", 1)[1])
+        try:
+            client.command("click", {"target": name}, page=PAGES[which])
+        except BrowserError as exc:
+            return f"click_refused:{exc}"
+        for _ in range(12):
+            now = lua("return ForgeTestBridge.hardwareClicks[" + json.dumps(name) + "]")
+            if isinstance(now, (int, float)) and not isinstance(now, bool) and now > before:
+                return "ok"
+            sleep(0.25)
+        return "not_clicked"
+    return click
+
+
+def _addons(plan: dict, plan_path: Path) -> list[Path]:
+    root = plan_path.resolve().parent
+    addons = [(root / name).resolve() for name in (plan["addon"], *plan.get("companions", []))]
+    for addon in addons:
+        if not addon.is_relative_to(root) or not addon.is_dir():
+            raise ValueError(f"Addon folder {addon} not found alongside the plan")
+    return addons
+
+
+_GAP = re.compile(r"([A-Za-z_]\w*(?::[A-Za-z_]\w*)?) " + re.escape(NOT_IMPLEMENTED))
+
+
+def _not_implemented(errors: list) -> list[str]:
+    """The client functions and methods (`Type:name`) named by wotlk-client's gap errors (FR-16.8)."""
+    names = set()
+    for error in errors or []:
+        names.update(_GAP.findall(error if isinstance(error, str) else json.dumps(error)))
+    return sorted(names)
+
+
+def run_browser_session(cfg: Config, plan_path: Path, *, approve: bool = False, client_factory=None,
+                        credentials=None, checkout=check_checkout) -> dict:
+    plan = load_plan(plan_path)
+    addons = _addons(plan, plan_path)
+    owners = tuple(a.name for a in addons)
+    from .plan_steps import addon_slash_commands
+    if plan.get("steps"):
+        unknown = slash_commands(plan) - set().union(*(addon_slash_commands(a) for a in addons))
+        if unknown:
+            raise ValueError(f"Steps may only run the addon's own slash commands; {sorted(unknown)} are not defined")
+    missing = unsupported(plan)
+    operations = ["Validate addon sources", "Run offline headless specs",
+                  "Start the browser client (wotlk-client, headless Chromium, gateway on 127.0.0.1)",
+                  "Deploy into the browser client's add-on folder", f"Enter the world as {plan['character']}"]
+    if plan.get("member"):
+        operations.append(f"Second player: {plan['member']} on a second browser page (member credentials)")
+    if plan.get("fixtures"):
+        operations.append("Run fixtures: " + ", ".join(plan["fixtures"]))
+    if plan.get("steps"):
+        operations.append("Run steps: " + ", ".join(f"{s['type']} {s['value']}" for s in plan["steps"]))
+    operations += ["Run in-game bridge suite", "Check independent snapshot assertions", "Log out and stop the browser client"]
+    preview = {"backend": "browser", "plan": plan, "addon_dir": str(addons[0]), "operations": operations}
+    if missing:
+        preview["unsupported"] = missing
+    if not approve:
+        return {"status": "plan_only", **preview}
+    if missing:
+        return {"status": "infrastructure_error", "stage": "plan", **preview,
+                "error": "The browser backend cannot run " + ", ".join(missing) + " yet; use the real client"}
+    for checked in addons:
+        errors = check_addon(checked)
+        if not is_valid(errors):
+            return {"status": "failed", "stage": "static", **preview, "error": f"Static validation failed for {checked.name}",
+                    "diagnostics": [asdict(x) for x in errors]}
+    from .agent_workflow import BRIDGE_SRC, BRIDGE_VERSION, _offline
+    for checked in addons:
+        offline = _offline(checked)
+        if offline["status"] != "passed":
+            return {"status": "failed", "stage": "offline", **preview, "offline": {**offline, "addon": checked.name},
+                    "error": "Offline specs failed; fix them before spending a live run"}
+    if cfg.browser_client_dir is None:
+        raise ValueError("Set [browser] client_dir in forge.toml to a wotlk-client checkout (forge browser setup)")
+    try:
+        commit = checkout(cfg.browser_client_dir)
+    except BrowserError as exc:
+        return {"status": "infrastructure_error", "stage": "client", **preview, "error": str(exc)}
+    preview["client_commit"] = commit
+    if credentials is None:
+        from .win_login import _credentials
+        credentials = lambda slot: _credentials(cfg.wow_dir, slot)  # noqa: E731
+    pages = {"main": "1", **({"member": "2"} if plan.get("member") else {})}
+    logins = {PAGES[slot]: credentials(slot) for slot in pages}
+    run_id = uuid.uuid4().hex[:12]
+    evidence_dir = addons[0].parent / ".forge-runs"
+    run_dir = evidence_dir / "browser" / run_id
+    run_dir.mkdir(parents=True, exist_ok=True)
+    factory = client_factory or BrowserClient
+    client = factory(client_dir=cfg.browser_client_dir, client_files=cfg.wow_dir, run_dir=run_dir,
+                     realm=(cfg.browser_auth_port, cfg.browser_world_port), logins=logins,
+                     locale=cfg.browser_locale, chromium=cfg.browser_chromium)
+    result = {"status": "infrastructure_error", **preview, "run_id": run_id, "evidence_dir": str(evidence_dir)}
+    try:
+        with client:
+            for addon in (*addons, BRIDGE_SRC):
+                stage_addon(addon, client.addons_dir)
+            if plan.get("member_addons"):
+                # The member's account loads only these (and the bridge): its AddOns.txt, as the client reads it.
+                account = logins["2"][0].upper()
+                off = [a.name for a in addons if a.name not in plan["member_addons"]]
+                if off:
+                    target = client.wtf_dir / "Account" / account / "AddOns.txt"
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text("".join(f"{name}: disabled\r\n" for name in off), encoding="utf-8", newline="")
+            for slot, page in pages.items():
+                client.wait_page(page)
+                client.enter_world(plan["character"] if slot == "main" else plan["member"], page=page)
+            result.update(_run(client, cfg, plan, owners, run_id, evidence_dir, pages, BRIDGE_VERSION))
+            for page in pages.values():
+                client.logout(page=page)
+    except BrowserError as exc:
+        result.update(status="infrastructure_error", error=str(exc))
+    finally:
+        (evidence_dir / f"{run_id}.json").write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
+    return result
+
+
+def _run(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...], run_id: str,
+         evidence_dir: Path, pages: dict[str, str], bridge_version: int) -> dict:
+    from .plan_steps import StepFailed, run_steps
+    from .runner import judge
+    from .wowcontrol import bridge_run
+    pids = {slot: int(page) for slot, page in pages.items()}
+
+    def rpc(method, params, expected_pid=None):
+        return client.rpc(str(expected_pid or 1))(method, params)
+
+    out: dict = {}
+    with ExitStack() as stack:
+        peer = None
+        if "master_loot" in plan.get("fixtures", []):
+            from .loot_scenario import FixtureClient, master_loot_fixture
+            fixture_client = FixtureClient(
+                rpc=rpc, pid=pids["main"], member_pid=pids.get("member"),
+                screenshot=lambda path, role="main": client.screenshot(path, page=pages[role]),
+                interact=lambda: client.interact_target(page=pages["main"]))
+            try:
+                fixture = stack.enter_context(master_loot_fixture(
+                    cfg, character=plan["character"], output=evidence_dir, member=plan.get("member"),
+                    lead="raid_lead" in plan["fixtures"], boe="boe_loot" in plan["fixtures"], client=fixture_client))
+            except RuntimeError as exc:
+                return {"status": "infrastructure_error", "stage": "fixture", "error": f"master_loot fixture failed: {exc}",
+                        **_evidence(client, evidence_dir, run_id, pages)}
+            peer = fixture.pop("peer", None)
+            out["fixtures"] = {"master_loot": fixture}
+        return _judge(client, cfg, plan, owners, run_id, evidence_dir, pages, bridge_version, rpc, pids, peer, out)
+
+
+def _judge(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...], run_id: str, evidence_dir: Path,
+           pages: dict[str, str], bridge_version: int, rpc, pids: dict, peer, out: dict) -> dict:
+    """Steps, the bridge suite on every page and the independent checks (fixtures held open by the caller)."""
+    from .plan_steps import StepFailed, run_steps
+    from .runner import judge
+    from .wowcontrol import bridge_run
+    if plan.get("steps"):
+        def screenshot(name, which="main"):
+            suffix = "" if which == "main" else "-" + which
+            return client.screenshot(evidence_dir / f"step-{name}{suffix}.png", page=pages[which])
+        try:
+            out["steps"] = run_steps(plan["steps"], pids["main"], rpc=rpc, pids={k: v for k, v in pids.items() if k != "main"},
+                                     screenshot=screenshot, hardware_click=browser_hardware_click(client), peer=peer)
+        except StepFailed as exc:
+            return {**out, "status": "failed", "stage": "steps", "steps": getattr(exc, "log", []), "error": str(exc),
+                    **_evidence(client, evidence_dir, run_id, pages)}
+    reports = {}
+    for slot, page in pages.items():
+        suite_id = run_id if slot == "main" else uuid.uuid4().hex[:12]
+        try:
+            report = bridge_run(cfg, "smoke", suite_id, watch_paths(plan, slot), rpc=rpc, pid=int(page))
+        except RuntimeError as exc:
+            return {**out, "status": "infrastructure_error", "stage": "suite", "error": f"{slot}: {exc}",
+                    **_evidence(client, evidence_dir, run_id, pages)}
+        reports[slot] = (suite_id, report)
+    out.update(_evidence(client, evidence_dir, run_id, pages))
+    tests, checks, status = {}, [], "passed"
+    for slot, (suite_id, report) in reports.items():
+        if report.get("bridgeVersion") != bridge_version or report.get("schemaVersion") != bridge_version:
+            return {**out, "status": "infrastructure_error", "error": f"{slot}: the bridge is not v{bridge_version}"}
+        test = asdict(judge(report, suite_id, ("bridge_loaded",), owners))
+        tests[slot] = test
+        # The bridge's captured errors, and as a fail-closed backstop the client's own error log, for
+        # errors raised in the plan's addons: a client gap there says nothing about the addon.
+        owned_log = [entry for entry in (out.get("client_errors") or {}).get(slot, [])
+                     if any(f"Interface\\AddOns\\{owner}\\".lower() in json.dumps(entry).replace("\\\\", "\\").lower()
+                            for owner in owners)]
+        gaps = _not_implemented([*(test.get("details", {}).get("errors") or []), *owned_log])
+        if gaps:
+            return {**out, "status": "infrastructure_error", "test": tests,
+                    "error": "The browser client lacks " + ", ".join(gaps) + " (FR-16.8); this says nothing about the addon"}
+        if test["status"] != "passed":
+            status = test["status"] if status == "passed" else status
+        judged = evaluate(plan, report, slot)
+        checks += judged["checks"]
+        if judged["status"] != "passed":
+            status = "failed" if status == "passed" else status
+    return {**out, "status": status, "test": tests, "independent": {"status": status, "checks": checks}}
+
+
+def _evidence(client: BrowserClient, evidence_dir: Path, run_id: str, pages: dict[str, str]) -> dict:
+    """End screenshots, the client's Lua errors, its UI messages and its loot packets (FR-16.7);
+    evidence never decides the outcome."""
+    found: dict = {"screenshots": [], "client_errors": {}, "client_messages": {}, "loot_packets": {}}
+    for slot, page in pages.items():
+        suffix = "" if slot == "main" else "-" + slot
+        try:
+            found["screenshots"].append(str(client.screenshot(evidence_dir / f"{run_id}{suffix}.png", page=page)))
+        except BrowserError:
+            pass
+        try:
+            found["client_errors"][slot] = client.errors(page=page)
+        except BrowserError:
+            pass
+        try:
+            # The client's log filter matches plain text: one call per message kind.
+            found["client_messages"][slot] = [*client.log("events", "UI_ERROR_MESSAGE", page=page),
+                                              *client.log("events", "UI_INFO_MESSAGE", page=page)]
+            found["loot_packets"][slot] = client.log("packets", "LOOT", page=page)
+        except (BrowserError, AttributeError):
+            pass
+    return found
