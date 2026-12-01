@@ -249,6 +249,17 @@ guild (README "Releasing an addon", REQUIREMENTS.md FR-15):
 - A session's final screenshot (`RUN_ID.png`) shows the end state; use
   `screenshot` steps for anything in between.
 
+- **The test character must not be in GM mode** (found 2026-11-24). A GM
+  account's character keeps GM mode across logins (`GM.LoginState = 2`); in
+  GM mode it has a neutral faction, so the client refuses to trade with the
+  fixture bot ("Ziel ist feindlich gesonnen.", `peer_trade` ->
+  `bot_open:no_begin_trade:none:...`). Type `.gm off` once as the test
+  character; the character's `extra_flags` bit 0x1 shows it.
+- **`master_loot` summons the test character** (FR-10.17) after dissolving
+  its group, so a character left in an instance by another fixture is
+  usable again; a summon across maps drops a party invite on the loading
+  screen, so the bot repeats it.
+
 ## Browser backend facts (verified live, 2026-12-01)
 
 - `automation_backend = "browser"` runs plans in wotlk-client headless
