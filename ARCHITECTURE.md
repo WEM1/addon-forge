@@ -92,6 +92,7 @@ UI rules are in [DESIGN.md](DESIGN.md), and security controls are in
 | Component | Responsibility | Owns data | Requirements | Status |
 |---|---|---|---|---|
 | CLI adapter (`cli.py`) | Parse commands, call the layer below, print JSON or text, exit codes | none | FR-2.8, FR-4.10, FR-6.10, FR-11.8 | SUPPORTED |
+| Easy start (`workbench.py`) | `forge` overview; `forge test`: find an addon by name, check, spec, list and run its live plans | none | FR-17.x | SUPPORTED |
 | MCP adapter (`mcp_server.py`) | JSON-RPC over stdio; confine paths to `projects/`; refuse live runs without `--allow-fixtures` | none | FR-12.1-FR-12.5 | SUPPORTED |
 | Scaffold (`scaffold.py`) | Write a new addon, spec and plan | new files | FR-1.x, FR-14.1 | PARTIAL (no requirements file) |
 | Static checker (`validate.py`, `lua51.py`) | TOC/XML load order, Lua 5.1 compile, bytecode global analysis | diagnostics | FR-2.x | SUPPORTED |
@@ -206,7 +207,8 @@ flowchart LR
   `scaffold`) never imports a client, realm or orchestration module, so it
   runs on any OS without a game.
 - **DR-3** Only the orchestrator (`agent_workflow`), the session runner
-  (`agent_session`, `agent_prepare`) and the release (`release`, which runs
+  (`agent_session`, `agent_prepare`), the release (`release`, which runs
+  sessions) and the easy start (`workbench`, which runs checks, specs and
   sessions) combine layers. Lower layers never call them.
 - **DR-4** Only the client drivers talk to the game client (SDK pipe, window
   input, screenshots, display). Only the realm modules start Docker or Go.
