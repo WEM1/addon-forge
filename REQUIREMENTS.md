@@ -386,7 +386,9 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `Interface\AddOns\<Name>\` frame that is not the bridge, an addon before
   a `Blizzard_*` one. An error with no addon behind it stays owned (fail
   closed). Bridge report v4 carries it as `errorSources`.
-  *PARTIAL (2026-12-01; not run live yet): bridge `errorSource`, report v4,
+  *PARTIAL (2026-12-01; the v4 report ran live on wotlk-client `d706513` in the
+  31 example plans and in run `58700d5c813b`, all without a Lua error, so the
+  attribution of a real error is not seen live): bridge `errorSource`, report v4,
   `scenario_plan.split_errors`; wotlk-client `d706513` runs the handler before
   the stack unwinds, and the offline emulator does too; `test_agent_workflow.py::test_errors_are_attributed_by_where_they_were_raised`, `test_offline.py::test_an_addons_error_handler_runs_before_the_stack_unwinds`, `test_reports.py::test_the_bridge_passes_its_own_offline_spec` (runs `wow/ForgeTestBridge/tests/bridge.spec.lua`). Decided
   2026-10-21 (SECURITY.md OD-009, THREAT_MODEL.md T-013)*
