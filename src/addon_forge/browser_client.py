@@ -29,7 +29,7 @@ from pathlib import Path
 
 # The wotlk-client commit Forge drives (FR-16.1). Changing it is an explicit
 # change, like the WoWControlSDK pin.
-PINNED_COMMIT = "519d816690409e6a51596e3fc637e93162b32e04"
+PINNED_COMMIT = "dcd76e078258d67f4694a1871cc83ba9179468b0"
 # The automation commands Forge sends (SC-027); `lua` carries only fixed templates.
 COMMANDS = frozenset({"state", "lua", "click", "wait", "errors", "screenshot", "key", "camera", "click-unit"})
 LOOPBACK = "127.0.0.1"

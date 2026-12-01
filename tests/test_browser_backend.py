@@ -313,3 +313,16 @@ def test_the_pinned_chromium_is_found_in_old_and_new_layouts(tmp_path):
     assert find_chromium(root=tmp_path, platform="linux") == linux
     # Another build never stands in for the pinned one.
     (tmp_path / "chromium-1194" / "chrome-win").mkdir(parents=True)
+
+
+def test_a_client_gap_only_in_the_client_log_still_ends_as_infrastructure_error(tmp_path):
+    cfg, plan = _plan(tmp_path)
+
+    class LogOnly(FakeClient):
+        def errors(self, *, page="1"):
+            return [{"source": "lua", "message": r"Interface\AddOns\ForgeExample\Core.lua:9: SendAddonMessage is not implemented in wotlk-client"},
+                    {"source": "lua", "message": r"Interface\AddOns\Other\x.lua:1: GetFoo is not implemented in wotlk-client"}]
+    result = run_browser_session(cfg, plan, approve=True, client_factory=lambda **kw: LogOnly(**kw),
+                                 credentials=CREDS.get, checkout=lambda _: "c0ffee")
+    assert result["status"] == "infrastructure_error"
+    assert "SendAddonMessage" in result["error"] and "GetFoo" not in result["error"]

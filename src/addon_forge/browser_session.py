@@ -240,7 +240,12 @@ def _judge(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ..
             return {**out, "status": "infrastructure_error", "error": f"{slot}: the bridge is not v{bridge_version}"}
         test = asdict(judge(report, suite_id, ("bridge_loaded",), owners))
         tests[slot] = test
-        gaps = _not_implemented(test.get("details", {}).get("errors"))
+        # The bridge's captured errors, and as a fail-closed backstop the client's own error log, for
+        # errors raised in the plan's addons: a client gap there says nothing about the addon.
+        owned_log = [entry for entry in (out.get("client_errors") or {}).get(slot, [])
+                     if any(f"Interface\\AddOns\\{owner}\\".lower() in json.dumps(entry).replace("\\\\", "\\").lower()
+                            for owner in owners)]
+        gaps = _not_implemented([*(test.get("details", {}).get("errors") or []), *owned_log])
         if gaps:
             return {**out, "status": "infrastructure_error", "test": tests,
                     "error": "The browser client lacks " + ", ".join(gaps) + " (FR-16.8); this says nothing about the addon"}
