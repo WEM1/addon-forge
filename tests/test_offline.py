@@ -302,3 +302,29 @@ test("reload", function() forge.reload() forge.sketch("after-reload", "ProbeFram
     assert result["status"] == "passed", result["runs"][1]
     names = sorted(Path(p).name for p in result["runs"][1]["sketches"])
     assert names == ["Probe-after-reload.svg", "Probe-before-reload.svg"]
+
+
+def _bytecode(source: str) -> bytes:
+    """A precompiled chunk of `source`, as string.dump makes it (THREAT_MODEL.md T-004)."""
+    from addon_forge.lua51 import runtime
+    return runtime().eval(f"string.dump(loadstring({source!r}))")
+
+
+def test_precompiled_bytecode_is_refused_by_check_and_spec(tmp_path):
+    """FR-2.9, FR-4.11, SC-025: a bytecode addon file fails forge check and never runs offline."""
+    chunk = _bytecode("ProbeRan = true")
+    assert chunk.startswith(b"\x1bLua")
+    root = addon(tmp_path, "local x = 1\n", spec="test('x', function() expect(ProbeRan).toBeNil() end)\n")
+    (root / "Probe.lua").write_bytes(chunk)
+    errors = [d.message for d in check_addon(root) if d.severity == "error"]
+    assert any("Probe.lua is precompiled Lua bytecode" in e for e in errors), errors
+    assert not is_valid(check_addon(root))
+    result = run_specs(root)
+    assert result["status"] == "failed"
+    assert any("precompiled Lua bytecode is not allowed" in e for run in result["runs"] for e in run["load_errors"])
+    # A bytecode spec file is refused too.
+    other = addon(tmp_path, "local x = 1\n", name="Other", spec="test('x', function() end)\n")
+    (other / "tests" / "probe.spec.lua").write_bytes(_bytecode("test('x', function() end)"))
+    result = run_specs(other)
+    assert result["status"] == "failed"
+    assert any("precompiled Lua bytecode is not allowed" in e for run in result["runs"] for e in run["load_errors"])

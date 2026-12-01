@@ -67,8 +67,9 @@ evidence, and the gaps. Controls are in [SECURITY.md](SECURITY.md) (`SC-`,
   harness blocks binary chunks only in the addon-visible `loadstring`
   (`headless/wow.lua`), not in its own file and spec loaders;
   `lua51.compile_chunk` accepts them too.
-- Controls: none for files.
-- Status: OPEN. Fix: SC-025, FR-2.9, FR-4.11.
+- Controls: SC-025 (2026-12-01): `forge check`, the offline emulator's file and spec
+  loaders and `lua51.compile_chunk` refuse bytecode.
+- Status: MITIGATED (FR-2.9, FR-4.11).
 
 **T-005 - Sandbox library access** (Elevation of privilege)
 - Threat: addon code reaches `os`, `io`, `package`, `debug` or Python.

@@ -113,8 +113,8 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   *IMPLEMENTED: `cli.py`; `test_offline.py::test_static_check_accepts_real_addons`*
 - **FR-2.9** `forge check` MUST report a Lua file that holds precompiled Lua
   bytecode instead of source as an error, so deploy refuses it too.
-  *NOT IMPLEMENTED: THREAT_MODEL.md T-004 (a bytecode `Core.lua` passed on
-  2026-10-21)*
+  *IMPLEMENTED (2026-12-01): `validate.check_addon`; `test_offline.py::test_precompiled_bytecode_is_refused_by_check_and_spec`. THREAT_MODEL.md
+  T-004 (a bytecode `Core.lua` passed on 2026-10-21)*
 - **FR-2.10** `forge check` MUST report an error when addon code changes the
   test bridge other than by calling `RegisterFrame` or `RegisterTest`, or
   replaces the Lua error handler (`seterrorhandler`).
@@ -231,8 +231,9 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   assert German words need rewriting*
 - **FR-4.11** The offline emulator MUST refuse to load addon or spec files
   that hold precompiled Lua bytecode, and report a load error.
-  *NOT IMPLEMENTED: THREAT_MODEL.md T-004 (such a file loaded and ran on
-  2026-10-21)*
+  *IMPLEMENTED (2026-12-01): `headless/wow.lua` (`loadSource` for addon and spec
+  files), `lua51.compile_chunk`; `test_offline.py::test_precompiled_bytecode_is_refused_by_check_and_spec`. THREAT_MODEL.md T-004 (such a file loaded
+  and ran on 2026-10-21)*
 
 ### 5. Acceptance plans (schema)
 
