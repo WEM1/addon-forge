@@ -44,13 +44,6 @@ def make_parser():
     login.add_argument("--account", help="Test-only realm account name")
     login.add_argument("--slot", choices=["main", "member"], default="main",
                        help="Credential slot: main test character, or the second player (member)")
-    tunnel = sub.add_parser("tunnel", help="SSH-forward private realm TCP 3724 and 8085")
-    tunnel.add_argument("host")
-    tunnel.add_argument("--user", default="root")
-    tunnel.add_argument("--identity", type=Path)
-    tunnel.add_argument("--port", type=int, default=22)
-    realmlist = sub.add_parser("realmlist", help="Back up and point WoW at SSH-tunneled local realm")
-    realmlist.add_argument("--locale")
     browser = sub.add_parser("browser", help="The browser backend: wotlk-client in a headless Chromium (FR-16)")
     browser.add_argument("action", choices=["setup"])
     browser.add_argument("--approve-local-setup", action="store_true", help="Clone, install and generate; without it only preview")
@@ -218,14 +211,6 @@ def main(argv=None) -> int:
             print(f"WoW directory: {cfg.wow_dir} | exists: {cfg.wow_dir.is_dir()}")
             print(f"Browser client: {cfg.browser_client_dir or 'not configured (forge browser setup)'}")
             print(f"Realm source: {cfg.realm_dir or 'not configured'}")
-            return 0
-        if args.command == "tunnel":
-            from .realm_connect import tunnel as run_tunnel
-            return run_tunnel(args.host, user=args.user, identity=args.identity, port=args.port)
-        if args.command == "realmlist":
-            from .realm_connect import configure_realmlist
-            path, backup = configure_realmlist(cfg.wow_dir, locale=args.locale)
-            print(f"Realmlist configured: {path} (original backup: {backup})")
             return 0
         if args.command == "client" and args.action == "login":
             from .vault import save_credentials

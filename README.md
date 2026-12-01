@@ -48,18 +48,6 @@ a headless Chromium. Nothing opens on your desktop and no `Wow.exe` starts. See
 (the WoWControlSDK on Windows, a Wine client on Linux) was removed on
 2026-12-01 (REQUIREMENTS.md OQ-13).
 
-## Complete Windows/Linux ↔ Hetzner workflow (experimental; to be removed, FR-11.7)
-
-See [end-to-end setup](docs/end-to-end.md) for a secure **SSH-only** connection
-between local WoW (Windows native or Linux/Wine) and a cloud NixOS AzerothCore
-realm. The commands `forge realmlist --locale enUS` and
-`forge tunnel YOUR_HETZNER_IP` configure backed-up local client settings and
-forward login/world ports over SSH without opening public game ports. Remote
-database realmlist settings must also point to loopback; see the guide.
-
-Live Hetzner NixOS deployment and a full graphical WoW login have **not yet
-been validated**; automated unit/NixOS CI checks do not replace an in-game run.
-
 ## NixOS all-in-one test VM (experimental; to be removed, FR-13.2)
 
 A full local test appliance (Xfce/X11, Wine, Forge CLI, systemd-managed AzerothCore) is now described in [docs/nixos-vm.md](docs/nixos-vm.md). On a Nix-capable Linux host:

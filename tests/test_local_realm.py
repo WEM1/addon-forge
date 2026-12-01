@@ -416,3 +416,32 @@ def test_start_adds_the_override_only_with_approval(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="stop"):
         realm.start_existing(root, approve=True)
     assert not realm.soap_override_needed(root)
+
+
+def test_realmlist_backup_and_idempotence(tmp_path):
+    root = tmp_path / "WoW"
+    (root / "Data" / "enUS").mkdir(parents=True)
+    (root / "Wow.exe").write_bytes(b"game")
+    target = root / "Data" / "enUS" / "realmlist.wtf"
+    original = b"set realmlist localhost\r\nset patchlist localhost\r\n"
+    target.write_bytes(original)
+    result, backup = realm.configure_realmlist(root, locale="enUS")
+    assert result == target
+    assert backup.read_bytes() == original
+    assert "set realmlist 127.0.0.1" in target.read_text()
+    result2, backup2 = realm.configure_realmlist(root, locale="enUS")
+    assert result2 == target and backup2 == backup
+
+
+def test_realmlist_never_overwrites_existing_backup(tmp_path):
+    root = tmp_path / "WoW"
+    (root / "Data" / "enUS").mkdir(parents=True)
+    (root / "Wow.exe").touch()
+    target = root / "Data" / "enUS" / "realmlist.wtf"
+    target.write_text("set realmlist other.example")
+    backup = target.with_name("realmlist.wtf.forge-backup")
+    backup.write_text("untouched")
+    with pytest.raises(RuntimeError):
+        realm.configure_realmlist(root, locale="enUS")
+    assert backup.read_text() == "untouched"
+    assert target.read_text() == "set realmlist other.example"

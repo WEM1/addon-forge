@@ -110,7 +110,7 @@ UI rules are in [DESIGN.md](DESIGN.md), and security controls are in
 | Realm setup (`local_realm.py`, `db_guard.py`, `local_account.py`) | Clone and configure AzerothCore; loopback-only compose; test copy; accounts | `.env`, `forge.local.toml`, test WoW copy | FR-11.1, FR-11.2, FR-10.7 | SUPPORTED |
 | SDK build (`wowcontrol_build.py`, `tools/wowcontrol-sdk/`) | — | — | FR-11.5 | REMOVED 2026-12-01 (OQ-13) |
 | Release (`release.py`, `forge release`) | Run every plan of the addon as a live session; copy and commit into `wow-addons` on a release branch; sync the website bundle on its own branch; never push | release branches (made in temporary git worktrees) | FR-15.x | SUPPORTED (live: RaidWishlist 2.1.0) |
-| Removal set (`realm_connect.py` CLI commands, `cloud/`, `scripts/cloud/`, `nix/hosts`, `nix/disko`, `nix/modules`) | — | — | FR-11.7, FR-13.1, FR-13.2 | TO BE REMOVED |
+| Removal set (`cloud/`, `scripts/cloud/`, `nix/hosts`, `nix/disko`, `nix/modules`) | — | — | FR-13.1, FR-13.2 | TO BE REMOVED |
 
 ### Main data flow: an approved live run
 
@@ -232,11 +232,8 @@ flowchart LR
   connection to the server sits behind one transport interface, so that a
   scripted in-process world can replace AzerothCore later (Phase 2, DEFERRED).
 
-Known deviations, to fix in the backlog:
-
-- `local_realm` uses `realm_connect.configure_realmlist` to point the test
-  copy at `127.0.0.1`. Removing the `realmlist` and `tunnel` commands
-  (FR-11.7) must keep that function or move it into `local_realm`.
+Known deviations: none (the last one, `realm_connect.configure_realmlist`,
+moved into `local_realm` with FR-11.7 on 2026-12-01).
 
 ## Open Questions
 
