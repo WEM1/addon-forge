@@ -565,7 +565,7 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   chest's location in the instance (the open world has none) and a real
   boss fight (targeting is what RaidLedger reads).
   *NOT IMPLEMENTED: decided 2026-12-01 (the owner: "the chests also need to
-  work"); needs wotlk-client `92879e9` (chest opening)*
+  work"); needs wotlk-client `c014c54` (chest opening)*
 - **FR-10.2** `master_loot` MUST revive the graphical and member characters
   before and after the kill, and confirm that the corpse is gone from the
   world.

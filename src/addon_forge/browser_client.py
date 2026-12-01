@@ -30,10 +30,14 @@ from pathlib import Path
 
 # The wotlk-client commit Forge drives (FR-16.1). Changing it is an explicit
 # change, like the WoWControlSDK pin.
-PINNED_COMMIT = "92879e905a563525df83c80baab5a7e4e5945e4c"
+PINNED_COMMIT = "c014c54210894f93f5f13545861b17dc6419f7e5"
 # The automation commands Forge sends (SC-027); `lua` carries only fixed templates.
 COMMANDS = frozenset({"state", "lua", "click", "wait", "errors", "events", "packets", "screenshot", "key", "camera",
-                      "click-unit"})
+                      "click-unit", "hover-unit"})
+# The frame under the mouse: none (or WorldFrame) means the pointer is over the 3D world.
+FOCUS_CODE = "local f = GetMouseFocus() return f and (f:GetName() or '?') or ''"
+# Camera turns (radians) that move an object out from under the interface: straight ahead, then aside.
+OBJECT_YAW_OFFSETS = (0.0, 0.5, -0.5, 0.9, -0.9)
 LOOPBACK = "127.0.0.1"
 NOT_IMPLEMENTED = "is not implemented in wotlk-client"
 
@@ -292,8 +296,25 @@ class BrowserClient:
         turns to it, then the click goes through the client's input path (wotlk-client opens it)."""
         if type(entry) is not int or not 1 <= entry <= 999999:
             raise BrowserError("Bad game object entry")
-        self.command("camera", {"at": str(entry), "face": True}, page=page)
-        self.command("click-unit", {"target": str(entry), "button": "RightButton"}, page=page)
+        # A press on a frame (an addon's window over the object) never reaches the world, as in the
+        # native client (live run 3bd0bea5f371): put the pointer on the object first, and while a frame
+        # holds the mouse there, turn the camera so the object stands beside the interface.
+        target = str(entry)
+        aimed = self.command("camera", {"at": target, "face": True}, page=page)
+        yaw = aimed.get("yaw") if isinstance(aimed, dict) else None
+        for offset in OBJECT_YAW_OFFSETS:
+            if offset:
+                if not isinstance(yaw, (int, float)):
+                    break
+                self.command("camera", {"yaw": yaw + offset}, page=page)
+            try:
+                self.command("hover-unit", {"target": target}, page=page)
+            except BrowserError:
+                continue        # turned off the screen
+            if self.lua(FOCUS_CODE, page=page) in ("", "WorldFrame"):
+                self.command("click-unit", {"target": target, "button": "RightButton"}, page=page)
+                return
+        raise BrowserError(f"Game object {entry} is covered by the interface wherever the camera turns")
 
     def log(self, kind: str, match: str, *, page: str = "1") -> list:
         """The client's own event or packet log entries whose name matches (read-only evidence)."""

@@ -470,7 +470,8 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   It MUST send the page only the fixed step templates of SC-004 and the
   automation commands Forge names (`state`, `lua` with a fixed template,
   `click`, `wait`, `errors`, `screenshot`, `key`, and `camera` plus
-  `click-unit` to right-click the fixture's corpse), never plan or agent
+  `click-unit` to right-click the fixture's corpse or chest, with `hover-unit`
+  to see first that no interface frame covers it), never plan or agent
   text as code. Test passwords reach the gateway only through its child
   environment (SC-011), never its `.env`, argv or the page URL. Chromium runs
   with a fresh profile in a Forge folder, never the user's own profile. The

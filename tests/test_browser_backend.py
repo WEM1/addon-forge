@@ -153,6 +153,32 @@ def test_interact_target_turns_the_camera_and_right_clicks_the_unit(tmp_path):
         client.interact_target()
 
 
+def test_use_object_clicks_the_chest_only_where_the_interface_does_not_cover_it(tmp_path):
+    """FR-10.19, live run 3bd0bea5f371: the camera centred the chest behind RaidLedger's window, and the
+    right click went to the window. The pointer goes onto the chest first; while a frame holds the mouse
+    there, the camera turns the chest aside; only a free spot gets the click."""
+    sent, focus = [], iter(["RaidLedgerFrame", "RaidLedgerFrame", ""])
+    client = BrowserClient(client_dir=tmp_path, client_files=tmp_path, run_dir=tmp_path, realm=(1, 2), logins={})
+
+    def command(name, args=None, page="1", timeout=30):
+        sent.append((name, args))
+        return {"yaw": 1.0} if name == "camera" else {}
+    client.command = command
+    client.lua = lambda code, page="1": next(focus)
+    client.use_object(201873)
+    assert [name for name, _ in sent].count("click-unit") == 1
+    assert sent[-1] == ("click-unit", {"target": "201873", "button": "RightButton"})
+    turned = [args["yaw"] for name, args in sent if name == "camera" and "yaw" in args]
+    assert len(turned) == 2 and all(y != 1.0 for y in turned), "the camera turned the chest out from under the window"
+    client.lua = lambda code, page="1": "RaidLedgerFrame"
+    sent.clear()
+    with pytest.raises(BrowserError, match="covered"):
+        client.use_object(201873)
+    assert "click-unit" not in [name for name, _ in sent], "never a click that lands on the interface"
+    with pytest.raises(BrowserError):
+        client.use_object("201873; .gm on")
+
+
 def test_a_full_run_judges_the_bridge_report_and_logs_out(tmp_path):
     cfg, plan = _plan(tmp_path, steps=[{"type": "screenshot", "value": "start"}])
     FakeClient.instances.clear()
