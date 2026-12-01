@@ -778,7 +778,7 @@ harder (ARCHITECTURE.md DR-10).
   do nothing. A run whose owned errors include such an error MUST end as
   `infrastructure_error` naming the functions, because it says nothing about
   the addon.
-  *PARTIAL (live 2026-12-01, wotlk-client `1684585`, manual check: `CalendarNewEvent` and `Frame:IsDragging` raised the named error): wotlk-client `src/client/ClientApi.ts` (functions and widget methods; its 124 placeholder functions raise for a third-party add-on's own calls since wotlk-client `519d816`, offline tests only; calls through XML script handlers or Blizzard functions still reach the quiet placeholder); `tests/test_browser_backend.py::test_a_missing_client_api_is_an_infrastructure_error`. A plan run ending on such an error not seen live yet*
+  *PARTIAL (live 2026-12-01, wotlk-client `1684585`, manual check: `CalendarNewEvent` and `Frame:IsDragging` raised the named error): wotlk-client `src/client/ClientApi.ts` (functions and widget methods; its 124 placeholder functions raise for a third-party add-on's own calls since wotlk-client `519d816` (live: session `612d3c45d4c1` passed with the guard in place, no client errors); calls through XML script handlers or Blizzard functions still reach the quiet placeholder); `tests/test_browser_backend.py::test_a_missing_client_api_is_an_infrastructure_error`. A plan run ending on such an error not seen live yet*
 - **FR-16.9** The session MUST end the Chromium, web server and gateway
   processes it started, also on failure and on Ctrl+C, and MUST NOT end any
   process it did not start.
