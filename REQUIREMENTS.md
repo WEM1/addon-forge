@@ -777,7 +777,7 @@ harder (ARCHITECTURE.md DR-10).
   do nothing. A run whose owned errors include such an error MUST end as
   `infrastructure_error` naming the functions, because it says nothing about
   the addon.
-  *PARTIAL: wotlk-client `src/client/ClientApi.ts` (methods and placeholder stubs not covered); `tests/test_browser_backend.py::test_a_missing_client_api_is_an_infrastructure_error` (decided 2026-12-01)*
+  *PARTIAL: wotlk-client `src/client/ClientApi.ts` (functions and widget methods; placeholder stubs not covered); `tests/test_browser_backend.py::test_a_missing_client_api_is_an_infrastructure_error` (decided 2026-12-01)*
 - **FR-16.9** The session MUST end the Chromium, web server and gateway
   processes it started, also on failure and on Ctrl+C, and MUST NOT end any
   process it did not start.

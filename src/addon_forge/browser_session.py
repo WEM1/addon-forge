@@ -9,6 +9,7 @@ process starts (FR-16.6). A browser pass never counts for a release (FR-16.12).
 from __future__ import annotations
 
 import json
+import re
 import time
 import uuid
 from dataclasses import asdict
@@ -77,15 +78,14 @@ def _addons(plan: dict, plan_path: Path) -> list[Path]:
     return addons
 
 
+_GAP = re.compile(r"([A-Za-z_]\w*(?::[A-Za-z_]\w*)?) " + re.escape(NOT_IMPLEMENTED))
+
+
 def _not_implemented(errors: list) -> list[str]:
-    """The client functions named by `<name> is not implemented in wotlk-client` errors (FR-16.8)."""
+    """The client functions and methods (`Type:name`) named by wotlk-client's gap errors (FR-16.8)."""
     names = set()
     for error in errors or []:
-        text = json.dumps(error) if not isinstance(error, str) else error
-        for part in text.split(NOT_IMPLEMENTED)[:-1]:
-            words = part.replace('"', " ").replace(":", " ").split()
-            if words:
-                names.add(words[-1])
+        names.update(_GAP.findall(error if isinstance(error, str) else json.dumps(error)))
     return sorted(names)
 
 

@@ -137,6 +137,7 @@ def test_a_missing_client_api_is_an_infrastructure_error(tmp_path):
     assert result["status"] == "infrastructure_error"
     assert "SetBindingClick" in result["error"] and "FR-16.8" in result["error"]
     assert _not_implemented(["x: GetFoo is not implemented in wotlk-client"]) == ["GetFoo"]
+    assert _not_implemented([{"message": "y.lua:2: EditBox:SetFoo is not implemented in wotlk-client"}]) == ["EditBox:SetFoo"]
 
 
 def test_member_plans_use_a_second_page_and_its_addon_list(tmp_path):
