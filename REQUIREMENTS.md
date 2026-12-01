@@ -116,10 +116,15 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   *NOT IMPLEMENTED: THREAT_MODEL.md T-004 (a bytecode `Core.lua` passed on
   2026-10-21)*
 - **FR-2.10** `forge check` MUST report an error when addon code changes the
-  test bridge other than by calling `RegisterFrame` or `RegisterTest`, or
-  replaces the Lua error handler (`seterrorhandler`).
-  *NOT IMPLEMENTED: decided 2026-10-21 (SECURITY.md OD-009, THREAT_MODEL.md
-  T-013)*
+  test bridge other than by calling `RegisterFrame` or `RegisterTest` (and,
+  inside its registered tests, the read-only `Assert` and `Read`), or
+  replaces the Lua error handler (`seterrorhandler`). Checking that the
+  bridge is there (`if ForgeTestBridge then`) is allowed; assigning it, a field
+  of it, any other field, or keeping or passing it on (a copy cannot be
+  checked) is an error. Forge's own bridge folder is exempt by its path.
+  *IMPLEMENTED (2026-12-01): `validate._bridge_diagnostics`, read from the
+  bytecode (`lua51._first_use`, which fails closed); `test_offline.py::test_addons_may_only_register_and_assert_with_the_bridge`, `::test_forge_own_bridge_is_exempt_by_path_not_by_name`. Decided
+  2026-10-21 (SECURITY.md OD-009, THREAT_MODEL.md T-013)*
 - **FR-2.11** `forge check` MUST fail when a named top-level window of the
   addon (a frame created with `UIParent` as its parent) has no offline spec
   that fills it with full data and calls `forge.layoutIssues` on it.

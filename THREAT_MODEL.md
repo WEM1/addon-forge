@@ -129,11 +129,12 @@ evidence, and the gaps. Controls are in [SECURITY.md](SECURITY.md) (`SC-`,
   they count as foreign. A test pass then says nothing.
 - Evidence: `wow/ForgeTestBridge/Core.lua` (global table);
   `scenario_plan.split_errors` (classifies by message text).
-- Controls: agents must not fake passes (`AGENTS.md`); planned SC-026
-  (`forge check` rejects bridge and error-handler tampering, FR-2.10; errors
-  attributed by source location, FR-6.13).
-- Status: OPEN until SC-026 is built. Residual: an addon can still draw
-  misleading UI; screenshots stay supporting evidence.
+- Controls: agents must not fake passes (`AGENTS.md`); SC-026: `forge check`
+  rejects bridge and error-handler tampering (FR-2.10, built 2026-12-01);
+  errors attributed by source location (FR-6.13, planned).
+- Status: PARTIAL. Open: error attribution (FR-6.13). Residual: names built at
+  run time (`_G[...]`, `getfenv`) escape the static check, and an addon can
+  still draw misleading UI; screenshots stay supporting evidence.
 
 ### TB-6 Forge -> realm
 

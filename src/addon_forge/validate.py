@@ -128,6 +128,39 @@ def _api_diagnostics(lua: Path, rel: str, accesses, defined: set[str],
     return out
 
 
+# What addon code may do with the test bridge (FR-2.10, SECURITY.md SC-026): see that it is there and
+# use its registration and assertion API. The bridge shares the client's Lua state with the addon, so
+# anything else could change the report it judges (THREAT_MODEL.md T-013).
+BRIDGE = "ForgeTestBridge"
+# Forge's own bridge (the copy every plan installs), exempt by path, not by name.
+FORGE_BRIDGE = Path(__file__).resolve().parents[2] / "wow" / "ForgeTestBridge"
+BRIDGE_API = frozenset({"RegisterFrame", "RegisterTest", "Assert", "Read"})
+
+
+def _bridge_diagnostics(rel: str, accesses) -> list[Diagnostic]:
+    found = []
+    for access in accesses:
+        where = f"{rel}:{access.line}"
+        if access.name == "seterrorhandler":
+            found.append(Diagnostic("error", f"{where}: seterrorhandler replaces the client's error handler, "
+                                             "which would hide Lua errors from the test bridge"))
+        if access.name != BRIDGE:
+            continue
+        if access.kind == "set":
+            found.append(Diagnostic("error", f"{where}: assigns {BRIDGE}; addons may only use its "
+                                             "RegisterFrame, RegisterTest, Assert and Read"))
+        elif access.use == "store":
+            found.append(Diagnostic("error", f"{where}: changes {BRIDGE}.{access.field or '[...]'}; addons may "
+                                             "only use its RegisterFrame, RegisterTest, Assert and Read"))
+        elif access.use == "field" and access.field not in BRIDGE_API:
+            found.append(Diagnostic("error", f"{where}: uses {BRIDGE}.{access.field or '[...]'}; addons may "
+                                             "only use its RegisterFrame, RegisterTest, Assert and Read"))
+        elif access.use not in ("field", "test"):
+            found.append(Diagnostic("error", f"{where}: passes {BRIDGE} on (a copy is not checked); use "
+                                             f"{BRIDGE}:RegisterFrame and the other calls directly"))
+    return found
+
+
 def check_addon(directory: Path) -> list[Diagnostic]:
     directory = directory.resolve()
     diagnostics: list[Diagnostic] = []
@@ -165,6 +198,9 @@ def check_addon(directory: Path) -> list[Diagnostic]:
                     and access.name not in toc.saved_variables):
                 diagnostics.append(Diagnostic("warning", f"{rel}:{access.line}: assigns global "
                                                          f"{access.name!r}; missing 'local'?"))
+    if directory != FORGE_BRIDGE:   # the bridge itself defines what it checks for
+        for lua, (rel, accesses) in parsed.items():
+            diagnostics += _bridge_diagnostics(rel, accesses)
     if not lua_files:
         diagnostics.append(Diagnostic("warning", "No Lua files found"))
     if dump is None:

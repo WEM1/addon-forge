@@ -420,17 +420,24 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   fails `forge check` and does not run in `forge spec`.
 
 **SC-026 - Addons leave the test bridge alone**
-- **Status:** PLANNED
+- **Status:** ACTIVE for `forge check` (FR-2.10); PLANNED for error
+  attribution (FR-6.13)
 - **Rule:** Addon code MUST NOT change the test bridge beyond calling
-  `RegisterFrame` and `RegisterTest`, and MUST NOT replace the Lua error
-  handler; `forge check` reports both as errors. The judge MUST attribute Lua
-  errors by their source location, not by message text.
-- **Enforcement:** `validate.check_addon`; the bridge's error capture and
-  `scenario_plan.split_errors` (not built).
+  `RegisterFrame` and `RegisterTest` (and `Assert` and `Read` in its tests),
+  and MUST NOT replace the Lua error handler; `forge check` reports both as
+  errors, and deploy refuses the addon. The judge MUST attribute Lua errors by
+  their source location, not by message text.
+- **Enforcement:** `validate.check_addon` (`_bridge_diagnostics`); the
+  bridge's error capture and `scenario_plan.split_errors` (not built).
+  Limit: the check reads global accesses from the bytecode, so code built at
+  run time (`_G["Forge" .. "TestBridge"]`, `getfenv`) is not seen; that is
+  the residual risk in T-013.
 - **Evidence:** T-013; OD-009; FR-2.10, FR-6.13.
-- **Verification:** test addons that overwrite a bridge function, call
-  `seterrorhandler`, or raise an error naming another addon's file are
-  rejected or judged as owned.
+- **Verification:** `test_offline.py::test_addons_may_only_register_and_assert_with_the_bridge`
+  (assigning the bridge or a field, other fields, a kept or passed copy,
+  `seterrorhandler`), `::test_forge_own_bridge_is_exempt_by_path_not_by_name`;
+  attribution: a test addon that raises an error naming another addon's file
+  is judged as owned (not built).
 
 **SC-027 - Browser client on loopback, fixed input only**
 - **Status:** ACTIVE
