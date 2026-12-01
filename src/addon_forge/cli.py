@@ -12,14 +12,21 @@ from .validate import check_addon, is_valid
 
 def make_parser():
     parser = argparse.ArgumentParser(prog="forge", description="WotLK 3.3.5a addon workbench")
-    parser.add_argument("--config", type=Path, default=Path("forge.toml"))
+    parser.add_argument("--config", type=Path, default=None,
+                        help="Default: forge.local.toml when it exists, else forge.toml")
     parser.add_argument("--version", action="version", version=__version__)
-    sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("doctor")
+    sub = parser.add_subparsers(dest="command")
+    test = sub.add_parser("test", help="Test an addon: static check + offline specs; --live adds its live plans")
+    test.add_argument("addon", nargs="?", help="Addon name (examples/, projects/) or folder; none lists them")
+    test.add_argument("--live", action="store_true", help="Also run the addon's live plans in the browser client")
+    test.add_argument("--approve-fixtures", action="store_true", help="Human approval: live plans change the test realm")
+    test.add_argument("--plan", help="Only the live plans whose file name contains this")
+    test.add_argument("--json", action="store_true", help="Print the full JSON result")
+    sub.add_parser("doctor", help="What is installed and configured")
     check = sub.add_parser("check", help="Static checks: TOC, Lua 5.1 syntax, 3.3.5a API use")
-    check.add_argument("addon", type=Path)
+    check.add_argument("addon", type=Path, help="Addon name (examples/, projects/) or folder")
     spec = sub.add_parser("spec", help="Run offline headless specs (addon/tests/*.spec.lua)")
-    spec.add_argument("addon", type=Path)
+    spec.add_argument("addon", type=Path, help="Addon name (examples/, projects/) or folder")
     spec.add_argument("--json", action="store_true", help="Print the full JSON result")
     new = sub.add_parser("new", help="Create an addon skeleton, offline spec and acceptance plan")
     new.add_argument("name")
@@ -50,9 +57,11 @@ def make_parser():
     browser.add_argument("--install-prereqs", action="store_true", help="Opt in to winget installing Node when missing")
     local = sub.add_parser("local-realm", help="Set up a separate local AzerothCore test realm")
     local.add_argument("action", choices=["setup", "start", "status", "logs", "console", "stop", "create-account",
-                                          "create-member"])
+                                          "create-player", "create-member"])
     local.add_argument("--account-name", help="Local realm account name (password prompted securely)")
-    local.add_argument("--character", help="create-member: the second player's character name")
+    local.add_argument("--character", help="create-player: the character name (the plans use it)")
+    local.add_argument("--slot", choices=["main", "member"], default="main",
+                       help="create-player: the plans' own character (main) or the second player (member)")
     local.add_argument("--source-wow", type=Path, help="Original WoW client directory (read-only)")
     local.add_argument("--test-wow", type=Path, help="New isolated WoW test copy")
     local.add_argument("--realm-dir", type=Path, help="AzerothCore checkout directory")
@@ -99,8 +108,40 @@ def _print_specs(result: dict) -> None:
 
 
 def main(argv=None) -> int:
+    from .workbench import default_config
     args = make_parser().parse_args(argv)
+    args.config = args.config or default_config()
     try:
+        if args.command in ("check", "spec", "release"):
+            from .workbench import resolve_addon
+            args.addon = resolve_addon(args.addon)   # a folder, or a name under examples/ or projects/
+        if args.command is None:
+            from .workbench import overview
+            print(overview(args.config))
+            return 0
+        if args.command == "test":
+            from . import workbench
+            if not args.addon:
+                workbench.print_list(workbench.find_addons())
+                return 0
+            addon = workbench.resolve_addon(args.addon)
+            result = workbench.test_addon(addon)
+            if args.live and args.approve_fixtures and result["status"] == "passed":
+                result["live"] = workbench.run_live(load_config(args.config), addon, plan_filter=args.plan)
+                if any(r["status"] != "passed" for r in result["live"]):
+                    result["status"] = "failed"
+            if args.json:
+                print(json.dumps(result, indent=2))
+            else:
+                workbench.print_result(result)
+                if result.get("live"):
+                    workbench.print_live(result["live"])
+                elif args.live and not args.approve_fixtures:
+                    print("\nLive plans need your approval, because they change the test realm: "
+                          "add --approve-fixtures")
+                elif args.live:
+                    print("\nLive plans not run: fix the check and specs first")
+            return 0 if result["status"] == "passed" else 1
         if args.command == "check":
             diagnostics = check_addon(args.addon)
             for d in diagnostics:
@@ -162,14 +203,16 @@ def main(argv=None) -> int:
         if args.command == "local-realm":
             from .local_realm import setup, operate, start_existing
             realm = args.realm_dir or (Path.cwd().parent / "azerothcore-wotlk")
-            if args.action == "create-member":
+            if args.action in ("create-player", "create-member"):
                 from .local_account import create_member_account
+                slot = "member" if args.action == "create-member" else args.slot
                 if not args.account_name or not args.character:
                     raise ValueError("Supply --account-name and --character (the password is generated "
                                      "and stored in Windows Credential Manager, never shown)")
-                name = create_member_account(load_config(args.config), args.account_name, args.character)
+                name = create_member_account(load_config(args.config), args.account_name, args.character,
+                                             slot=slot)
                 print(f"Created {args.account_name.upper()} with character {name}; credentials saved in the "
-                      "member slot.")
+                      f"{slot} slot.")
                 return 0
             if args.action == "create-account":
                 from .local_account import create_test_account

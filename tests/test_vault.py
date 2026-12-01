@@ -88,3 +88,29 @@ def test_failed_member_fixture_saves_nothing_and_redacts(tmp_path, monkeypatch):
     assert "<redacted>" in str(failure.value)
     with pytest.raises(ValueError):
         local_account.create_member_account(cfg, "FORGEMEMBER", "raid member", run=run, save=save)
+
+
+def test_the_main_test_player_is_created_the_same_way(tmp_path, monkeypatch):
+    """FR-10.7: `local-realm create-player --slot main` makes the plans' own character, so a new user
+    needs no game client to set up live tests."""
+    from types import SimpleNamespace
+    from addon_forge import cli, local_account, agent_realm
+    monkeypatch.setattr(agent_realm, "_preflight", lambda realm: ("dbpw", 13306))
+    saved = {}
+    def run(argv, *, cwd, env, capture_output, text, timeout, check):
+        Path(env["FORGE_MEMBER_RESULT"]).write_text('{"character": "Test"}', encoding="utf-8")
+        return SimpleNamespace(returncode=0, stdout="ok")
+    def save(wow, account, *, read_password, slot):
+        saved.update(account=account, slot=slot)
+    cfg = SimpleNamespace(realm_dir=tmp_path, wow_dir=tmp_path)
+    assert local_account.create_member_account(cfg, "FORGETEST", "Test", run=run, save=save, slot="main") == "Test"
+    assert saved == {"account": "FORGETEST", "slot": "main"}
+    with pytest.raises(ValueError, match="slot"):
+        local_account.create_member_account(cfg, "FORGETEST", "Test", run=run, save=save, slot="other")
+    calls = []
+    monkeypatch.setattr(local_account, "create_member_account",
+                        lambda cfg, account, character, slot="member", **_: calls.append(slot) or character)
+    monkeypatch.setattr(cli, "load_config", lambda path: cfg)
+    assert cli.main(["local-realm", "create-player", "--account-name", "FORGETEST", "--character", "Test"]) == 0
+    assert cli.main(["local-realm", "create-member", "--account-name", "FORGEMEMBER", "--character", "Raidmember"]) == 0
+    assert calls == ["main", "member"]

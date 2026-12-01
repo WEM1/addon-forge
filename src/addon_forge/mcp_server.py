@@ -19,8 +19,9 @@ from . import __version__
 PROTOCOL_VERSION = "2025-06-18"
 
 INSTRUCTIONS = """Addon Forge builds and tests WoW 3.3.5a (Interface 30300, Lua 5.1) addons.
-Loop: forge_new or edit files under projects/<Addon>/ -> forge_check -> forge_spec (offline
-headless specs in projects/<Addon>/tests/*.spec.lua) -> forge_plan_preview -> forge_session (or forge_run_plan).
+Loop: forge_new or edit files under projects/<Addon>/ -> forge_test (static check + offline
+headless specs in projects/<Addon>/tests/*.spec.lua, and the addon's live plans) ->
+forge_plan_preview -> forge_session (or forge_run_plan). forge_check and forge_spec are the two halves.
 Use forge_api_lookup before relying on an API you are unsure exists in 3.3.5a. Never weaken an
 acceptance plan's checks to make an addon pass; fix the addon instead."""
 
@@ -32,6 +33,10 @@ TOOLS = [
          "notes": {"type": "string", "description": "One-line .toc description"}}}},
     {"name": "forge_check", "description": "Static checks: TOC, Lua 5.1 syntax, APIs missing from 3.3.5a, "
      "accidental globals. Returns diagnostics with file:line.",
+     "inputSchema": {"type": "object", "required": ["addon"], "properties": {
+         "addon": {"type": "string", "description": "Addon folder name under projects/"}}}},
+    {"name": "forge_test", "description": "Test an addon in one step: static check, then its offline specs, "
+     "and list its live acceptance plans (run them with forge_session). Start here.",
      "inputSchema": {"type": "object", "required": ["addon"], "properties": {
          "addon": {"type": "string", "description": "Addon folder name under projects/"}}}},
     {"name": "forge_spec", "description": "Load the addon in the headless 3.3.5a emulation and run its "
@@ -91,6 +96,11 @@ class Forge:
     def forge_spec(self, addon: str):
         from .headless import run_specs
         return run_specs(self._inside(addon))
+
+    def forge_test(self, addon: str):
+        """FR-17.5: the same one-step test as `forge test` (nothing live)."""
+        from .workbench import test_addon
+        return test_addon(self._inside(addon))
 
     def forge_api_lookup(self, names: list):
         from .wowapi import lookup
