@@ -69,9 +69,8 @@ def make_parser():
     local.add_argument("--approve-port-change", action="store_true")
     local.add_argument("--adopt-existing-test-wow", action="store_true",
                        help="Explicitly reuse an existing separate WoW copy")
-    agent = sub.add_parser("agent", help="Agent-facing inspectable local test realm capabilities")
+    agent = sub.add_parser("agent", help="Live acceptance runs and realm fixtures for agents")
     agent_sub = agent.add_subparsers(dest="action", required=True)
-    agent_sub.add_parser("capabilities")
     session = agent_sub.add_parser("session", help="Run a bounded addon plan live in the browser client")
     session.add_argument("plan", type=Path)
     session.add_argument("--approve-fixtures", action="store_true")
@@ -144,10 +143,7 @@ def main(argv=None) -> int:
             from .mcp_server import serve
             return serve(args.projects, args.config, allow_fixtures=args.allow_fixtures)
         if args.command == "agent":
-            from .agent_realm import capabilities, run_realm_smoke
-            if args.action == "capabilities":
-                print(json.dumps(capabilities(), indent=2))
-                return 0
+            from .agent_realm import run_realm_smoke
             if args.action == "session":
                 from .agent_session import run_session
                 result = run_session(load_config(args.config), args.plan,

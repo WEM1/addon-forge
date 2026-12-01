@@ -539,8 +539,8 @@ Linux) was removed. The entries keep their IDs and history.
   realm, outside this repository)*
 - **FR-10.10** `agent capabilities` MUST be removed; `AGENTS.md` and the MCP
   tool list describe what an agent can do.
-  *TO BE REMOVED: decided 2026-10-20 (the command lists working features as
-  "in progress")*
+  *IMPLEMENTED (removed 2026-12-01): `test_agent_realm.py::test_agent_capabilities_is_gone`.
+  Decided 2026-10-20 (the command listed working features as "in progress")*
 - **FR-10.11** A plan MUST be able to put the graphical test character into
   one party with 1-4 peers with `"fixtures": ["party"]` and `"peers": 1-4` (the
   one fixture allowed with peers), so that party frames and party addons can
