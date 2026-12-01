@@ -67,7 +67,8 @@ def setup(cfg: Config, *, approve: bool = False, install_prereqs: bool = False, 
     done = []
 
     def step(argv, cwd=None, env=None, what=""):
-        result = run(argv, cwd=str(cwd) if cwd else None, env=env, capture_output=True, text=True)
+        result = run(argv, cwd=str(cwd) if cwd else None, env=env, capture_output=True, text=True,
+                     encoding="utf-8", errors="replace")
         if result.returncode != 0:
             raise RuntimeError(f"{what or argv[0]} failed: {(result.stderr or result.stdout).strip()[-800:]}")
         done.append(what or " ".join(argv[:3]))
@@ -99,12 +100,6 @@ def setup(cfg: Config, *, approve: bool = False, install_prereqs: bool = False, 
     import os
     step(["node", "tools/generate-protocol.ts"], cwd=checkout, env={**os.environ, "AZEROTHCORE_DIR": str(cfg.realm_dir)},
          what="generate the protocol tables")
-    try:
-        import pefile  # noqa: F401
-    except ImportError:
-        if not install_prereqs:
-            raise RuntimeError("The game message table needs the Python package pefile; rerun with --install-prereqs")
-        step([sys.executable, "-m", "pip", "install", "--quiet", "pefile"], what="pip install pefile")
     step([sys.executable, "-I", "tools/re/messages.py", str(cfg.wow_dir / "Wow.exe")], cwd=checkout,
          what="generate the game message table")
     # 5. The pinned Chromium.

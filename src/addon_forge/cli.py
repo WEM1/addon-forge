@@ -68,7 +68,7 @@ def make_parser():
     browser = sub.add_parser("browser", help="The browser backend: wotlk-client in a headless Chromium (FR-16)")
     browser.add_argument("action", choices=["setup"])
     browser.add_argument("--approve-local-setup", action="store_true", help="Clone, install and generate; without it only preview")
-    browser.add_argument("--install-prereqs", action="store_true", help="Opt in to winget Node and pip pefile when missing")
+    browser.add_argument("--install-prereqs", action="store_true", help="Opt in to winget installing Node when missing")
     local = sub.add_parser("local-realm", help="Set up a separate local AzerothCore test realm")
     local.add_argument("action", choices=["setup", "start", "status", "logs", "console", "stop", "create-account",
                                           "create-member"])

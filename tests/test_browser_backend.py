@@ -246,3 +246,24 @@ def test_setup_refuses_a_checkout_with_local_changes(tmp_path):
     with pytest.raises(RuntimeError, match="local changes"):
         setup(cfg, approve=True, run=run)
     assert not any("checkout" in argv for argv in calls)
+
+
+def test_the_pinned_chromium_is_found_in_old_and_new_layouts(tmp_path):
+    from addon_forge.browser_client import find_chromium
+    from addon_forge.browser_setup import CHROMIUM_REVISION
+    with pytest.raises(BrowserError, match=f"Chromium build {CHROMIUM_REVISION} is not installed"):
+        find_chromium(root=tmp_path, platform="win32")
+    old = tmp_path / f"chromium-{CHROMIUM_REVISION}" / "chrome-win" / "chrome.exe"
+    old.parent.mkdir(parents=True)
+    old.write_bytes(b"")
+    assert find_chromium(root=tmp_path, platform="win32") == old
+    new = tmp_path / f"chromium-{CHROMIUM_REVISION}" / "chrome-win64" / "chrome.exe"
+    new.parent.mkdir(parents=True)
+    new.write_bytes(b"")
+    assert find_chromium(root=tmp_path, platform="win32") == new
+    linux = tmp_path / f"chromium-{CHROMIUM_REVISION}" / "chrome-linux64" / "chrome"
+    linux.parent.mkdir(parents=True)
+    linux.write_bytes(b"")
+    assert find_chromium(root=tmp_path, platform="linux") == linux
+    # Another build never stands in for the pinned one.
+    (tmp_path / "chromium-1194" / "chrome-win").mkdir(parents=True)

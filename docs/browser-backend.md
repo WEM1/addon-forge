@@ -23,8 +23,7 @@ The first command only lists what the second does: clone wotlk-client into
 `npm ci`, generate its tables from your realm's AzerothCore source (`[realm]
 source_dir`) and your test copy's `Wow.exe`, install Chromium build 1248
 (Playwright 1.64.1), and check the locale's MPQs and the realm ports.
-`--install-prereqs` lets it install Node (winget) and the Python package
-`pefile` when they are missing. Then set in `forge.local.toml`:
+`--install-prereqs` lets it install Node (winget) when it is missing. Then set in `forge.local.toml`:
 
 ```toml
 [client]

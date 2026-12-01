@@ -28,7 +28,7 @@ from pathlib import Path
 
 # The wotlk-client commit Forge drives (FR-16.1). Changing it is an explicit
 # change, like the WoWControlSDK pin.
-PINNED_COMMIT = "d12b931703f0a3bfd4720139c0aded3c2cd49042"
+PINNED_COMMIT = "0792e8c03245b78c677bcd4b4753aee51328563f"
 # The automation commands Forge sends (SC-027); `lua` carries only fixed templates.
 COMMANDS = frozenset({"state", "lua", "click", "wait", "errors", "screenshot", "key"})
 LOOPBACK = "127.0.0.1"
@@ -62,26 +62,36 @@ def free_port() -> int:
         return probe.getsockname()[1]
 
 
-def find_chromium(configured: Path | None = None) -> Path:
+# Where a Playwright Chromium build keeps its executable, newer layouts first
+# (build 1248 uses chrome-win64; older builds chrome-win).
+CHROMIUM_LAYOUTS = {
+    "win32": ("chrome-win64/chrome.exe", "chrome-win/chrome.exe"),
+    "darwin": ("chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+               "chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+               "chrome-mac/Chromium.app/Contents/MacOS/Chromium"),
+    "linux": ("chrome-linux64/chrome", "chrome-linux/chrome"),
+}
+
+
+def playwright_root(platform: str = sys.platform) -> Path:
+    if platform == "win32":
+        return Path(os.environ.get("LOCALAPPDATA", "")) / "ms-playwright"
+    if platform == "darwin":
+        return Path.home() / "Library" / "Caches" / "ms-playwright"
+    return Path.home() / ".cache" / "ms-playwright"
+
+
+def find_chromium(configured: Path | None = None, *, root: Path | None = None, platform: str = sys.platform) -> Path:
     """The configured Chromium, else the pinned Playwright build (forge browser setup installs it)."""
     if configured:
         if not configured.is_file():
             raise BrowserError(f"Chromium not found at {configured}")
         return configured
-    roots = []
-    if sys.platform == "win32":
-        roots.append(Path(os.environ.get("LOCALAPPDATA", "")) / "ms-playwright")
-    elif sys.platform == "darwin":
-        roots.append(Path.home() / "Library" / "Caches" / "ms-playwright")
-    else:
-        roots.append(Path.home() / ".cache" / "ms-playwright")
-    names = {"win32": "chrome-win/chrome.exe", "darwin": "chrome-mac/Chromium.app/Contents/MacOS/Chromium"}
-    relative = names.get(sys.platform, "chrome-linux/chrome")
     from .browser_setup import CHROMIUM_REVISION
-    for root in roots:
-        pinned = root / f"chromium-{CHROMIUM_REVISION}" / relative
-        if pinned.is_file():
-            return pinned
+    build = (root or playwright_root(platform)) / f"chromium-{CHROMIUM_REVISION}"
+    for relative in CHROMIUM_LAYOUTS.get(platform, CHROMIUM_LAYOUTS["linux"]):
+        if (build / relative).is_file():
+            return build / relative
     raise BrowserError(f"Chromium build {CHROMIUM_REVISION} is not installed; run 'forge browser setup --approve-local-setup' "
                        "or set [browser] chromium")
 
@@ -145,12 +155,16 @@ class BrowserClient:
                             "--strictPort"], self._env(False), self.client_dir)
         self._wait_http(f"http://{LOOPBACK}:{self.gateway_port}/health", timeout)
         self._wait_http(self.origin + "/", timeout)
+        # A fresh checkout compiles its modules on the first request: do it before the page waits on it.
+        self._wait_http(self.origin + "/src/browser/main.ts", max(timeout, 180))
         chromium = str(find_chromium(self.chromium))
         for page in self.logins:
             query = "autologin" if page == "1" else f"autologin={page}"
             # One browser per page: a background tab would be throttled while it logs in.
             self._spawn(f"chromium-{page}", [chromium, "--headless=new", f"--user-data-dir={self.run_dir / f'profile-{page}'}",
                                              "--no-first-run", "--no-default-browser-check", "--window-size=1600,900",
+                                             # The page's console goes to chromium-<page>.log (evidence).
+                                             "--enable-logging=stderr", "--v=0",
                                              "--ignore-gpu-blocklist", f"{self.origin}/?locale={self.locale}&{query}"], None, None)
 
     def _wait_http(self, url: str, timeout: float) -> None:
@@ -158,7 +172,7 @@ class BrowserClient:
         while time.monotonic() < until:
             self._check_alive()
             try:
-                with urllib.request.urlopen(url, timeout=2):
+                with urllib.request.urlopen(url, timeout=timeout):
                     return
             except (urllib.error.URLError, OSError):
                 time.sleep(0.5)
@@ -215,7 +229,7 @@ class BrowserClient:
         result = self.command("wait", {"lua": condition, "timeoutMs": int(timeout * 1000)}, page=page, timeout=timeout)
         return isinstance(result, dict) and result.get("ok") is True
 
-    def wait_page(self, page: str, timeout: float = 90) -> None:
+    def wait_page(self, page: str, timeout: float = 240) -> None:
         until = time.monotonic() + timeout
         while time.monotonic() < until:
             self._check_alive()
