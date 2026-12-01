@@ -450,9 +450,15 @@ Linux) was removed. The entries keep their IDs and history.
 - **FR-10.1** `master_loot` MUST spawn a creature near the graphical character,
   kill it, form a party with a bot under master loot, open the real loot
   window on the client, and hold it open for the plan. Afterwards it MUST
-  remove the creature and the party.
+  remove the creature and the party. The handshake files between Forge and
+  the fixture MUST survive Windows briefly refusing a rename (another process
+  holding the file): both sides retry for up to 5 s.
   *IMPLEMENTED (live): `loot_scenario.py`, `agent_scenarios/loot_roll_test.go`;
-  `test_loot_scenario.py` (20 tests)*
+  `test_loot_scenario.py` (21 tests, retry:
+  `::test_command_files_survive_a_briefly_held_target`),
+  `agent_scenarios/rename_test.go::TestStateFileSurvivesABrieflyHeldTarget`.
+  Found 2026-12-01: run `5340b29bd823` ended as `infrastructure_error` with
+  "rename ... ready.json: Access is denied."*
 - **FR-10.15** The corpse that `master_loot` (and `boe_loot`) hands to the plan
   MUST hold no item at or above the master-loot threshold (uncommon) other
   than the fixture's item, so a plan's roll always lands on that item. The

@@ -164,6 +164,21 @@ def _poll_lua(code: str, pid: int, accept, *, timeout: float, rpc):
         time.sleep(0.2)
 
 
+def replace_retrying(tmp: Path, path: Path, *, timeout: float = 5.0, clock=time.monotonic,
+                     sleep=time.sleep) -> None:
+    """Rename `tmp` onto `path`. Windows refuses it with PermissionError while another process (the
+    polling Go fixture, a virus scanner) holds either file for a moment, so retry briefly."""
+    deadline = clock() + timeout
+    while True:
+        try:
+            tmp.replace(path)
+            return
+        except PermissionError:
+            if clock() >= deadline:
+                raise
+            sleep(0.05)
+
+
 class FixturePeer:
     """The fixture's party bot, driven through numbered command files.
 
@@ -187,7 +202,7 @@ class FixturePeer:
         path = self.folder / f"cmd-{self.count:03d}.json"
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps({"action": action, **args}), encoding="utf-8")
-        tmp.replace(path)
+        replace_retrying(tmp, path, clock=self._clock, sleep=self._sleep)
         return self.count
 
     def wait(self, number: int, timeout: float) -> str:

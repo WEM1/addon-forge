@@ -428,7 +428,16 @@ func writeStateAtomic(path string, state map[string]any) error {
 	if err := os.WriteFile(tmp, data, 0600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	// On Windows the rename fails with "Access is denied" while another process
+	// (the polling Python side, a virus scanner) holds either file for a moment.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		err := os.Rename(tmp, path)
+		if err == nil || time.Now().After(deadline) {
+			return err
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 var clientLocale = regexp.MustCompile(`^[a-z]{2}[A-Z]{2}$`)
