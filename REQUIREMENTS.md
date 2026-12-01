@@ -585,8 +585,11 @@ Linux) was removed. The entries keep their IDs and history.
   without login or game input.
   *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: IMPLEMENTED: `test_agent_prepare.py::test_sdk_client_status_read_only_and_pid_bound`*
 - **FR-11.7** `realmlist` and `tunnel` (reach a realm over SSH).
-  *TO BE REMOVED: decided 2026-10-20; they existed only for the cloud realm.
-  Code: `realm_connect.py`, `test_realm_connect.py`*
+  *IMPLEMENTED (removed 2026-12-01: the commands, `realm_connect.py`,
+  `test_realm_connect.py` and the cloud guide `docs/end-to-end.md`;
+  `local_realm.configure_realmlist` still points the test copy at
+  127.0.0.1, `test_local_realm.py::test_realmlist_backup_and_idempotence`).
+  Decided 2026-10-20; they existed only for the cloud realm*
 - **FR-11.8** `forge doctor` MUST report the tools, embedded Lua, the API dump
   state and the configured WoW and realm folders.
   *IMPLEMENTED: `cli.py`; no dedicated test*

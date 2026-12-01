@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import subprocess
@@ -15,7 +16,6 @@ import sys
 import tomllib
 import uuid
 
-from .realm_connect import configure_realmlist
 
 OFFICIAL_REPO = "https://github.com/azerothcore/azerothcore-wotlk.git"
 LOCAL_PORTS = {
@@ -403,6 +403,57 @@ def start_existing(realm: Path, *, db_port: int | None = None,
     _run(["docker", "compose", "ps"], cwd=realm)
     print("Realm containers requested; check logs if worldserver is not running.")
     return 0
+
+
+def configure_realmlist(wow_dir: Path, *, locale: str | None = None) -> tuple[Path, Path]:
+    """Point the test copy's login address at the loopback realm, keeping a backup."""
+    wow_dir = wow_dir.expanduser().resolve()
+    if not any((wow_dir / exe).is_file() for exe in ("Wow.exe", "WoW.exe")):
+        raise FileNotFoundError(f"No WoW executable under {wow_dir}")
+    data = wow_dir / "Data"
+    if locale is not None and not re.fullmatch(r"[A-Za-z]{2}[A-Za-z]{2}", locale):
+        raise ValueError("Locale must look like enUS or deDE")
+    if locale:
+        candidates = [data / locale / "realmlist.wtf"]
+    else:
+        candidates = sorted(data.glob("????/realmlist.wtf"))
+    # Never silently create an unknown localization or edit multiple installs.
+    candidates = [p for p in candidates if p.is_file() and not p.is_symlink()]
+    if len(candidates) != 1:
+        raise RuntimeError(
+            "Expected exactly one Data/<locale>/realmlist.wtf. "
+            "Choose one with --locale enUS (or deDE, enGB, etc.)."
+        )
+    target = candidates[0]
+    if not target.resolve().is_relative_to(wow_dir):
+        raise RuntimeError("WoW realmlist path escapes the selected client directory")
+    backup = target.with_name("realmlist.wtf.forge-backup")
+    # Refuse to overwrite an existing backup, unless the client is already
+    # correctly configured. The original can always be restored manually.
+    original = target.read_bytes()
+    try:
+        content = original.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise RuntimeError("Realmlist is not UTF-8; edit it manually") from exc
+    changed, count = re.subn(
+        r"(?im)^\s*set\s+realmlist\s+[^\r\n]*",
+        "set realmlist 127.0.0.1",
+        content,
+    )
+    if count > 1:
+        raise RuntimeError("Several realmlist directives found; edit manually")
+    if count == 0:
+        changed = "set realmlist 127.0.0.1\n" + content
+    if changed == content:
+        return target, backup
+    if backup.exists():
+        raise RuntimeError(
+            f"Existing backup {backup}; restore or move it before making another change"
+        )
+    with backup.open("xb") as out:
+        out.write(original)
+    target.write_bytes(changed.encode("utf-8"))
+    return target, backup
 
 
 def check_tools() -> None:
