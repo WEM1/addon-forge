@@ -192,7 +192,9 @@ def release(cfg: Config, addon: Path, *, approve: bool = False, session=None, sy
             raise RuntimeError("The website sync needs Go (go run ./cmd/sync-addons)")
         sync = go_sync
     if session is None:
-        from .agent_session import run_session as session
+        from functools import partial
+        from .agent_session import run_session
+        session = partial(run_session, entry="release")   # logged as the release's runs (FR-6.12)
 
     # Every plan, live, on these files (FR-15.2); old result files are never read.
     before = content_hash(addon, files)

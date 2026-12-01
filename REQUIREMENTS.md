@@ -113,8 +113,8 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   *IMPLEMENTED: `cli.py`; `test_offline.py::test_static_check_accepts_real_addons`*
 - **FR-2.9** `forge check` MUST report a Lua file that holds precompiled Lua
   bytecode instead of source as an error, so deploy refuses it too.
-  *NOT IMPLEMENTED: THREAT_MODEL.md T-004 (a bytecode `Core.lua` passed on
-  2026-10-21)*
+  *IMPLEMENTED (2026-12-01): `validate.check_addon`; `test_offline.py::test_precompiled_bytecode_is_refused_by_check_and_spec`. THREAT_MODEL.md
+  T-004 (a bytecode `Core.lua` passed on 2026-10-21)*
 - **FR-2.10** `forge check` MUST report an error when addon code changes the
   test bridge other than by calling `RegisterFrame` or `RegisterTest`, or
   replaces the Lua error handler (`seterrorhandler`).
@@ -231,8 +231,9 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   assert German words need rewriting*
 - **FR-4.11** The offline emulator MUST refuse to load addon or spec files
   that hold precompiled Lua bytecode, and report a load error.
-  *NOT IMPLEMENTED: THREAT_MODEL.md T-004 (such a file loaded and ran on
-  2026-10-21)*
+  *IMPLEMENTED (2026-12-01): `headless/wow.lua` (`loadSource` for addon and spec
+  files), `lua51.compile_chunk`; `test_offline.py::test_precompiled_bytecode_is_refused_by_check_and_spec`. THREAT_MODEL.md T-004 (such a file loaded
+  and ran on 2026-10-21)*
 
 ### 5. Acceptance plans (schema)
 
@@ -346,11 +347,13 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   *IMPLEMENTED (live): `test_agent_workflow.py::test_screenshot_step_saves_under_its_name`*
 - **FR-6.12** Every approved live run (`run-plan`, `session`, `forge_run_plan`,
   `forge_session`, `release`) MUST append one entry to a run log: time, entry
-  point (CLI or MCP), plan, content hash of the plan's addons, run IDs and
-  outcome. The log is `.forge-runs/run-log.jsonl` beside the plan (not in
-  Git).
-  *NOT IMPLEMENTED: decided 2026-10-21 (SECURITY.md OD-008, THREAT_MODEL.md
-  T-001)*
+  point (CLI, MCP or release), plan, content hash of the plan's addons, run IDs
+  and outcome. The log is `.forge-runs/run-log.jsonl` beside the plan (not in
+  Git). A run that fails before it reaches the client is logged too; a preview
+  is not.
+  *IMPLEMENTED (2026-12-01): `browser_session.run_browser_session` (`_log_run`,
+  `addons_hash`: the files staged into the client, without specs); `test_browser_backend.py::test_every_approved_live_run_is_logged_with_its_entry_point_and_addon_hash`, `::test_mcp_and_release_runs_name_their_entry_point`.
+  Decided 2026-10-21 (SECURITY.md OD-008, THREAT_MODEL.md T-001)*
 - **FR-6.13** The judge MUST attribute captured Lua errors to an addon by
   where they were raised (the bridge records the error's source location), not
   by file names in the message text.

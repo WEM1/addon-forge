@@ -12,6 +12,15 @@
 local os_date, os_time, os_clock = os.date, os.time, os.clock
 local sethook, traceback, getinfo = debug.sethook, debug.traceback, debug.getinfo
 local real_loadstring, real_setfenv = loadstring, setfenv
+
+-- An addon or spec file is Lua source; precompiled bytecode (it starts with ESC, "\27Lua") would
+-- skip the parser, so the sandbox could not hold it (FR-4.11, SECURITY.md SC-025).
+local function loadSource(source, name)
+    if type(source) == "string" and source:sub(1, 1) == "\27" then
+        return nil, name:sub(2) .. ": precompiled Lua bytecode is not allowed; use Lua source"
+    end
+    return real_loadstring(source, name)
+end
 local rawget, rawset, pairs, ipairs, type, tostring, select, unpack, next =
       rawget, rawset, pairs, ipairs, type, tostring, select, unpack, next
 local sformat, sgsub, sfind, smatch, ssub, slower, supper, srep =
@@ -2179,7 +2188,7 @@ local function loadAddon(saved, reloaded)
         if not ok then tinsert(report.load_errors, "before_load: " .. tostring(err)) end
     end
     for _, file in ipairs(files) do
-        local chunk, err = real_loadstring(file.source, "@" .. file.name)
+        local chunk, err = loadSource(file.source, "@" .. file.name)
         if not chunk then
             tinsert(report.load_errors, tostring(err))
         else
@@ -2221,7 +2230,7 @@ function H.run(configJson, fileList, specSource, specName)
     config = configJson
     files = fileList
     if specSource then
-        local chunk, err = real_loadstring(specSource, "@" .. specName)
+        local chunk, err = loadSource(specSource, "@" .. specName)
         if not chunk then
             tinsert(report.load_errors, "spec: " .. tostring(err))
         else

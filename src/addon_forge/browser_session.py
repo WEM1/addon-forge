@@ -91,8 +91,64 @@ def _not_implemented(errors: list) -> list[str]:
     return sorted(names)
 
 
+ENTRY_POINTS = ("cli", "mcp", "release")
+
+
+def addons_hash(addons: list[Path]) -> str:
+    """SHA-256 over the plan's addons as they go into the client: names, relative paths and bytes."""
+    import hashlib
+    from .browser_client import SKIP
+    digest = hashlib.sha256()
+    for addon in addons:
+        for path in sorted(p for p in addon.rglob("*") if p.is_file()):
+            relative = path.relative_to(addon)
+            if SKIP & set(relative.parts):
+                continue
+            digest.update(f"{addon.name}/{relative.as_posix()}\0".encode())
+            digest.update(path.read_bytes())
+            digest.update(b"\0")
+    return digest.hexdigest()
+
+
+def _log_run(plan_path: Path, entry: str, addons: list[Path], result: dict, started: str) -> None:
+    """FR-6.12 (SECURITY.md OD-008): one line per approved live run in `.forge-runs/run-log.jsonl`
+    beside the plan: time, entry point, plan, the addons' content hash, run IDs and outcome."""
+    run_ids = [result["run_id"]] if result.get("run_id") else []
+    for test in (result.get("test") or {}).values() if isinstance(result.get("test"), dict) else []:
+        if isinstance(test, dict) and test.get("run_id") and test["run_id"] not in run_ids:
+            run_ids.append(test["run_id"])
+    line = {"time": started, "entry": entry, "plan": plan_path.name, "plan_dir": str(plan_path.resolve().parent),
+            "addons": [a.name for a in addons], "addons_sha256": addons_hash(addons), "run_ids": run_ids,
+            "status": result.get("status"), "stage": result.get("stage"), "client_commit": result.get("client_commit")}
+    log = plan_path.resolve().parent / ".forge-runs" / "run-log.jsonl"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with log.open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(line) + "\n")
+
+
 def run_browser_session(cfg: Config, plan_path: Path, *, approve: bool = False, client_factory=None,
-                        credentials=None, checkout=check_checkout) -> dict:
+                        credentials=None, checkout=check_checkout, entry: str = "cli") -> dict:
+    """Preview, or with approval run, the plan live; an approved run is logged (FR-6.12)."""
+    if entry not in ENTRY_POINTS:
+        raise ValueError(f"Unknown entry point {entry!r}")
+    if not approve:
+        return _run_browser_session(cfg, plan_path, approve=False, client_factory=client_factory,
+                                    credentials=credentials, checkout=checkout)
+    from datetime import datetime, timezone
+    started = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    addons = _addons(load_plan(plan_path), plan_path)
+    try:
+        result = _run_browser_session(cfg, plan_path, approve=True, client_factory=client_factory,
+                                      credentials=credentials, checkout=checkout)
+    except Exception as exc:
+        _log_run(plan_path, entry, addons, {"status": "infrastructure_error", "error": str(exc)}, started)
+        raise
+    _log_run(plan_path, entry, addons, result, started)
+    return result
+
+
+def _run_browser_session(cfg: Config, plan_path: Path, *, approve: bool, client_factory,
+                         credentials, checkout) -> dict:
     plan = load_plan(plan_path)
     addons = _addons(plan, plan_path)
     owners = tuple(a.name for a in addons)

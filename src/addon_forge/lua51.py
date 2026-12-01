@@ -31,7 +31,12 @@ def runtime(*, encoding=None):
 
 
 def compile_chunk(source: bytes, chunkname: str, lua=None):
-    """Return (function, None) or (None, error message) using Lua 5.1 loadstring."""
+    """Return (function, None) or (None, error message) using Lua 5.1 loadstring.
+
+    Precompiled bytecode is never loaded: Lua 5.1 does not verify it (THREAT_MODEL.md T-004).
+    """
+    if source.startswith(b"\x1b"):
+        return None, f"{chunkname}: precompiled Lua bytecode is not allowed; use Lua source"
     lua = lua or runtime()
     result = lua.globals().loadstring(source, b"@" + chunkname.encode())
     if isinstance(result, tuple):

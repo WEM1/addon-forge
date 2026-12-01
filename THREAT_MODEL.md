@@ -36,8 +36,8 @@ evidence, and the gaps. Controls are in [SECURITY.md](SECURITY.md) (`SC-`,
 - Evidence: `cli.py` (flags parsed from argv); `mcp_server.forge_run_plan`.
   The playbook's standing permission makes this intended for the owner's
   agents, with an announcement before each run.
-- Controls: SC-001 (MCP only); announcement before each run; planned run
-  log (FR-6.12, OD-008).
+- Controls: SC-001 (MCP only); announcement before each run; the run log
+  `.forge-runs/run-log.jsonl` (FR-6.12, OD-008; built 2026-12-01).
 - Status: PARTIAL. Accepted as the standing-permission model; the log makes
   every approved run visible afterwards.
 
@@ -67,8 +67,9 @@ evidence, and the gaps. Controls are in [SECURITY.md](SECURITY.md) (`SC-`,
   harness blocks binary chunks only in the addon-visible `loadstring`
   (`headless/wow.lua`), not in its own file and spec loaders;
   `lua51.compile_chunk` accepts them too.
-- Controls: none for files.
-- Status: OPEN. Fix: SC-025, FR-2.9, FR-4.11.
+- Controls: SC-025 (2026-12-01): `forge check`, the offline emulator's file and spec
+  loaders and `lua51.compile_chunk` refuse bytecode.
+- Status: MITIGATED (FR-2.9, FR-4.11).
 
 **T-005 - Sandbox library access** (Elevation of privilege)
 - Threat: addon code reaches `os`, `io`, `package`, `debug` or Python.

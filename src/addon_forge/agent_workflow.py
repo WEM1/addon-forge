@@ -27,7 +27,8 @@ def _offline(addon: Path) -> dict:
             "passed": result["passed"], "failures": failures}
 
 
-def run_plan(cfg: Config, plan_file: Path, *, approve: bool = False) -> dict:
-    """Preview (`plan_only`) or, with approval, run the plan on the browser backend."""
+def run_plan(cfg: Config, plan_file: Path, *, approve: bool = False, entry: str = "cli") -> dict:
+    """Preview (`plan_only`) or, with approval, run the plan on the browser backend; `entry` names
+    the caller in the run log (FR-6.12)."""
     from .browser_session import run_browser_session
-    return run_browser_session(cfg, plan_file, approve=approve)
+    return run_browser_session(cfg, plan_file, approve=approve, entry=entry)
