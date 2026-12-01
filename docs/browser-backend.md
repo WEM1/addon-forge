@@ -5,8 +5,10 @@ headless (REQUIREMENTS.md section 16, SECURITY.md SC-027). The client is
 [robinschweitz/wotlk-client](https://github.com/robinschweitz/wotlk-client)
 (MIT): Blizzard's own FrameXML from your installed client, run on Lua 5.1 in a
 headless Chromium, talking the 3.3.5a protocol to Forge's realm through a small
-Node gateway on `127.0.0.1`. The real client stays the final acceptance:
-`forge release` refuses this backend (FR-16.12).
+Node gateway on `127.0.0.1`. Since 2026-12-01 it is the only live test, the
+release gate included (FR-16.12): Forge no longer starts the official client.
+A plan that hits a wotlk-client gap ends as `infrastructure_error` and blocks a
+release until the gap is filled in wotlk-client.
 
 ## Setup
 
@@ -72,7 +74,7 @@ right click on it (`camera` to the unit, then `click-unit`). A call to a client 
 | Two clients (`member`) (FR-16.10) | fake client | Yes: session `4ec97d9f0f60` (`RaidLedger-calendar-acceptance.json`; it failed correctly: the plan's raid date 25.11.2026 has passed, so RaidLedger refuses the calendar event) |
 | `forge browser setup` (FR-16.11) | preview and refusal only | Yes: 2026-12-01, ready |
 | Realm fixtures and `peer_*` steps (FR-16.6) | `tests/test_browser_backend.py` (a fake fixture) | Not yet |
-| Release refuses the backend (FR-16.12) | `tests/test_browser_backend.py` | n/a |
+| Release runs on this backend only (FR-16.12) | `tests/test_browser_backend.py` | No release run yet |
 | Windows (NFR-1.13) | | Yes |
 | Linux and macOS (NFR-1.13) | Forge's tests run there | Never run |
 

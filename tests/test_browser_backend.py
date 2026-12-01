@@ -265,11 +265,23 @@ def test_config_reads_the_browser_section(tmp_path):
         load_config(path)
 
 
-def test_release_refuses_the_browser_backend(tmp_path):
+def test_release_runs_only_on_the_browser_backend(tmp_path):
     from addon_forge.release import release
     cfg, _ = _plan(tmp_path)
-    with pytest.raises(ValueError, match="real client"):
+    real = Config(wow_dir=tmp_path / "wow", wine_prefix=tmp_path / "wine", automation_backend="wowcontrol")
+    with pytest.raises(ValueError, match="browser backend"):
+        release(real, tmp_path / "ForgeExample", approve=True)
+    # A browser config gets past the backend rule (and stops at the next one: no wow-addons checkout).
+    with pytest.raises(ValueError, match="addons_repo"):
         release(cfg, tmp_path / "ForgeExample", approve=True)
+
+
+def test_run_plan_uses_the_browser_backend(tmp_path):
+    from addon_forge.agent_workflow import run_plan
+    cfg, plan = _plan(tmp_path)
+    result = run_plan(cfg, plan)
+    assert result["status"] == "plan_only" and result["backend"] == "browser"
+    assert any("headless Chromium" in op for op in result["operations"])
 
 
 def test_setup_only_previews_without_approval(tmp_path):

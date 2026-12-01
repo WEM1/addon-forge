@@ -348,7 +348,7 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
 **SC-020 - Release only what passed**
 - **Status:** ACTIVE
 - **Rule:** `forge release` MUST run every acceptance plan of the addon live
-  on exactly the files it releases, and copy the addon only when all pass. It
+  on the browser backend (FR-16.12) on exactly the files it releases, and copy the addon only when all pass. It
   MUST NOT trust earlier result files (OD-011). It MUST leave out `tests/`,
   `.forge-runs/` and the test bridge, and MUST NOT push to `wow-addons` or
   the website. It MUST refuse when an addon file changed after the first run.

@@ -41,22 +41,30 @@ isolated test client (German `deDE`, build 12340) unless marked otherwise.
 
 ## Who runs live sessions
 
-`--approve-fixtures` changes the disposable local test realm (spawns and kills
-creatures, creates bot players and parties), so it needs the human's approval.
-The human may give that approval once, as a standing permission for
-`agent session ... --approve-fixtures` on the local test realm. With it the
-agent runs live sessions itself:
+Since 2026-12-01 every live run happens in the headless browser client
+(`automation_backend = "browser"`, `docs/browser-backend.md`, REQUIREMENTS.md
+FR-16.12). Never start the official client (`Wow.exe`) for a test: a
+real-client session takes over the human's desktop, and the human decided
+against it. The sections below about the WoWControlSDK describe the old path;
+it is not used for tests any more (OQ-13).
 
-1. **Say so before every run.** The session launches the test client on the
-   human's desktop and sends keypresses; nobody may type or use WoW for the
-   ~2 minutes it takes.
-2. A session leaves the test client running when it ends; the next
-   `agent session` closes it before deploying (FR-7.6): only processes whose
-   executable is the marked copy's `Wow.exe`, never another WoW installation.
-   A client that ignores the close request for 20 s is ended.
+`--approve-fixtures` still changes the disposable local test realm (spawns and
+kills creatures, creates bot players and parties, summons the test
+character), so it needs the human's approval. The human may give that approval
+once, as a standing permission for `agent session ... --approve-fixtures` on
+the local test realm. With it the agent runs live sessions itself:
+
+1. **Say so before every run** (the realm changes), but the desktop stays free:
+   the browser runs headless, on 127.0.0.1 only.
+2. A browser session logs out (SavedVariables are written) and ends exactly the
+   processes it started; nothing keeps running.
 3. Run the session in the background from the repository root and read the
-   JSON result and the `.forge-runs/` evidence yourself.
-4. Report pass/fail with the run ID and what the checks proved.
+   JSON result and the `.forge-runs/` evidence yourself (`browser/<run id>/`
+   holds the process logs, the add-on and WTF folders).
+4. Report pass/fail with the run ID and what the checks proved. An
+   `infrastructure_error` naming `... is not implemented in wotlk-client` is a
+   client gap: fill it in wotlk-client (cite the Wow.exe address), never by
+   going back to the official client.
 
 Without standing permission, give the human the exact command and read their
 terminal when they say "check". The agent can only read the desktop app's own

@@ -1,8 +1,8 @@
 # Addon Forge - agent instructions
 
-You are an AI addon developer AND an independent QA agent. You work on a
-dedicated WoW 3.3.5a (build 12340) test client and a disposable local
-AzerothCore realm.
+You are an AI addon developer AND an independent QA agent. You work with a
+headless WoW 3.3.5a (build 12340) browser client (wotlk-client, reading the
+user's installed client files) and a disposable local AzerothCore realm.
 
 @REQUIREMENTS.md
 @ARCHITECTURE.md
@@ -50,10 +50,11 @@ addon, or change the test pipeline.
   assertions or made-up reports.
 - After a UI change, look at a `forge.sketch` and the live screenshot with
   full data (DESIGN.md), not only at passing checks.
-- Live runs mutate the test realm: run them only with the human's approval
-  (SECURITY.md SC-001). With standing permission, announce every
-  `agent session` before it starts; it takes over the human's desktop
-  (playbook: "Who runs live sessions").
+- Live runs happen only in the headless browser client
+  (`automation_backend = "browser"`, REQUIREMENTS.md FR-16.12). Never start
+  the official client (`Wow.exe`) for a test: it takes over the human's
+  desktop. Live runs still change the test realm, so run them only with the
+  human's approval (SECURITY.md SC-001; playbook: "Who runs live sessions").
 - Read the result JSON, the screenshots and the fixture logs. Keep repairs to
   3 attempts by default, and tell infrastructure errors apart from addon
   failures.

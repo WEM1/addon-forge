@@ -68,7 +68,9 @@ UI rules are in [DESIGN.md](DESIGN.md), and security controls are in
   3.3.5a protocol to the realm through a loopback Node gateway. Forge drives
   it only through the client's automation commands (DR-10); third-party
   add-on loading and SavedVariables are built in `wotlk-client`, not in
-  Forge. The real client stays the final acceptance (FR-16.12).
+  Forge. Since 2026-12-01 it is the only live acceptance, the release gate
+  included (FR-16.12); the SDK and Wine paths are no longer used for tests
+  (OQ-13).
 - **Fixtures run upstream harness code.** Realm fixtures are Go tests on the
   AzerothGhost e2e harness, started by Forge as child processes against the
   loopback realm; they use the bot's GM commands and the realm database.

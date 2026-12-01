@@ -356,6 +356,10 @@ handling, sandbox limits, loopback-only binding, input validation) are in
 
 ### 7. Live sessions (`agent session`, `agent prepare`)
 
+Not used for acceptance since 2026-12-01: live runs go to the browser backend
+(FR-16.12). These requirements describe the real-client path; whether its code
+stays is TO BE DECIDED (OQ-13).
+
 - **FR-7.1** `agent session PLAN --approve-fixtures` MUST check the plan's
   addons, deploy them before starting the client, start the marked test
   client, log in through the SDK with vault credentials, enter the plan's
@@ -674,7 +678,8 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `F:/wow-addons` has `core.autocrlf=true`).
   *IMPLEMENTED (live: RaidWishlist 2.1.0, 2026-10-24, five plans passed, robinschweitz/wow-addons#7 and robinschweitz/raid-website#153): `release.py::release`; `test_release.py::test_every_plan_passes_then_both_repositories_get_a_branch_and_a_commit`, `::test_released_files_carry_no_carriage_return` (line endings: offline only)*
 - **FR-15.2** `forge release` MUST run every acceptance plan of the addon
-  itself, as live sessions on exactly the files being released (it needs
+  itself, as live sessions on the browser backend (FR-16.12, since
+  2026-12-01) on exactly the files being released (it needs
   `--approve-fixtures`), and MUST refuse unless all pass. It MUST NOT rely on
   earlier result files, and MUST name the plans that failed. The plans of an
   addon are the plan files beside its folder whose `addon` is that addon.
@@ -709,8 +714,10 @@ Decided 2026-12-01: a second live backend on the browser client
 `robinschweitz/wotlk-client` (MIT; started from raid-guide's `full-client`
 branch). It reimplements the 3.3.5a client: Blizzard's own FrameXML from the
 user's installed client, run on Lua 5.1, against AzerothCore through a small
-Node gateway. It needs no `Wow.exe` and no desktop. The real-client path
-(sections 6 and 7) stays the final acceptance. Phase 2 (a server-less
+Node gateway. It needs no `Wow.exe` and no desktop. Decided 2026-12-01 (a
+second decision the same day): it is the only live acceptance, the release gate
+included; Forge no longer starts the official client for tests, because a
+real-client session takes over the user's desktop. Phase 2 (a server-less
 `forge spec` on the same client core) is DEFERRED; Phase 1 must not make it
 harder (ARCHITECTURE.md DR-10).
 
@@ -796,9 +803,15 @@ harder (ARCHITECTURE.md DR-10).
   that the realm answers. It MUST NOT write client files, passwords or the
   gateway `.env` into Git.
   *IMPLEMENTED (live 2026-12-01: cloned, npm ci, tables from the realm source and the test copy, Chromium 1248, checks): `browser_setup.setup`; `tests/test_browser_backend.py::test_setup_only_previews_without_approval`, `::test_setup_refuses_a_checkout_with_local_changes` (decided 2026-12-01)*
-- **FR-16.12** A browser-backend pass MUST NOT count as a real-client pass:
-  `forge release` (FR-15.2) keeps running real-client sessions.
-  *IMPLEMENTED: `release.release`; `tests/test_browser_backend.py::test_release_refuses_the_browser_backend` (decided 2026-12-01)*
+- **FR-16.12** The browser backend MUST be the only live acceptance: `agent
+  session`, `agent run-plan`, `forge_run_plan` and `forge release` (FR-15.2)
+  run plans on it, and Forge MUST NOT start the official client for a test.
+  A plan that hits a wotlk-client gap ends as `infrastructure_error` and so
+  blocks a release until the gap is filled in wotlk-client.
+  *PARTIAL (decided 2026-12-01, replacing the same day's "a browser pass does
+  not count"): `release.release` refuses another backend; `agent_workflow.run_plan`
+  hands a browser config to `browser_session`; `tests/test_browser_backend.py::test_release_runs_only_on_the_browser_backend`,
+  `::test_run_plan_uses_the_browser_backend`. No release run on it yet*
 - **FR-16.13** The browser backend MUST log into Forge's own local realm
   (`[realm]` in `forge.local.toml`, FR-11.1), with the same test accounts and
   fixtures as the real client, and MUST read the client files of the marked
@@ -813,9 +826,11 @@ harder (ARCHITECTURE.md DR-10).
   Python >= 3.11 and no system Lua (Lua 5.1 is embedded through lupa).
   *IMPLEMENTED: `pyproject.toml`; `.github/workflows/python.yml` (Ubuntu and
   Windows)*
-- **NFR-1.3** Live acceptance MUST run on native Windows 10/11 with the
-  WoWControlSDK, and on Linux with a headless Wine client.
-  *PARTIAL: FR-7.5, FR-11.12*
+- **NFR-1.3** Live acceptance MUST run on the browser backend (FR-16,
+  NFR-1.13), without the official client and without the user's desktop.
+  *PARTIAL: decided 2026-12-01, replacing "native Windows with the
+  WoWControlSDK, and Linux with a headless Wine client"; Windows live, Linux
+  and macOS not run (NFR-1.13)*
 - **NFR-1.4** An offline run that exceeds its instruction budget or memory
   cap (limits: SECURITY.md SC-008) MUST fail instead of hanging. *IMPLEMENTED: `test_offline.py::test_sandbox_blocks_host_access_and_infinite_loops`*
 - **NFR-1.5** Every unclear live outcome MUST fail closed as `failed` or
@@ -857,7 +872,12 @@ harder (ARCHITECTURE.md DR-10).
 
 ## Open Questions
 
-None. OQ-12 was answered on 2026-12-01:
+- **OQ-13** The real-client path (WoWControlSDK sessions, sections 7 and
+  parts of 6, 10 and 11, and the Linux Wine client) is no longer used for
+  tests. Should its code be removed, or kept unused?
+  *Open*
+
+OQ-12 was answered on 2026-12-01:
 
 - **OQ-12** Answered: the browser backend logs into Forge's own realm
   (FR-16.13), not raid-guide's.
