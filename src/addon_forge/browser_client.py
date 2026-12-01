@@ -36,8 +36,10 @@ COMMANDS = frozenset({"state", "lua", "click", "wait", "errors", "events", "pack
                       "click-unit", "hover-unit"})
 # The frame under the mouse: none (or WorldFrame) means the pointer is over the 3D world.
 FOCUS_CODE = "local f = GetMouseFocus() return f and (f:GetName() or '?') or ''"
-# Camera turns (radians) that move an object out from under the interface: straight ahead, then aside.
-OBJECT_YAW_OFFSETS = (0.0, 0.5, -0.5, 0.9, -0.9)
+# Camera views that move an object out from under the interface: the turn (radians) and the zoom
+# (yards, None: as it is). The object stands a few yards from the character (the boss_loot fixture);
+# turning the camera around the character, or coming closer, moves it aside on the screen.
+OBJECT_VIEWS = ((0.0, None), (0.5, None), (-0.5, None), (0.9, 2.0), (-0.9, 2.0), (1.4, 2.0), (-1.4, 2.0))
 LOOPBACK = "127.0.0.1"
 NOT_IMPLEMENTED = "is not implemented in wotlk-client"
 
@@ -302,19 +304,26 @@ class BrowserClient:
         target = str(entry)
         aimed = self.command("camera", {"at": target, "face": True}, page=page)
         yaw = aimed.get("yaw") if isinstance(aimed, dict) else None
-        for offset in OBJECT_YAW_OFFSETS:
-            if offset:
+        seen = []
+        for offset, distance in OBJECT_VIEWS:
+            if offset or distance:
                 if not isinstance(yaw, (int, float)):
                     break
-                self.command("camera", {"yaw": yaw + offset}, page=page)
+                view = {"yaw": yaw + offset}
+                if distance:
+                    view["distance"] = distance
+                self.command("camera", view, page=page)
             try:
                 self.command("hover-unit", {"target": target}, page=page)
             except BrowserError:
-                continue        # turned off the screen
-            if self.lua(FOCUS_CODE, page=page) in ("", "WorldFrame"):
+                seen.append("off-screen")
+                continue
+            focus = self.lua(FOCUS_CODE, page=page)
+            if focus in ("", "WorldFrame"):
                 self.command("click-unit", {"target": target, "button": "RightButton"}, page=page)
                 return
-        raise BrowserError(f"Game object {entry} is covered by the interface wherever the camera turns")
+            seen.append(str(focus)[:40])
+        raise BrowserError(f"Game object {entry} is covered by the interface: {', '.join(dict.fromkeys(seen))}")
 
     def log(self, kind: str, match: str, *, page: str = "1") -> list:
         """The client's own event or packet log entries whose name matches (read-only evidence)."""

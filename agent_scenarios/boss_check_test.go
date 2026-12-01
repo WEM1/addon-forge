@@ -38,3 +38,14 @@ func TestBossActionsSpawnOnlyFixedEntries(t *testing.T) {
 		t.Fatal("boss actions must be told apart from the peer actions")
 	}
 }
+
+// TestTheChestStandsBesideTheCharacter needs no realm (FR-10.19, live run
+// 47a5809c3f0b): a chest at the character's feet stays in the middle of the
+// screen, under an addon's window, wherever the camera turns; it stands a few
+// yards away, inside the opening spells' 5-yard range.
+func TestTheChestStandsBesideTheCharacter(t *testing.T) {
+	x, y := chestSpot(100, 200)
+	if d := (x-100)*(x-100) + (y-200)*(y-200); d < 2.5*2.5 || d > 4.5*4.5 {
+		t.Fatalf("chest at (%v, %v): %v yards squared from the character", x, y, d)
+	}
+}

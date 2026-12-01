@@ -345,3 +345,17 @@ def test_boss_loot_steps_never_take_the_previous_loot_window_for_the_new_one(tmp
     assert any("CloseLoot()" in c for c in calls)
     (tmp_path / "cmd-002.done.json").write_text('{"result": "ok", "names": ["Rotface"]}')
     assert peer.boss_kill("rotface") == "old_loot_open"
+
+
+def test_a_covered_chest_fails_the_step_and_keeps_the_evidence(tmp_path):
+    # Live run 47a5809c3f0b: the browser's "covered" error escaped the step, so the run kept no step log.
+    from addon_forge.browser_client import BrowserError
+    clock, sleep = fake_clock()
+    client = _boss_client([])
+
+    def covered(entry):
+        raise BrowserError("Game object 201873 is covered by the interface: RaidLedgerFrame")
+    client.use_object = covered
+    peer = loot_scenario.FixturePeer(tmp_path, Proc(), "Flobot", clock=clock, sleep=sleep, client=client)
+    (tmp_path / "cmd-001.done.json").write_text('{"result": "ok", "entry": 201873}')
+    assert peer.chest_open("gunship_armory") == "object_covered:RaidLedgerFrame"

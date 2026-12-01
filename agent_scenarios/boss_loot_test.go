@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -121,6 +122,16 @@ func bossKill(t *testing.T, bot *e2eharness.ScenarioBot, entry uint32, lootable 
 	return guid
 }
 
+// chestOffset is how far the chest stands from the character: a chest at its
+// feet stays in the middle of the screen, under an addon's window, wherever the
+// camera turns (live run 47a5809c3f0b); the opening spells reach 5 yards.
+const chestOffset = 3.5
+
+// chestSpot is where the chest goes: chestOffset yards east of (x, y).
+func chestSpot(x, y float32) (float32, float32) {
+	return x + chestOffset, y
+}
+
 // bossState keeps what boss_spawn placed, so boss_remove takes it away again.
 type bossState struct {
 	living map[uint32]uint64
@@ -164,7 +175,17 @@ func runBossCommand(t *testing.T, bot *e2eharness.ScenarioBot, data []byte, stat
 		revive()
 		return "ok", nil
 	case "chest_spawn":
-		if bot.SpawnGameObject(t, ids[0]) == 0 {
+		// The bot stands beside the character (the summon put them together): it steps
+		// a few yards aside, places the chest where it stands, and comes back.
+		x, y, _, _ := bot.Pos()
+		cx, cy := chestSpot(x, y)
+		_ = bot.World.SendGMCommand(".gm on")
+		_ = bot.World.SendGMCommand(fmt.Sprintf(".go xyz %.2f %.2f", cx, cy))
+		time.Sleep(1500 * time.Millisecond)
+		spawned := bot.SpawnGameObject(t, ids[0])
+		_ = bot.World.SendGMCommand(fmt.Sprintf(".go xyz %.2f %.2f", x, y))
+		time.Sleep(1000 * time.Millisecond)
+		if spawned == 0 {
 			return "chest_not_spawned", nil
 		}
 		// The bot steps out of GM mode so the chest is the client's to open.
