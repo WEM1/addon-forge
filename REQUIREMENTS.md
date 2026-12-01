@@ -458,7 +458,8 @@ Linux) was removed. The entries keep their IDs and history.
   `::test_command_files_survive_a_briefly_held_target`),
   `agent_scenarios/rename_test.go::TestStateFileSurvivesABrieflyHeldTarget`.
   Found 2026-12-01: run `5340b29bd823` ended as `infrastructure_error` with
-  "rename ... ready.json: Access is denied."*
+  "rename ... ready.json: Access is denied."; with the retry the same plan passed
+  live (run `494725f3f8a6`, 13 of 13 checks, 2026-12-01)*
 - **FR-10.15** The corpse that `master_loot` (and `boe_loot`) hands to the plan
   MUST hold no item at or above the master-loot threshold (uncommon) other
   than the fixture's item, so a plan's roll always lands on that item. The
@@ -538,8 +539,8 @@ Linux) was removed. The entries keep their IDs and history.
   realm, outside this repository)*
 - **FR-10.10** `agent capabilities` MUST be removed; `AGENTS.md` and the MCP
   tool list describe what an agent can do.
-  *TO BE REMOVED: decided 2026-10-20 (the command lists working features as
-  "in progress")*
+  *IMPLEMENTED (removed 2026-12-01): `test_agent_realm.py::test_agent_capabilities_is_gone`.
+  Decided 2026-10-20 (the command listed working features as "in progress")*
 - **FR-10.11** A plan MUST be able to put the graphical test character into
   one party with 1-4 peers with `"fixtures": ["party"]` and `"peers": 1-4` (the
   one fixture allowed with peers), so that party frames and party addons can

@@ -6,10 +6,12 @@ import pytest
 from addon_forge import agent_realm
 
 
-def test_capabilities_are_honest_about_not_yet_implemented():
-    data = agent_realm.capabilities()
-    assert "upstream_server_fixtures" in data["available"]
-    assert any("multi-player" in x for x in data["in_progress"])
+def test_agent_capabilities_is_gone():
+    """FR-10.10: AGENTS.md and the MCP tool list say what an agent can do."""
+    from addon_forge.cli import make_parser
+    assert not hasattr(agent_realm, "capabilities")
+    with pytest.raises(SystemExit):
+        make_parser().parse_args(["agent", "capabilities"])
 
 
 def test_unapproved_realm_scenario_never_invokes_docker(tmp_path, monkeypatch):

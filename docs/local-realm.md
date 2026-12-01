@@ -183,7 +183,6 @@ AzerothCore/AzerothGhost protocol tests. Preview (no changes):
 
 ```powershell
 cd F:\addon-forge
-.\.venv\Scripts\forge.exe agent capabilities
 .\.venv\Scripts\forge.exe agent realm-fixture create-character --realm-dir "E:/wow-azeroth-core/azerothcore-wotlk"
 ```
 
