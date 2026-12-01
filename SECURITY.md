@@ -65,10 +65,11 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   `forge mcp --allow-fixtures`). Without it, it MUST only preview. Over MCP
   no agent input may set a flag. A shell-capable agent can pass the CLI flags
   itself; it MUST do so only with the human's standing permission and an
-  announcement, and every approved live run is logged (T-001, OD-008,
-  FR-6.12; log not built).
+  announcement, and every approved live run is logged in
+  `.forge-runs/run-log.jsonl` beside the plan (T-001, OD-008, FR-6.12).
 - **Enforcement:** CLI adapter; MCP `Forge.forge_run_plan`;
-  `agent_workflow.run_plan`; `local_realm.setup`; `wowcontrol_build.setup`.
+  `agent_workflow.run_plan`; `browser_session.run_browser_session` (the run log);
+  `local_realm.setup`.
 - **Evidence:** REQUIREMENTS.md FR-6.1, FR-11.1, FR-11.5, FR-12.3; TB-7.
 - **Verification:** `test_agent_workflow.py::test_preview_does_not_mutate_or_open_wow`,
   `test_suite_tools.py::test_mcp_run_plan_requires_human_flag`,
@@ -171,7 +172,7 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   `package`, `require`, `dofile`, `loadfile`, `debug` or Python access, with
   an instruction budget (20,000,000 by default) and a 256 MB memory cap.
   Static checks MUST only compile Lua, never run it. Precompiled bytecode
-  files bypass this rule today (T-004); SC-025 closes that gap.
+  is refused (SC-025, T-004).
 - **Enforcement:** `headless/wow.lua` (sandbox), `headless.run_addon`;
   `lua51.syntax_error`.
 - **Evidence:** NFR-1.4; TB-2.
@@ -409,15 +410,16 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   `test_local_realm.py::test_compose_rejects_exposed_public_bindings`.
 
 **SC-025 - Source code only**
-- **Status:** PLANNED
+- **Status:** ACTIVE
 - **Rule:** Forge MUST refuse addon and spec files that hold precompiled Lua
   bytecode: `forge check` reports them as errors (so deploy refuses them), and
   the offline emulator does not load them.
 - **Enforcement:** `validate.check_addon`; `headless/wow.lua` file and spec
-  loaders (not built).
+  loaders (`loadSource`); `lua51.compile_chunk`.
 - **Evidence:** T-004; FR-2.9, FR-4.11.
-- **Verification:** a test addon whose `Core.lua` is a `string.dump` chunk
-  fails `forge check` and does not run in `forge spec`.
+- **Verification:** `test_offline.py::test_precompiled_bytecode_is_refused_by_check_and_spec`
+  (a `string.dump` chunk fails `forge check` and does not run in `forge spec`, as an
+  addon file and as a spec file).
 
 **SC-026 - Addons leave the test bridge alone**
 - **Status:** ACTIVE for `forge check` (FR-2.10); PLANNED for error

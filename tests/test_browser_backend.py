@@ -380,3 +380,54 @@ def test_enter_world_waits_for_the_character_list(tmp_path):
     waits = [what for name, what in calls if name == "wait"]
     assert "GetNumCharacters() > 0" in waits
     assert ("click", "CharSelectEnterWorldButton") in calls
+
+
+def _log_lines(tmp_path):
+    log = tmp_path / ".forge-runs" / "run-log.jsonl"
+    return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
+
+
+def test_every_approved_live_run_is_logged_with_its_entry_point_and_addon_hash(tmp_path):
+    """FR-6.12, SECURITY.md OD-008: one line per approved run; a preview writes nothing."""
+    from addon_forge.browser_session import addons_hash
+    cfg, plan = _plan(tmp_path)
+    run_browser_session(cfg, plan, credentials=CREDS.get, checkout=lambda _: "c0ffee")
+    assert _log_lines(tmp_path) == [], "a preview is not a live run"
+    result = run_browser_session(cfg, plan, approve=True, client_factory=_factory(), credentials=CREDS.get,
+                                 checkout=lambda _: "c0ffee")
+    first = _log_lines(tmp_path)[0]
+    assert first["entry"] == "cli" and first["plan"] == plan.name and first["status"] == result["status"] == "passed"
+    assert first["run_ids"][0] == result["run_id"] and first["client_commit"] == "c0ffee"
+    assert first["addons"] == ["ForgeExample"]
+    assert first["addons_sha256"] == addons_hash([tmp_path / "ForgeExample"])
+    assert "secret" not in json.dumps(first), "no credentials in the log"
+    # A changed addon file changes the hash; a spec file does not.
+    (tmp_path / "ForgeExample" / "tests").mkdir(exist_ok=True)
+    (tmp_path / "ForgeExample" / "tests" / "x.spec.lua").write_text("test('x', function() end)\n")
+    assert addons_hash([tmp_path / "ForgeExample"]) == first["addons_sha256"]
+    lua = next((tmp_path / "ForgeExample").glob("*.lua"))
+    lua.write_text(lua.read_text() + "\n-- changed\n")
+    assert addons_hash([tmp_path / "ForgeExample"]) != first["addons_sha256"]
+    # A run that fails before any client still counts, and so does an MCP run.
+    def broken(_):
+        raise BrowserError("checkout moved")
+    run_browser_session(cfg, plan, approve=True, client_factory=_factory(), credentials=CREDS.get,
+                        checkout=broken, entry="mcp")
+    second = _log_lines(tmp_path)[1]
+    assert second["entry"] == "mcp" and second["status"] == "infrastructure_error"
+    with pytest.raises(ValueError, match="entry point"):
+        run_browser_session(cfg, plan, approve=True, entry="shell")
+
+
+def test_mcp_and_release_runs_name_their_entry_point(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr("addon_forge.browser_session.run_browser_session",
+                        lambda cfg, plan, approve=False, entry="cli", **_: seen.append(entry) or {"status": "passed"})
+    from addon_forge import mcp_server
+    from addon_forge.agent_workflow import run_plan
+    from addon_forge.agent_session import run_session
+    cfg, plan = _plan(tmp_path)
+    run_plan(cfg, plan, approve=True)
+    run_session(cfg, plan, approve=True, entry="release")
+    assert seen == ["cli", "release"]
+    assert "run-log.jsonl" in next(t["description"] for t in mcp_server.TOOLS if t["name"] == "forge_run_plan")

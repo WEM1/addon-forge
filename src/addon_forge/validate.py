@@ -181,6 +181,10 @@ def check_addon(directory: Path) -> list[Diagnostic]:
             diagnostics.append(Diagnostic("error", f"Symlink not allowed: {rel}"))
             continue
         source = lua.read_bytes().removeprefix(b"\xef\xbb\xbf")
+        if source.startswith(b"\x1bLua"):
+            # Bytecode skips the parser and the offline sandbox (FR-2.9, SECURITY.md SC-025).
+            diagnostics.append(Diagnostic("error", f"{rel} is precompiled Lua bytecode, not source"))
+            continue
         error = syntax_error(source, rel)
         if error:
             diagnostics.append(Diagnostic("error", f"Lua 5.1 syntax: {error}"))

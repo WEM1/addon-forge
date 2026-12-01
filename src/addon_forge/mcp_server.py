@@ -43,12 +43,12 @@ TOOLS = [
      "inputSchema": {"type": "object", "required": ["names"], "properties": {
          "names": {"type": "array", "items": {"type": "string"}, "maxItems": 50}}}},
     {"name": "forge_plan_preview", "description": "Validate an acceptance plan and list the operations a "
-     "real-client run would perform. No side effects.",
+     "live run would perform. No side effects.",
      "inputSchema": {"type": "object", "required": ["plan"], "properties": {
          "plan": {"type": "string", "description": "Plan file name under projects/, e.g. MyAddon-acceptance.json"}}}},
-    {"name": "forge_run_plan", "description": "Run the plan against the real test client: static + offline "
-     "gates, deploy, fixtures, bridge suite, independent checks. Only works when the human started the "
-     "server with --allow-fixtures and the test client is logged in.",
+    {"name": "forge_run_plan", "description": "Run the plan live in the headless browser client: static + "
+     "offline gates, staging, fixtures, steps, bridge suite, independent checks. Only works when the human "
+     "started the server with --allow-fixtures; every run is logged in .forge-runs/run-log.jsonl.",
      "inputSchema": {"type": "object", "required": ["plan"], "properties": {"plan": {"type": "string"}}}},
 ]
 
@@ -101,7 +101,7 @@ class Forge:
                              "--approve-fixtures' yourself)."}
         from .agent_workflow import run_plan
         from .config import load_config
-        return run_plan(load_config(self.config), self._inside(plan, suffix=".json"), approve=True)
+        return run_plan(load_config(self.config), self._inside(plan, suffix=".json"), approve=True, entry="mcp")
 
 
 def _reply(msg_id, result=None, error=None):
