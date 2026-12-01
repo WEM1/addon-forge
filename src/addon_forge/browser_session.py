@@ -259,8 +259,9 @@ def _judge(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ..
 
 
 def _evidence(client: BrowserClient, evidence_dir: Path, run_id: str, pages: dict[str, str]) -> dict:
-    """End screenshots and the client's Lua errors (FR-16.7); evidence never decides the outcome."""
-    found: dict = {"screenshots": [], "client_errors": {}}
+    """End screenshots, the client's Lua errors, its UI messages and its loot packets (FR-16.7);
+    evidence never decides the outcome."""
+    found: dict = {"screenshots": [], "client_errors": {}, "client_messages": {}, "loot_packets": {}}
     for slot, page in pages.items():
         suffix = "" if slot == "main" else "-" + slot
         try:
@@ -270,5 +271,12 @@ def _evidence(client: BrowserClient, evidence_dir: Path, run_id: str, pages: dic
         try:
             found["client_errors"][slot] = client.errors(page=page)
         except BrowserError:
+            pass
+        try:
+            # The client's log filter matches plain text: one call per message kind.
+            found["client_messages"][slot] = [*client.log("events", "UI_ERROR_MESSAGE", page=page),
+                                              *client.log("events", "UI_INFO_MESSAGE", page=page)]
+            found["loot_packets"][slot] = client.log("packets", "LOOT", page=page)
+        except (BrowserError, AttributeError):
             pass
     return found

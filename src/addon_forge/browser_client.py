@@ -31,7 +31,8 @@ from pathlib import Path
 # change, like the WoWControlSDK pin.
 PINNED_COMMIT = "c7f23aba5891275141370779f9717483a4c21de9"
 # The automation commands Forge sends (SC-027); `lua` carries only fixed templates.
-COMMANDS = frozenset({"state", "lua", "click", "wait", "errors", "screenshot", "key", "camera", "click-unit"})
+COMMANDS = frozenset({"state", "lua", "click", "wait", "errors", "events", "packets", "screenshot", "key", "camera",
+                      "click-unit"})
 LOOPBACK = "127.0.0.1"
 NOT_IMPLEMENTED = "is not implemented in wotlk-client"
 
@@ -281,6 +282,13 @@ class BrowserClient:
         unit = format(int(guid, 16), "x")
         self.command("camera", {"at": unit, "face": True}, page=page)
         self.command("click-unit", {"target": unit, "button": "RightButton"}, page=page)
+
+    def log(self, kind: str, match: str, *, page: str = "1") -> list:
+        """The client's own event or packet log entries whose name matches (read-only evidence)."""
+        if kind not in ("events", "packets"):
+            raise ValueError(f"No client log {kind!r}")
+        result = self.command(kind, {"match": match, "limit": 200}, page=page)
+        return list(result.get("entries", [])) if isinstance(result, dict) else []
 
     def errors(self, *, page: str = "1") -> list:
         result = self.command("errors", page=page)

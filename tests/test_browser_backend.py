@@ -338,3 +338,17 @@ def test_a_client_gap_only_in_the_client_log_still_ends_as_infrastructure_error(
                                  credentials=CREDS.get, checkout=lambda _: "c0ffee")
     assert result["status"] == "infrastructure_error"
     assert "SendAddonMessage" in result["error"] and "GetFoo" not in result["error"]
+
+
+def test_evidence_keeps_the_clients_ui_messages_and_loot_packets(tmp_path):
+    from addon_forge.browser_session import _evidence
+    asked = []
+
+    class Logging(FakeClient):
+        def log(self, kind, match, *, page="1"):
+            asked.append((kind, match))
+            return [{"event": match, "args": ["Ihr habt keinen Platz"]}] if kind == "events" else [{"name": "SMSG_LOOT_RESPONSE"}]
+    client = Logging(run_dir=tmp_path)
+    found = _evidence(client, tmp_path, "r1", {"main": "1"})
+    assert asked == [("events", "UI_ERROR_MESSAGE"), ("events", "UI_INFO_MESSAGE"), ("packets", "LOOT")]
+    assert len(found["client_messages"]["main"]) == 2 and found["loot_packets"]["main"] == [{"name": "SMSG_LOOT_RESPONSE"}]
