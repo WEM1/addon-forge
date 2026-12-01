@@ -73,7 +73,7 @@ right click on it (`camera` to the unit, then `click-unit`). A call to a client 
 | Session: start, login, enter world, steps, bridge suite, judgement, logout, cleanup (FR-16.4, FR-16.6, FR-16.7, FR-16.9) | `tests/test_browser_backend.py` (a fake client) | Yes: session `1870879b8c96`, `RaidLedger-window-acceptance.json` passed (13 steps, 8 checks); slash, paste, click, wait, screenshot. `hardware_click` live in session `4ec97d9f0f60`; `roll` not yet |
 | Two clients (`member`) (FR-16.10) | fake client | Yes: session `4ec97d9f0f60` (`RaidLedger-calendar-acceptance.json`; it failed correctly: the plan's raid date 25.11.2026 has passed, so RaidLedger refuses the calendar event) |
 | `forge browser setup` (FR-16.11) | preview and refusal only | Yes: 2026-12-01, ready |
-| Realm fixtures and `peer_*` steps (FR-16.6) | `tests/test_browser_backend.py` (a fake fixture) | Not yet |
+| Realm fixtures and `peer_*` steps (FR-16.6) | `tests/test_browser_backend.py` (a fake fixture) | `master_loot`: yes, session `14760d04920b` passed `RaidLedger-acceptance.json` (20 of 20). `raid_lead`, `boe_loot`, `peer_*` steps: not yet |
 | Release runs on this backend only (FR-16.12) | `tests/test_browser_backend.py` | No release run yet |
 | Windows (NFR-1.13) | | Yes |
 | Linux and macOS (NFR-1.13) | Forge's tests run there | Never run |

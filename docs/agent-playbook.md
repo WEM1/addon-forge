@@ -257,6 +257,13 @@ guild (README "Releasing an addon", REQUIREMENTS.md FR-15):
   errors, one per file.
 - A fresh wotlk-client checkout compiles on the first page load; Forge warms
   the web server before Chromium opens the page.
+- RaidLedger's main plan with the `master_loot` fixture passed in the browser
+  (session `14760d04920b`, 20 of 20) after wotlk-client gained: TargetUnit by
+  name (the fixture targets its corpse by name), `RegisterAllEvents` (the
+  bridge's event counts), script errors through `seterrorhandler` (the
+  bridge's error capture) and `SendAddonMessage`. A check that passes with
+  an empty event list or no captured errors can hide such a client gap: read
+  `client_errors` in the result too.
 
 ## Offline emulation vs. the client (decompiled 12340 client)
 
