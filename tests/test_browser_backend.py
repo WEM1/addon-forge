@@ -431,3 +431,44 @@ def test_mcp_and_release_runs_name_their_entry_point(tmp_path, monkeypatch):
     run_session(cfg, plan, approve=True, entry="release")
     assert seen == ["cli", "release"]
     assert "run-log.jsonl" in next(t["description"] for t in mcp_server.TOOLS if t["name"] == "forge_run_plan")
+
+
+def test_session_time_limit_follows_the_plan():
+    """FR-16.14: 240 s plus the plan's waits; lord_marrowgar 600 s until measured."""
+    from addon_forge.browser_session import session_limit
+    assert session_limit({"steps": []}) == 240
+    assert session_limit({"steps": [{"type": "wait", "value": 60}, {"type": "slash", "value": "/x"},
+                                    {"type": "wait", "value": 120}]}) == 420
+    assert session_limit({"fixtures": ["lord_marrowgar"], "steps": [{"type": "wait", "value": 60}]}) == 600
+
+
+class HangingClient(FakeClient):
+    """Hangs on entering the world until something closes it; the killed call then fails on its own."""
+
+    def __init__(self, **kwargs):
+        import threading
+        super().__init__(**kwargs)
+        self.killed = threading.Event()
+
+    def close(self):
+        self.killed.set()
+
+    def enter_world(self, character, *, page="1"):
+        assert self.killed.wait(10), "the watchdog never closed the client"
+        raise OSError("pipe closed")   # the follow-on error a killed process gives
+
+
+def test_a_hung_session_ends_at_its_time_limit_with_the_running_stage(tmp_path):
+    """FR-16.14, NFR-1.5: the time limit wins over the killed call's own error, and is logged."""
+    cfg, plan = _plan(tmp_path)
+    result = run_browser_session(cfg, plan, approve=True, client_factory=lambda **kw: HangingClient(**kw),
+                                 credentials=CREDS.get, checkout=lambda _: "c0ffee", time_limit=0.2)
+    assert result["status"] == "infrastructure_error" and result["stage"] == "login"
+    assert result["error"] == "session time limit (0.2 s) exceeded"
+    saved = json.loads((tmp_path / ".forge-runs" / f"{result['run_id']}.json").read_text(encoding="utf-8"))
+    assert saved["error"] == result["error"]
+    log = (tmp_path / ".forge-runs" / "run-log.jsonl").read_text(encoding="utf-8").splitlines()
+    assert json.loads(log[-1])["status"] == "infrastructure_error"
+    # A session that finishes in time is untouched by the watchdog.
+    assert run_browser_session(cfg, plan, approve=True, client_factory=_factory(), credentials=CREDS.get,
+                               checkout=lambda _: "c0ffee", time_limit=30)["status"] == "passed"

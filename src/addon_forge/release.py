@@ -207,6 +207,10 @@ def release(cfg: Config, addon: Path, *, approve: bool = False, session=None, sy
         plan_results.append({"plan": plan.name, "status": outcome.get("status"), **_summary(outcome)})
         if outcome.get("status") != PASSED:
             failed.append(plan.name)
+        if outcome.get("status") == "infrastructure_error":
+            # A broken client or realm would fail every later plan the same way (FR-15.2).
+            result["not_run"] = [p.name for p in plans[plans.index(plan) + 1:]]
+            break
     result["plan_results"] = plan_results
     if failed:
         return {"status": "failed", **result, "failed_plans": failed}

@@ -311,3 +311,15 @@ def test_released_files_carry_no_carriage_return(tmp_path):
         assert b"\r" not in stored(addons, f"release/Demo-2.0.0:Demo/{name}"), name
         assert b"\r" not in seen[name], name
     assert b"\r" not in stored(website, "addons/Demo-2.0.0:internal/addons/bundle/Demo/Core.lua")
+
+
+def test_the_release_stops_at_the_first_infrastructure_error(tmp_path):
+    """FR-15.2: a broken client or realm would fail every later plan; a failed plan does not stop it."""
+    addon, addons, _ = setup(tmp_path, with_website=False)
+    sessions = Sessions({"Demo-acceptance.json": "infrastructure_error"})
+    result = release.release(cfg(tmp_path, addons), addon, approve=True, session=sessions)
+    assert result["status"] == "failed" and sessions.ran == ["Demo-acceptance.json"]
+    assert result["not_run"] == ["Demo-two-acceptance.json"]
+    sessions = Sessions({"Demo-acceptance.json": "failed"})
+    result = release.release(cfg(tmp_path, addons), addon, approve=True, session=sessions)
+    assert sessions.ran == ["Demo-acceptance.json", "Demo-two-acceptance.json"] and "not_run" not in result
