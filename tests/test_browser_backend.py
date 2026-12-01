@@ -352,3 +352,28 @@ def test_evidence_keeps_the_clients_ui_messages_and_loot_packets(tmp_path):
     found = _evidence(client, tmp_path, "r1", {"main": "1"})
     assert asked == [("events", "UI_ERROR_MESSAGE"), ("events", "UI_INFO_MESSAGE"), ("packets", "LOOT")]
     assert len(found["client_messages"]["main"]) == 2 and found["loot_packets"]["main"] == [{"name": "SMSG_LOOT_RESPONSE"}]
+
+
+def test_enter_world_waits_for_the_character_list(tmp_path):
+    """Character select may show before the list arrives: Forge waits for it, then enters."""
+    from addon_forge.browser_client import BrowserClient
+    client = BrowserClient(client_dir=tmp_path, client_files=tmp_path, run_dir=tmp_path, realm=(1, 2), logins={})
+    calls, listed = [], {"n": 0}
+
+    def command(name, args=None, *, page="1", timeout=30):
+        calls.append((name, (args or {}).get("lua") or (args or {}).get("code") or (args or {}).get("target")))
+        if name == "wait":
+            if args["lua"] == "GetNumCharacters() > 0":
+                listed["n"] = 1
+            return {"ok": True}
+        if name == "state":
+            return {"screen": "charselect"}
+        if name == "lua":
+            return {"ok": True, "values": ["Test" if listed["n"] else ""]}
+        return None
+
+    client.command = command
+    client.enter_world("Test")
+    waits = [what for name, what in calls if name == "wait"]
+    assert "GetNumCharacters() > 0" in waits
+    assert ("click", "CharSelectEnterWorldButton") in calls

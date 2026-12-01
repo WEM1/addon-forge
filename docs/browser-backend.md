@@ -89,7 +89,7 @@ First pass (wotlk-client `dcd76e0`): 24 of 31 passed. After four client fixes
 
 | Plan | Result | Cause |
 |---|---|---|
-| `RaidLedger-calendar-acceptance.json` | failed, 7/16 | The plan's raid date (25.11.2026) has passed (PR #89 moves it); wotlk-client has no calendar functions yet |
+| `RaidLedger-calendar-acceptance.json` | passed, 16/16 (`585eddf22fb6`, with PR #89's date 24.11.2027) | wotlk-client `ff0624f` added the calendar (events, invites, the server's event list); the plan file on this branch still has the expired 25.11.2026 date until PR #89 merges |
 | `RaidLedger-boe-popup-acceptance.json` | passed, 15/15 (`0480c30b93f3`) | Earlier failures: `GiveMasterLoot` used row - 1 as the loot slot (fixed in wotlk-client), then the test character's bags were full from fixture runs (FR-10.18: the fixture now removes its own items) |
 
 None of the failures so far was a RaidLedger or RaidWishlist bug: each one was

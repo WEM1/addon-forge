@@ -29,7 +29,7 @@ from pathlib import Path
 
 # The wotlk-client commit Forge drives (FR-16.1). Changing it is an explicit
 # change, like the WoWControlSDK pin.
-PINNED_COMMIT = "c7f23aba5891275141370779f9717483a4c21de9"
+PINNED_COMMIT = "ff0624fa128827a8778a0fb275d473dea79e1cc5"
 # The automation commands Forge sends (SC-027); `lua` carries only fixed templates.
 COMMANDS = frozenset({"state", "lua", "click", "wait", "errors", "events", "packets", "screenshot", "key", "camera",
                       "click-unit"})
@@ -253,6 +253,9 @@ class BrowserClient:
             raise BrowserError(f"Page {page} reached neither character select nor the world")
         state = self.command("state", page=page)
         if not (isinstance(state, dict) and state.get("screen") == "world"):
+            # Character select can show before the server's character list arrives (run da0297c3367e
+            # read an empty list): give the list a moment; an empty account still fails below.
+            self.wait_lua("GetNumCharacters() > 0", page=page, timeout=15)
             names = self.lua("local t = {} for i = 1, GetNumCharacters() do t[i] = (GetCharacterInfo(i)) end "
                              "return table.concat(t, ',')", page=page)
             if names != character:
