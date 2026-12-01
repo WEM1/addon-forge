@@ -458,7 +458,8 @@ Linux) was removed. The entries keep their IDs and history.
   `::test_command_files_survive_a_briefly_held_target`),
   `agent_scenarios/rename_test.go::TestStateFileSurvivesABrieflyHeldTarget`.
   Found 2026-12-01: run `5340b29bd823` ended as `infrastructure_error` with
-  "rename ... ready.json: Access is denied."*
+  "rename ... ready.json: Access is denied."; with the retry the same plan passed
+  live (run `494725f3f8a6`, 13 of 13 checks, 2026-12-01)*
 - **FR-10.15** The corpse that `master_loot` (and `boe_loot`) hands to the plan
   MUST hold no item at or above the master-loot threshold (uncommon) other
   than the fixture's item, so a plan's roll always lands on that item. The

@@ -415,7 +415,10 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   command.
 - **Evidence:** OD-005; ARCHITECTURE.md AQ-3.
 - **Verification:** `test_local_realm.py::test_compose_refuses_a_published_soap_port_even_on_loopback`, `::test_soap_override_keeps_the_users_own_settings`, `::test_soap_override_is_created_or_refused_never_guessed`, `::test_start_adds_the_override_only_with_approval`; `docker compose config` on the owner's realm
-  files with the override resolved without port 7878 (2026-12-01).
+  files with the override resolved without port 7878 (2026-12-01); live: `forge
+  local-realm start --approve-local-setup` added the override to the owner's
+  realm, which then published only 127.0.0.1:8085 for the worldserver, with
+  mod-ale loaded (2026-12-01).
 
 **SC-025 - Source code only**
 - **Status:** ACTIVE
