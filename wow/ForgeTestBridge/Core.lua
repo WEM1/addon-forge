@@ -5,11 +5,13 @@ local Bridge = ForgeTestBridge
 Bridge.tests = Bridge.tests or {}
 Bridge.errors = Bridge.errors or {}
 Bridge.errorCounts = Bridge.errorCounts or {}
+Bridge.errorSources = Bridge.errorSources or {}
 local MAX_UNIQUE_ERRORS = 50
 
 -- A handler error can repeat every frame; keep each distinct message once with
 -- a count so the report stays small and keeps its chat/event evidence.
-local function recordError(message)
+-- `source` is the addon whose code raised it, read from the stack (FR-6.13).
+local function recordError(message, source)
     local text = string.sub(tostring(message), 1, 400)
     local counts = Bridge.errorCounts
     if counts[text] then
@@ -17,11 +19,30 @@ local function recordError(message)
     elseif #Bridge.errors < MAX_UNIQUE_ERRORS then
         counts[text] = 1
         table.insert(Bridge.errors, text)
+        Bridge.errorSources[text] = source
     else
         Bridge.errorsDropped = (Bridge.errorsDropped or 0) + 1
     end
 end
-Bridge.version = 3
+Bridge.version = 4
+
+-- The addon whose code raised an error: the first Interface\AddOns\<Name>\ frame on the stack that
+-- is not this bridge, preferring an addon over Blizzard's load-on-demand ones (Blizzard_*), whose code
+-- an addon may have called. The message text is not used: an addon can write any file name into it.
+local function errorSource(stack)
+    local blizzard
+    for name in string.gmatch(stack or "", "[Ii]nterface[\\/][Aa]dd[Oo]ns[\\/]([^\\/:\n]+)[\\/]") do
+        if name ~= "ForgeTestBridge" then
+            if string.find(name, "^Blizzard_") then
+                blizzard = blizzard or name
+            else
+                return name
+            end
+        end
+    end
+    return blizzard
+end
+Bridge.errorSource = errorSource
 
 local function stringify(value)
     if type(value) == "string" then return value end
@@ -147,7 +168,7 @@ end
 local function runSuite(suite, runId, paths)
     local entries = Bridge.tests[suite] or {}
     local report = {
-        schemaVersion = 3,
+        schemaVersion = 4,
         bridgeVersion = Bridge.version,
         runId = runId,
         suite = suite,
@@ -169,6 +190,8 @@ local function runSuite(suite, runId, paths)
         table.insert(report.errors, err)
     end
     report.errorCounts = Bridge.errorCounts
+    -- Never shed for size: the judge attributes errors by it (FR-6.13); at most 50 short entries.
+    report.errorSources = Bridge.errorSources
     report.errorsDropped = Bridge.errorsDropped
     local ok, observed = pcall(forgeSnapshot)
     if ok then
@@ -214,7 +237,9 @@ local function installErrorHandler()
     local previous = geterrorhandler()
     Bridge.handlerInstalled = true
     seterrorhandler(function(message)
-        recordError(stringify(message))
+        -- The client runs this before the stack unwinds (Wow.exe 0x819730), so it shows the raiser.
+        local stack = type(debugstack) == "function" and debugstack(2) or nil
+        recordError(stringify(message), errorSource(stack))
         if type(previous) == "function" then pcall(previous, message) end
     end)
 end

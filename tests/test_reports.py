@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from addon_forge.reports import parse_report, ReportParseError
 
@@ -57,7 +59,14 @@ def test_bridge_source_contains_telemetry_contract():
     from pathlib import Path
     source = (Path(__file__).resolve().parents[1] / "wow" /
               "ForgeTestBridge" / "Core.lua").read_text(encoding="utf-8")
-    assert "schemaVersion = 3" in source
+    assert "schemaVersion = 4" in source
     assert "function Bridge:RunJSON" in source
     assert "report.snapshot = observed" in source
     assert "function Bridge:RegisterFrame" in source
+
+
+def test_the_bridge_passes_its_own_offline_spec():
+    """The bridge's report contract (FR-8.2) and error sources (FR-6.13), checked in every test run."""
+    from addon_forge.headless import run_specs
+    result = run_specs(Path(__file__).resolve().parents[1] / "wow" / "ForgeTestBridge")
+    assert result["status"] == "passed", result

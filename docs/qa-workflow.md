@@ -17,7 +17,7 @@
 - **Offline harness:** `forge check` (embedded Lua 5.1, bytecode API checks)
   and `forge spec` (headless 3.3.5a emulation) run in under a second without
   a client and gate every live run.
-- **ForgeTestBridge (v3):** a development-only, Lua 5.1 / Interface 30300 addon
+- **ForgeTestBridge (v4):** a development-only, Lua 5.1 / Interface 30300 addon
   staged into the browser client for each run; captures live UI state, chat,
   event counts, watched SavedVariables paths and Lua errors using 3.3.5a APIs,
   and returns the report as JSON through the client's automation command.
@@ -128,7 +128,7 @@ client itself:
 
 The first command is a **read-only preview**. The approved command checks
 sources, runs the offline specs, deploys the addon and bridge, runs a
-correlated in-game smoke suite, receives the bridge v3 report, and evaluates
+correlated in-game smoke suite, receives the bridge v4 report, and evaluates
 the independent JSON checks. The approval flag also authorizes server fixture
 mutations when `peers > 0`. It doesn't automatically turn on a disabled
 addon or restart an already-running WoW process.
@@ -261,7 +261,7 @@ evidence, not a substitute for independent assertions.
 
 | Symptom | Check / action |
 | --- | --- |
-| `ForgeTestBridge v3 is not loaded` | Check that the session staged the bridge (`.forge-runs/browser/<run>/addons`) and the client log |
+| `ForgeTestBridge v4 is not loaded` | Check that the session staged the bridge (`.forge-runs/browser/<run>/addons`) and the client log |
 | Offline stage fails in `run-plan` | Run `forge spec projects\Addon`; fix the addon (or stub an un-emulated API in the spec), never delete the check |
 | Warden preflight error | Check the local-only Docker override and actual worldserver logs |
 | Wrong Go version | Run `go version` **inside** AzerothCore's `e2e` folder with `GOTOOLCHAIN=auto` |
