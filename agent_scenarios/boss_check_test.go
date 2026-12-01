@@ -1,0 +1,40 @@
+package main
+
+import "testing"
+
+// TestBossActionsSpawnOnlyFixedEntries needs no realm (FR-10.19, SC-014): a
+// plan's name maps to the fixture's own IDs, and nothing else is spawned.
+func TestBossActionsSpawnOnlyFixedEntries(t *testing.T) {
+	cases := []struct {
+		cmd    bossCommand
+		ids    []uint32
+		reason string
+	}{
+		{bossCommand{Action: "boss_kill", Name: "blood_prince_council"}, []uint32{37972, 37973, 37970}, ""},
+		{bossCommand{Action: "boss_kill", Name: "lord_marrowgar"}, []uint32{36612}, ""},
+		{bossCommand{Action: "boss_kill", Name: "36612"}, nil, "unknown_boss"},
+		{bossCommand{Action: "boss_spawn", Name: "gunship_battle", Faction: "Alliance"}, []uint32{36948}, ""},
+		{bossCommand{Action: "boss_spawn", Name: "gunship_battle", Faction: "Horde"}, []uint32{36939}, ""},
+		{bossCommand{Action: "boss_spawn", Name: "gunship_battle", Faction: ".npc add 1"}, nil, "bad_faction"},
+		{bossCommand{Action: "chest_spawn", Name: "gunship_armory", Faction: "Alliance"}, []uint32{201873}, ""},
+		{bossCommand{Action: "chest_spawn", Name: "gunship_armory", Faction: "Horde"}, []uint32{202178}, ""},
+		{bossCommand{Action: "chest_spawn", Name: "deathbringers_cache", Faction: "Horde"}, []uint32{202239}, ""},
+		{bossCommand{Action: "chest_spawn", Name: "dreamwalker_cache", Faction: "Alliance"}, []uint32{201959}, ""},
+		{bossCommand{Action: "chest_spawn", Name: "201959", Faction: "Alliance"}, nil, "unknown_chest"},
+		{bossCommand{Action: "gobject_add", Name: "dreamwalker_cache"}, nil, "unknown_action"},
+	}
+	for _, c := range cases {
+		ids, reason := bossEntries(c.cmd)
+		if reason != c.reason || len(ids) != len(c.ids) {
+			t.Fatalf("%+v: got %v %q, want %v %q", c.cmd, ids, reason, c.ids, c.reason)
+		}
+		for i := range ids {
+			if ids[i] != c.ids[i] {
+				t.Fatalf("%+v: got %v, want %v", c.cmd, ids, c.ids)
+			}
+		}
+	}
+	if !isBossAction([]byte(`{"action":"chest_spawn","name":"gunship_armory"}`)) || isBossAction([]byte(`{"action":"roll"}`)) {
+		t.Fatal("boss actions must be told apart from the peer actions")
+	}
+}

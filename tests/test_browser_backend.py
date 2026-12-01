@@ -121,8 +121,8 @@ def test_master_loot_runs_on_the_browser_with_its_own_client_and_bot(tmp_path, m
             return "ok"
 
     @contextmanager
-    def fixture(cfg, *, character, output, member=None, lead=False, boe=False, client=None):
-        seen.update(character=character, lead=lead, boe=boe, client=client)
+    def fixture(cfg, *, character, output, member=None, lead=False, boe=False, boss=False, client=None):
+        seen.update(character=character, lead=lead, boe=boe, boss=boss, client=client)
         yield {"item": 20513, "peer": Bot()}
     monkeypatch.setattr(loot_scenario, "master_loot_fixture", fixture)
     cfg, plan = _plan(tmp_path, fixtures=["master_loot", "raid_lead"], steps=[{"type": "peer_roll", "value": [1, 100]}])
@@ -131,7 +131,7 @@ def test_master_loot_runs_on_the_browser_with_its_own_client_and_bot(tmp_path, m
     result = run_browser_session(cfg, plan, approve=True, client_factory=_factory(),
                                  credentials=CREDS.get, checkout=lambda _: "c0ffee")
     assert result["status"] == "passed", result
-    assert seen["character"] == "Forgechar" and seen["lead"] is True and seen["boe"] is False
+    assert seen["character"] == "Forgechar" and seen["lead"] is True and seen["boe"] is False and seen["boss"] is False
     # The browser's own fixture client: Lua through the page, no Windows key presses.
     client = seen["client"]
     assert callable(client.interact)
@@ -440,6 +440,10 @@ def test_session_time_limit_follows_the_plan():
     assert session_limit({"steps": [{"type": "wait", "value": 60}, {"type": "slash", "value": "/x"},
                                     {"type": "wait", "value": 120}]}) == 420
     assert session_limit({"fixtures": ["lord_marrowgar"], "steps": [{"type": "wait", "value": 60}]}) == 600
+    # FR-10.19: 45 s for each boss_loot step.
+    assert session_limit({"fixtures": ["master_loot", "boss_loot"], "steps": [
+        {"type": "boss_kill", "value": "rotface"}, {"type": "boss_target", "value": "gunship_battle"},
+        {"type": "chest_open", "value": "gunship_armory"}, {"type": "wait", "value": 5}]}) == 240 + 5 + 3 * 45
 
 
 class HangingClient(FakeClient):

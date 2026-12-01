@@ -253,3 +253,69 @@ def test_command_files_survive_a_briefly_held_target(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "replace", lambda self, target: (_ for _ in ()).throw(PermissionError(5, "x")))
     with pytest.raises(PermissionError):
         loot_scenario.replace_retrying(tmp, tmp_path / "cmd-002.json", clock=clock, sleep=sleep)
+
+
+def _boss_client(calls, *, faction="Alliance", target=1, loot=3):
+    """A graphical client for the boss_loot steps: records the Lua and the object clicks."""
+    def rpc(method, params, expected_pid=None):
+        code = params["code"]
+        calls.append(code)
+        if "UnitFactionGroup" in code:
+            return {"ok": True, "result": faction}
+        if code.startswith("TargetUnit("):
+            return {"ok": True, "result": target}
+        if code == loot_scenario.LOOT_OPEN_CODE:
+            return {"ok": True, "result": loot}
+        return {"ok": True, "result": True}
+    return SimpleNamespace(rpc=rpc, pid=7, interact=lambda: calls.append("interact"),
+                           use_object=lambda entry: calls.append(f"use_object {entry}"))
+
+
+def test_boss_loot_steps_drive_the_bot_and_the_client_together(tmp_path):
+    # FR-10.19: the bot spawns by name; the client opens the corpse, targets the boss, opens the chest.
+    clock, sleep = fake_clock()
+    calls = []
+    peer = loot_scenario.FixturePeer(tmp_path, Proc(), "Flobot", clock=clock, sleep=sleep, client=_boss_client(calls))
+    answers = [{"result": "ok", "names": ["Lord Mark'gar", "Lord Marrowgar"]},
+               {"result": "ok", "names": ["Muradin Bronzebart", "Muradin Bronzebeard"]}, {"result": "ok"},
+               {"result": "ok", "entry": 201873}]
+    for number, answer in enumerate(answers, 1):
+        (tmp_path / f"cmd-{number:03d}.done.json").write_text(json.dumps(answer))
+    assert peer.boss_kill("lord_marrowgar") == "ok"
+    assert json.loads((tmp_path / "cmd-001.json").read_text()) == {"action": "boss_kill", "name": "lord_marrowgar"}
+    assert any(c.startswith("TargetUnit(\"Lord Mark'gar\")") for c in calls), "the localized corpse name first"
+    assert peer.boss_target("gunship_battle") == "ok"
+    assert json.loads((tmp_path / "cmd-002.json").read_text()) == {"action": "boss_spawn", "name": "gunship_battle",
+                                                                   "faction": "Alliance"}
+    assert json.loads((tmp_path / "cmd-003.json").read_text())["action"] == "boss_remove"
+    assert peer.chest_open("gunship_armory") == "ok"
+    assert json.loads((tmp_path / "cmd-004.json").read_text()) == {"action": "chest_spawn", "name": "gunship_armory",
+                                                                   "faction": "Alliance"}
+    assert "use_object 201873" in calls
+
+
+def test_boss_loot_steps_take_only_fixed_names_and_say_what_failed(tmp_path):
+    clock, sleep = fake_clock()
+    calls = []
+    peer = loot_scenario.FixturePeer(tmp_path, Proc(), "Flobot", clock=clock, sleep=sleep,
+                                     client=_boss_client(calls, loot=0))
+    for method, bad in (("boss_kill", "36612"), ("boss_target", ".npc add 1"), ("chest_open", "201959")):
+        with pytest.raises(ValueError):
+            getattr(peer, method)(bad)
+    assert not (tmp_path / "cmd-001.json").exists(), "nothing reaches the bot"
+    (tmp_path / "cmd-001.done.json").write_text('{"result": "ok", "entry": "201959; .gm on"}')
+    assert peer.chest_open("dreamwalker_cache") == "bad_entry"
+    (tmp_path / "cmd-002.done.json").write_text('{"result": "ok", "entry": 201959}')
+    assert peer.chest_open("dreamwalker_cache") == "loot_not_opened"
+    (tmp_path / "cmd-003.done.json").write_text('{"result": "unknown_chest"}')
+    assert peer.chest_open("dreamwalker_cache") == "unknown_chest"
+    no_faction = loot_scenario.FixturePeer(tmp_path / "x", Proc(), "Flobot", clock=clock, sleep=sleep,
+                                           client=_boss_client([], faction="Neutral"))
+    assert no_faction.boss_target("valithria_dreamwalker") == "no_faction"
+
+
+def test_boss_loot_fixture_plan_names_its_changes():
+    plan = loot_scenario.fixture_plan(boss=True)
+    text = " ".join(plan["changes"])
+    assert plan["fixture"] == "boss_loot" and "boss_kill" in text and "chest_open" in text
+    assert "Crimson Templar" not in text and "at most 8 kills" not in text

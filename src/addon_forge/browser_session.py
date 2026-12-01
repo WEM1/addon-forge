@@ -23,8 +23,9 @@ from .scenario_plan import evaluate, load_plan, slash_commands, watch_paths
 from .validate import check_addon, is_valid
 
 # Steps and fixtures the browser backend performs; peers and the SDK observer it does not.
-STEPS = {"slash", "roll", "wait", "click", "hardware_click", "paste", "screenshot", "peer_roll", "peer_trade", "peer_say"}
-FIXTURES = {"master_loot", "raid_lead", "boe_loot"}
+STEPS = {"slash", "roll", "wait", "click", "hardware_click", "paste", "screenshot", "peer_roll", "peer_trade", "peer_say",
+         "boss_kill", "boss_target", "chest_open"}
+FIXTURES = {"master_loot", "raid_lead", "boe_loot", "boss_loot"}
 PAGES = {"main": "1", "member": "2"}
 
 
@@ -129,13 +130,17 @@ def _log_run(plan_path: Path, entry: str, addons: list[Path], result: dict, star
 
 # FR-16.14: a session's time limit, counted from the start of the browser client.
 SESSION_BASE_SECONDS = 240
-MARROWGAR_SECONDS = 600   # TO BE DECIDED after one measured browser run of a lord_marrowgar plan
+MARROWGAR_SECONDS = 600
+BOSS_STEP_SECONDS = 45   # TO BE DECIDED after one measured browser run of a lord_marrowgar plan
 
 
 def session_limit(plan: dict) -> float:
     if "lord_marrowgar" in plan.get("fixtures", []):
         return MARROWGAR_SECONDS
-    return SESSION_BASE_SECONDS + sum(s["value"] for s in plan.get("steps", []) if s["type"] == "wait")
+    steps = plan.get("steps", [])
+    # A boss_loot step spawns and kills or opens (FR-10.19): 45 s each (ASSUMPTION until measured live).
+    boss = sum(BOSS_STEP_SECONDS for s in steps if s["type"] in ("boss_kill", "boss_target", "chest_open"))
+    return SESSION_BASE_SECONDS + sum(s["value"] for s in steps if s["type"] == "wait") + boss
 
 
 class _Watchdog:
@@ -304,11 +309,13 @@ def _run(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...]
             fixture_client = FixtureClient(
                 rpc=rpc, pid=pids["main"], member_pid=pids.get("member"),
                 screenshot=lambda path, role="main": client.screenshot(path, page=pages[role]),
-                interact=lambda: client.interact_target(page=pages["main"]))
+                interact=lambda: client.interact_target(page=pages["main"]),
+                use_object=lambda entry: client.use_object(entry, page=pages["main"]))
             try:
                 fixture = stack.enter_context(master_loot_fixture(
                     cfg, character=plan["character"], output=evidence_dir, member=plan.get("member"),
-                    lead="raid_lead" in plan["fixtures"], boe="boe_loot" in plan["fixtures"], client=fixture_client))
+                    lead="raid_lead" in plan["fixtures"], boe="boe_loot" in plan["fixtures"],
+                    boss="boss_loot" in plan["fixtures"], client=fixture_client))
             except RuntimeError as exc:
                 return {"status": "infrastructure_error", "stage": "fixture", "error": f"master_loot fixture failed: {exc}",
                         **_evidence(client, evidence_dir, run_id, pages)}

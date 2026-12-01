@@ -278,15 +278,19 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   1-1000 printable ASCII characters without `|`), `screenshot`,
   `peer_trade` (item ID) and `peer_say` (`[text]` or `[text, item ID]`; the
   text is 1-60 characters, starts with a letter and holds only letters,
-  digits, spaces and `, . : ! ? ' -`).
+  digits, spaces and `, . : ! ? ' -`), and with the `boss_loot` fixture
+  `boss_kill`, `boss_target` and `chest_open`, each naming one of FR-10.19's
+  fixed bosses or chests (added 2026-12-01).
   *IMPLEMENTED (`peer_say` live: session `d26c83592992`, bridge run `4b80e79fb9ad`, 2026-10-26):
   `test_agent_workflow.py::test_steps_are_strictly_validated`,
   `::test_peer_say_steps_are_validated`,
   `::test_peer_and_screenshot_steps_are_validated`,
   `::test_companions_and_paste_steps_are_validated`,
   `::test_hardware_click_steps_are_validated`*
-- **FR-5.4** The system MUST support the fixtures `master_loot`, `raid_lead`
-  and `boe_loot`. `raid_lead` and `boe_loot` MUST require `master_loot`.
+- **FR-5.4** The system MUST support the fixtures `master_loot`, `raid_lead`,
+  `boe_loot` and `boss_loot`. `raid_lead`, `boe_loot` and `boss_loot` MUST
+  require `master_loot`; `boss_loot` MUST NOT be combined with `boe_loot`, and
+  `boss_kill`, `boss_target` and `chest_open` MUST require `boss_loot`.
   Fixtures and steps MUST require the bridge observer, and fixtures MUST
   require `peers` = 0, except the planned `party` fixture (FR-10.11). `peer_roll`, `peer_trade` and `peer_say` MUST require
   `master_loot`.
@@ -531,6 +535,37 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   failed in the browser with "Inventar des Spielers ist voll" (run
   `469df67414fe`): the test character's bags had filled up from the day's
   fixture runs*
+- **FR-10.19** The `boss_loot` fixture (with `master_loot`) MUST form the
+  party under master loot with the plan's character as master looter, kill no
+  creature at the start, and run Icecrown Citadel's real bosses and chests
+  next to the character in the open world, one plan step at a time, so an
+  addon can be tested on boss and chest loot (RaidLedger FR-RL-040):
+  `boss_kill` (`lord_marrowgar` 36612, `lady_deathwhisper` 36855,
+  `festergut` 36626, `rotface` 36627, `professor_putricide` 36678,
+  `blood_prince_council` 37972, 37973 and 37970, `blood_queen_lanathel`
+  37955, `sindragosa` 36853): the bot spawns and kills the boss's creatures
+  (the council's three princes, Prince Valanar last; only he carries loot),
+  revives the character, and the client targets the looting corpse by its
+  localized name and opens its loot as master looter. `boss_target`
+  (`gunship_battle`, `deathbringer_saurfang` 37813, `valithria_dreamwalker`
+  36789): the bot spawns the living boss (for the gunship the leader of the
+  character's own faction: Muradin Bronzebeard 36948 or High Overlord
+  Saurfang 36939), the client targets it for 2 s, the bot removes it and
+  revives the character. `chest_open` (`gunship_armory`: 201873 for an
+  Alliance character, 202178 for a Horde one; `deathbringers_cache` 202239;
+  `dreamwalker_cache` 201959; the 10-player normal chests, AzerothCore
+  `icecrown_citadel.h`): the bot spawns the chest, and the client right-clicks it
+  through the real input path (wotlk-client casts the lock's opening spell)
+  until the master-loot window opens. Loot is the realm's own 10-player
+  normal loot. Names and IDs are fixed in the fixture; the plan names only
+  the step's value. Every creature and chest the fixture spawns is removed
+  when the fixture ends. AzerothCore's Icecrown Citadel scripts attach only
+  inside the instance (`GetIcecrownCitadelAI`), so the spawned bosses run plain
+  AI and no script can act on them in the open world. Not covered: the
+  chest's location in the instance (the open world has none) and a real
+  boss fight (targeting is what RaidLedger reads).
+  *NOT IMPLEMENTED: decided 2026-12-01 (the owner: "the chests also need to
+  work"); needs wotlk-client `92879e9` (chest opening)*
 - **FR-10.2** `master_loot` MUST revive the graphical and member characters
   before and after the kill, and confirm that the corpse is gone from the
   world.
@@ -945,7 +980,8 @@ harder (ARCHITECTURE.md DR-10).
   *IMPLEMENTED (live: session `1870879b8c96`, 2026-12-01, wotlk-client `4e603e9`, `examples/RaidLedger-window-acceptance.json` passed headless, Forge's realm on 3724/8085, the marked test copy's files) (decided 2026-12-01)*
 - **FR-16.14** A live session MUST end within its time limit, counted from the
   start of the browser client: 240 s plus the plan's total `wait` seconds (at
-  most 420 s, FR-5.3). A plan with the `lord_marrowgar` fixture gets 600 s;
+  most 420 s, FR-5.3), plus 45 s for each `boss_kill`, `boss_target` and
+  `chest_open` step (FR-10.19; ASSUMPTION until measured live). A plan with the `lord_marrowgar` fixture gets 600 s;
   its own allowance is `TO BE DECIDED` after one measured browser run. A
   watchdog MUST then end every process the session started (FR-16.9) and the
   session MUST return `infrastructure_error` with the stage that was running

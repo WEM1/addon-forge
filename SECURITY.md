@@ -271,6 +271,10 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   item link is built by the bot, never taken from the plan.
   The fixture's item cleanup (FR-10.18) sends only `.additem <id> -<count>`
   for its own fixed item IDs, never an ID from a plan.
+  The `boss_loot` actions (`boss_kill`, `boss_spawn`, `boss_remove`,
+  `chest_spawn`, FR-10.19) take a name from a fixed list; the bot maps it to
+  its own creature and chest IDs and spawns only those, never an ID or a GM
+  command from a plan, and removes every spawn when the fixture ends.
   Fixture logs MUST redact passwords; soft passes MUST be disabled.
   Fixtures use the MySQL `root` account of the loopback realm (accepted risk,
   OD-003). Plans MUST
