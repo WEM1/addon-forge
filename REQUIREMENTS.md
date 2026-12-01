@@ -756,8 +756,11 @@ harder (ARCHITECTURE.md DR-10).
   disk add-on loaded at login with its `-deDE` title and `ADDON_LOADED`; no run
   ID, a manual check): `src/world/AddOns.ts`, `src/gateway/DiskAddOns.ts`;
   `tests/addons.test.ts`. Each file gets `local name, ns = ...` (wotlk-client
-  `4e603e9`, found live: RaidLedger needs it). Missing: add-on `Bindings.xml`
-  (reported as an error, not loaded)*
+  `4e603e9`, found live: RaidLedger needs it). An add-on's `Bindings.xml`
+  loads after its files and before its SavedVariables through the client's one
+  bindings loader (wotlk-client `5fd0189`, Wow.exe 0x5F80B0, 0x564760;
+  `tests/addons.test.ts`); no example add-on has one, so add-on bindings are
+  not seen live (run `8fddc705b4dc` passed with the new loader)*
 - **FR-16.3** The browser client MUST read an add-on's SavedVariables after
   its files run and before `ADDON_LOADED` (FR-4.1 order), and MUST write them
   on `/reload` and on logout, per account (`SavedVariables`) and per character
