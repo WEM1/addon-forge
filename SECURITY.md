@@ -428,6 +428,25 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   `seterrorhandler`, or raise an error naming another addon's file are
   rejected or judged as owned.
 
+**SC-027 - Browser client on loopback, fixed input only**
+- **Status:** PLANNED
+- **Rule:** The browser backend (FR-16) MUST bind the `wotlk-client` gateway
+  and web server to `127.0.0.1` and refuse to start them on another address.
+  It MUST send the page only the fixed step templates of SC-004 and the
+  automation commands Forge names (`state`, `lua` with a fixed template,
+  `click`, `wait`, `errors`, `screenshot`, `reload`), never plan or agent
+  text as code. Test passwords reach the gateway only through its child
+  environment (SC-011), never its `.env`, argv or the page URL. Chromium runs
+  with a fresh profile in a Forge folder, never the user's own profile. The
+  `wotlk-client` checkout MUST be at the pinned commit with no local changes
+  (FR-16.1). Forge reads the user's client files through the gateway only and
+  never copies them.
+- **Enforcement:** `browser_client` (not built).
+- **Evidence:** FR-16.1, FR-16.4, FR-16.9; TB-9.
+- **Verification:** tests that a non-loopback host, an unpinned or dirty
+  checkout, and a non-template command are refused, and that the password is
+  absent from argv, files and logs.
+
 ## Open Security Decisions
 
 None. Answered on 2026-10-21:

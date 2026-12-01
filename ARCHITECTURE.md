@@ -62,6 +62,13 @@ UI rules are in [DESIGN.md](DESIGN.md), and security controls are in
   For Linux parity (FR-11.12) the WoWControlSDK is to run inside the Wine
   client too, so both backends share the SDK channel (AQ-1, FR-11.13).
   Typing stays the fallback while that is unproven.
+- **A browser client as a third backend (FR-16).** The external
+  `wotlk-client` (TypeScript, MIT, pinned commit) runs Blizzard's FrameXML
+  from the user's own client files in a headless Chromium and talks the
+  3.3.5a protocol to the realm through a loopback Node gateway. Forge drives
+  it only through the client's automation commands (DR-10); third-party
+  add-on loading and SavedVariables are built in `wotlk-client`, not in
+  Forge. The real client stays the final acceptance (FR-16.12).
 - **Fixtures run upstream harness code.** Realm fixtures are Go tests on the
   AzerothGhost e2e harness, started by Forge as child processes against the
   loopback realm; they use the bot's GM commands and the realm database.
@@ -101,6 +108,7 @@ UI rules are in [DESIGN.md](DESIGN.md), and security controls are in
 | Deploy (`deploy.py`) | Validated copy into `Interface/AddOns` with rollback; change detection | client addon folder | FR-9.x, FR-6.4 | SUPPORTED |
 | Client drivers: Windows (`windows_client.py`, `wowcontrol*.py`, `win_login.py`, `clients.py`, `addon_settings.py`) | Find the marked client window/PID; SDK requests; login; screenshots; key presses; per-character addon list | vault entries (main, member) | FR-7.x, FR-11.3-FR-11.6 | SUPPORTED |
 | Client drivers: Linux (`client.py`, `xvfb_display.py` in PR #14) | Xvfb display, Wine client, typed input, screenshots | vault entries | FR-11.9-FR-11.11 | PARTIAL (single client) |
+| Client driver: browser (`browser_client.py`, planned) | Start and stop the pinned wotlk-client gateway, web server and headless Chromium; send the client automation commands (fixed Lua, clicks, screenshots); stage addons and SavedVariables folders | `.forge-runs/browser/` (profiles, add-on and WTF folders) | FR-16.x | PLANNED |
 | Suite runner and reports (`runner.py`, `reports.py`, `sdk_observer.py`) | Run the bridge suite; correlate the report by run ID; parse SavedVariables without executing them | result JSON | FR-8.3, FR-6.5, FR-5.7 | SUPPORTED |
 | Test bridge (`wow/ForgeTestBridge`) | In-client tests, frame registry, error capture, snapshot, report v3 | report | FR-8.x | SUPPORTED |
 | Realm fixtures (`loot_scenario.py`, `peer_scenario.py`, `agent_realm.py`, `agent_scenarios/*.go`) | Start Go fixtures; command-file handshake with the bot; cleanup | fixture logs | FR-10.x | PARTIAL (combat, full party) |
@@ -149,6 +157,11 @@ UI rules are in [DESIGN.md](DESIGN.md), and security controls are in
   `--approve-local-setup`, `--approve-build` are meant for the human. MCP
   enforces it; on the CLI it is an agreement with shell-capable agents
   (THREAT_MODEL.md T-001).
+- **TB-9 Browser client -> Forge.** `wotlk-client`, its npm dependencies
+  and the pinned Chromium are external code, pinned like the SDK (TB-4). The
+  gateway's automation route runs any Lua in the page for any local process
+  without an `Origin` header, so it binds to `127.0.0.1` only and Forge sends
+  only fixed templates (SC-004, SC-027). Its answers are data.
 - **TB-8 Other addons in the client.** Their errors are foreign evidence and
   do not judge the addon under test.
 
@@ -164,7 +177,7 @@ flowchart LR
     Schema["Plan schema"]
     Offline["Static checks + offline sandbox"]
     Orch["Orchestrator + session runner"]
-    Drivers["Client drivers (SDK / Xvfb)"]
+    Drivers["Client drivers (SDK / Xvfb / browser)"]
     Fixtures["Fixture launcher"]
     Judge["Report parser + judge"]
   end
@@ -217,6 +230,12 @@ flowchart LR
 - **DR-9** Dependencies point one way: adapters -> orchestration -> drivers
   and offline layer -> pure data. Function-level imports do not excuse a
   cycle.
+
+- **DR-10** Forge talks to the browser client only through its automation
+  commands (inputs in; state, events, Lua errors and screenshots out), behind
+  one Python interface in `browser_client.py`. Inside `wotlk-client`, the
+  connection to the server sits behind one transport interface, so that a
+  scripted in-process world can replace AzerothCore later (Phase 2, DEFERRED).
 
 Known deviations, to fix in the backlog:
 

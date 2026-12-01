@@ -676,6 +676,98 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   repository.
   *IMPLEMENTED (live: RaidWishlist 2.1.0, 2026-10-24, five plans passed, robinschweitz/wow-addons#7 and robinschweitz/raid-website#153): `test_release.py::test_preview_changes_nothing_and_starts_no_client`, `::test_cli_previews_a_release`*
 
+### 16. Browser backend (`automation_backend = "browser"`)
+
+Decided 2026-12-01: a second live backend on the browser client
+`robinschweitz/wotlk-client` (MIT; started from raid-guide's `full-client`
+branch). It reimplements the 3.3.5a client: Blizzard's own FrameXML from the
+user's installed client, run on Lua 5.1, against AzerothCore through a small
+Node gateway. It needs no `Wow.exe` and no desktop. The real-client path
+(sections 6 and 7) stays the final acceptance. Phase 2 (a server-less
+`forge spec` on the same client core) is DEFERRED; Phase 1 must not make it
+harder (ARCHITECTURE.md DR-10).
+
+- **FR-16.1** Forge MUST use the browser client only from a checkout of
+  `wotlk-client` at the commit Forge pins, and MUST refuse a checkout at
+  another commit or with local changes, naming both commits. Forge copies no
+  code of it.
+  *NOT IMPLEMENTED: decided 2026-12-01*
+- **FR-16.2** The browser client MUST load third-party add-ons from a folder
+  that Forge names, as the 12340 client does: the TOC fields of 3.3.5a
+  (`Interface`, `Title`, `Notes`, `Author`, `Version`, `Dependencies` and
+  `RequiredDeps`, `OptionalDeps`, `LoadOnDemand`, `DefaultState`,
+  `SavedVariables`, `SavedVariablesPerCharacter`, `X-` fields), the load order
+  and dependency order, out-of-date and missing-dependency refusals,
+  `ADDON_LOADED` per add-on, and the add-on list API (`GetNumAddOns`,
+  `GetAddOnInfo`, `GetAddOnMetadata`, `IsAddOnLoaded`, `IsAddOnLoadOnDemand`,
+  `LoadAddOn`, `EnableAddOn`, `DisableAddOn`, `EnableAllAddOns`,
+  `DisableAllAddOns`, `GetAddOnDependencies`). Each rule MUST cite the
+  Wow.exe address it follows.
+  *NOT IMPLEMENTED: decided 2026-12-01 (lives in wotlk-client)*
+- **FR-16.3** The browser client MUST read an add-on's SavedVariables after
+  its files run and before `ADDON_LOADED` (FR-4.1 order), and MUST write them
+  on `/reload` and on logout, per account (`SavedVariables`) and per character
+  (`SavedVariablesPerCharacter`), in the client's own `WTF` layout under a
+  folder Forge names.
+  *NOT IMPLEMENTED: decided 2026-12-01 (lives in wotlk-client)*
+- **FR-16.4** With `automation_backend = "browser"`, `agent session` MUST
+  start the gateway and the web server bound to `127.0.0.1` only, start a
+  headless Chromium with its own fresh profile, log in the plan's test
+  account with vault credentials, enter the plan's character, and verify the
+  world identity (FR-7.4), without starting `Wow.exe` or touching the
+  desktop.
+  *NOT IMPLEMENTED: decided 2026-12-01*
+- **FR-16.5** The session MUST deploy the plan's addons and the test bridge
+  into the add-on folder of FR-16.2 with the same validation as FR-9.1 and
+  never into the real client. After a change to an addon's Lua or XML content
+  it MUST reload the interface; it MUST restart the page only when a TOC or
+  the list of files changed.
+  *NOT IMPLEMENTED: decided 2026-12-01*
+- **FR-16.6** The browser backend MUST run the same plans as the real client
+  and judge them the same way (FR-6.3, FR-6.5, FR-6.10): steps as the fixed
+  Lua templates of FR-6.8 through the client's automation interface,
+  `hardware_click` as a real mouse click on the frame through the client's
+  input path, the bridge suite and its v3 report, and the same checks. A
+  plan element the backend cannot perform yet MUST be refused before the run
+  with `infrastructure_error` naming it, never skipped.
+  *NOT IMPLEMENTED: decided 2026-12-01*
+- **FR-16.7** The session MUST save as evidence in `.forge-runs/` the result
+  JSON, an end screenshot, the `screenshot` step images and the client's Lua
+  errors, and the result MUST name the backend (`browser`) and the
+  `wotlk-client` commit.
+  *NOT IMPLEMENTED: decided 2026-12-01*
+- **FR-16.8** A call to an API that the browser client lacks MUST raise a Lua
+  error naming the function (`<name> is not implemented in wotlk-client`), not
+  do nothing. A run whose owned errors include such an error MUST end as
+  `infrastructure_error` naming the functions, because it says nothing about
+  the addon.
+  *NOT IMPLEMENTED: decided 2026-12-01*
+- **FR-16.9** The session MUST end the Chromium, web server and gateway
+  processes it started, also on failure and on Ctrl+C, and MUST NOT end any
+  process it did not start.
+  *NOT IMPLEMENTED: decided 2026-12-01*
+- **FR-16.10** A two-player plan (`member`) MUST run its second client as a
+  second page with the `member` vault credentials, and its own SavedVariables.
+  Several browser sessions MAY run at once, each with its own ports, profile
+  and folders.
+  *NOT IMPLEMENTED: decided 2026-12-01*
+- **FR-16.11** `forge browser setup` MUST, without `--approve-local-setup`,
+  only report what it would do. With approval it MUST check Node (and
+  install it only with `--install-prereqs`), install the `wotlk-client`
+  dependencies from its lock file, install the pinned Chromium build, check
+  that `CLIENT_DIR` holds a 3.3.5a client with the plan locales, and check
+  that the realm answers. It MUST NOT write client files, passwords or the
+  gateway `.env` into Git.
+  *NOT IMPLEMENTED: decided 2026-12-01*
+- **FR-16.12** A browser-backend pass MUST NOT count as a real-client pass:
+  `forge release` (FR-15.2) keeps running real-client sessions.
+  *NOT IMPLEMENTED: decided 2026-12-01*
+- **FR-16.13** The browser backend MUST log into Forge's own local realm
+  (`[realm]` in `forge.local.toml`, FR-11.1), with the same test accounts and
+  fixtures as the real client, and MUST read the client files of the marked
+  test copy (`[client] wow_dir`, SECURITY.md SC-006).
+  *NOT IMPLEMENTED: decided 2026-12-01 (OQ-12)*
+
 ## Non-Functional Requirements
 
 - **NFR-1.1** Addons MUST target WoW 3.3.5a build 12340: Lua 5.1 and
@@ -720,9 +812,19 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   *NOT IMPLEMENTED: decided 2026-10-21 (ARCHITECTURE.md AQ-2). Setup uses
   mutable upstream tags today*
 
+- **NFR-1.13** The browser backend (FR-16) MUST run headless on Windows,
+  Linux and macOS with no `Wow.exe`, using only the user's installed 3.3.5a
+  client files, Node and a pinned Chromium.
+  *NOT IMPLEMENTED: decided 2026-12-01*
+
 ## Open Questions
 
-None. The first question pass (2026-10-20) answered OQ-1 to OQ-11:
+None. OQ-12 was answered on 2026-12-01:
+
+- **OQ-12** Answered: the browser backend logs into Forge's own realm
+  (FR-16.13), not raid-guide's.
+
+The first question pass (2026-10-20) answered OQ-1 to OQ-11:
 
 - **OQ-1** Answered: statuses backed by recorded run IDs win.
   `docs/qa-workflow.md` is current; the README was fixed in step A7.
