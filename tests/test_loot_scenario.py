@@ -256,7 +256,11 @@ def test_command_files_survive_a_briefly_held_target(tmp_path, monkeypatch):
 
 
 def _boss_client(calls, *, faction="Alliance", target=1, loot=3):
-    """A graphical client for the boss_loot steps: records the Lua and the object clicks."""
+    """A graphical client for the boss_loot steps: records the Lua and the object clicks. Its loot window
+    opens on InteractUnit or an object click and shows `loot` items (0: nothing opens), and closes on
+    CloseLoot; `loot=1` is a window already open that never closes."""
+    window = {"open": loot == 1}
+
     def rpc(method, params, expected_pid=None):
         code = params["code"]
         calls.append(code)
@@ -265,10 +269,17 @@ def _boss_client(calls, *, faction="Alliance", target=1, loot=3):
         if code.startswith("TargetUnit("):
             return {"ok": True, "result": target}
         if code == loot_scenario.LOOT_OPEN_CODE:
-            return {"ok": True, "result": loot}
+            return {"ok": True, "result": loot if window["open"] else 0}
+        if code == loot_scenario.CLOSE_LOOT_CODE and loot != 1:
+            window["open"] = False
+        if "InteractUnit" in code and loot > 1:
+            window["open"] = True
         return {"ok": True, "result": True}
-    return SimpleNamespace(rpc=rpc, pid=7, interact=lambda: calls.append("interact"),
-                           use_object=lambda entry: calls.append(f"use_object {entry}"))
+
+    def use_object(entry):
+        calls.append(f"use_object {entry}")
+        window["open"] = loot > 1
+    return SimpleNamespace(rpc=rpc, pid=7, interact=lambda: calls.append("interact"), use_object=use_object)
 
 
 def test_boss_loot_steps_drive_the_bot_and_the_client_together(tmp_path):
@@ -319,3 +330,18 @@ def test_boss_loot_fixture_plan_names_its_changes():
     text = " ".join(plan["changes"])
     assert plan["fixture"] == "boss_loot" and "boss_kill" in text and "chest_open" in text
     assert "Crimson Templar" not in text and "at most 8 kills" not in text
+
+
+def test_boss_loot_steps_never_take_the_previous_loot_window_for_the_new_one(tmp_path):
+    # Live run b9fc8ac2331b: the Blood Prince Council's corpse still held an item, its loot window stayed
+    # open, and chest_open said "ok" without the chest ever opening. A step first closes the old window.
+    clock, sleep = fake_clock()
+    calls = []
+    stuck = _boss_client(calls, loot=1)        # a loot window that never closes
+    peer = loot_scenario.FixturePeer(tmp_path, Proc(), "Flobot", clock=clock, sleep=sleep, client=stuck)
+    (tmp_path / "cmd-001.done.json").write_text('{"result": "ok", "entry": 201873}')
+    assert peer.chest_open("gunship_armory") == "old_loot_open"
+    assert "use_object 201873" not in calls, "no click while the old window is still open"
+    assert any("CloseLoot()" in c for c in calls)
+    (tmp_path / "cmd-002.done.json").write_text('{"result": "ok", "names": ["Rotface"]}')
+    assert peer.boss_kill("rotface") == "old_loot_open"

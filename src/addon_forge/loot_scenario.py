@@ -40,6 +40,7 @@ def _fixture_env(password: str, port: int, target: str, folder: Path, peers: int
 LOOT_OPEN_CODE = "return (LootFrame and LootFrame:IsShown() and GetNumLootItems()) or 0"
 # LeaveParty is not protected. Scripting the chat edit box instead (the old
 # workaround) left ChatFrame1EditBox broken and raised an error every frame.
+CLOSE_LOOT_CODE = "if LootFrame and LootFrame:IsShown() then CloseLoot() end return true"
 LEAVE_PARTY_CODE = "if GetNumPartyMembers() > 0 or GetNumRaidMembers() > 0 then LeaveParty() end return true"
 
 
@@ -256,6 +257,18 @@ class FixturePeer:
         reply = self.client.rpc("lua.evaluate", {"code": code}, expected_pid=self.client.pid)
         return reply.get("result") if reply.get("ok") is True else None
 
+    def _close_loot(self) -> bool:
+        """Close a loot window still open (a corpse with items left) and confirm it is shut, so the
+        window a step then sees is the new corpse's or chest's (live run b9fc8ac2331b)."""
+        self._lua(CLOSE_LOOT_CODE)
+        deadline = self._clock() + 5
+        while True:
+            if self._lua(LOOT_OPEN_CODE) == 0:
+                return True
+            if self._clock() >= deadline:
+                return False
+            self._sleep(0.2)
+
     def _faction(self) -> str | None:
         faction = self._lua("return (UnitFactionGroup('player'))")
         return faction if faction in ("Alliance", "Horde") else None
@@ -266,6 +279,8 @@ class FixturePeer:
         answer = self.answer(self.send("boss_kill", name=name), timeout=120)
         if answer["result"] != "ok":
             return answer["result"]
+        if not self._close_loot():
+            return "old_loot_open"
         try:
             _open_corpse(_corpse_names(answer, name), self.client.pid, rpc=self.client.rpc,
                          interact=self.client.interact)
@@ -310,6 +325,8 @@ class FixturePeer:
             return "bad_entry"
         if self.client.use_object is None:
             return "no_object_click"
+        if not self._close_loot():
+            return "old_loot_open"
         self.client.use_object(entry)
         # The opening spell takes a cast time before the server answers with the loot.
         opened = lambda n: isinstance(n, (int, float)) and not isinstance(n, bool) and n > 0
