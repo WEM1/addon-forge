@@ -64,7 +64,7 @@ the `peer_*` steps. A call to a client function wotlk-client lacks raises
 | Add-on loading from a folder, TOC fields, list API, `local name, ns = ...` (FR-16.2) | wotlk-client `tests/addons.test.ts` | Yes: session `1870879b8c96` (RaidLedger and the bridge), and a manual check on wotlk-client `d12b931` |
 | SavedVariables read before `ADDON_LOADED`, written at logout (FR-16.3) | wotlk-client `tests/addons.test.ts` | Yes: written at the session's logout; read back at a second login in the manual check |
 | `ReloadUI` (save, then FrameXML and add-ons again) | No | Yes: 2026-12-01, manual check on wotlk-client `1684585` (written, read back, still in the world) |
-| Missing client functions and methods raise a named error (FR-16.8) | both repositories | Yes in the client (manual check: `CalendarNewEvent`, `Frame:IsDragging`); not yet as a plan's `infrastructure_error`. Placeholder stubs still do nothing |
+| Missing client functions and methods raise a named error (FR-16.8) | both repositories | Yes in the client (manual check: `CalendarNewEvent`, `Frame:IsDragging`); not yet as a plan's `infrastructure_error`. Placeholders raise for an add-on's own calls (offline tests; not yet live) |
 | Pin and clean-checkout check (FR-16.1) | `tests/test_browser_backend.py` | Pinned checkout used; a refusal not seen live |
 | Session: start, login, enter world, steps, bridge suite, judgement, logout, cleanup (FR-16.4, FR-16.6, FR-16.7, FR-16.9) | `tests/test_browser_backend.py` (a fake client) | Yes: session `1870879b8c96`, `RaidLedger-window-acceptance.json` passed (13 steps, 8 checks); slash, paste, click, wait, screenshot. `hardware_click` live in session `4ec97d9f0f60`; `roll` not yet |
 | Two clients (`member`) (FR-16.10) | fake client | Yes: session `4ec97d9f0f60` (`RaidLedger-calendar-acceptance.json`; it failed correctly: the plan's raid date 25.11.2026 has passed, so RaidLedger refuses the calendar event) |
@@ -82,4 +82,6 @@ Known differences from the real client: taint is not modelled (so `ReloadUI`
 and protected functions are never blocked), add-on `Bindings.xml` is reported
 as an error instead of loaded, `VARIABLES_LOADED` comes before `PLAYER_LOGIN`
 also at login, and the client functions that wotlk-client has only as
-placeholders (its RE ledger's "stub" rows) still do nothing.
+placeholders (its RE ledger's "stub" rows) raise only for a third-party
+add-on's own calls: Blizzard's interface and calls through an add-on's XML
+script handlers still get the quiet placeholder.
