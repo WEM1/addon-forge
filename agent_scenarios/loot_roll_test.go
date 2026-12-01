@@ -72,6 +72,19 @@ func TestLootRollFixture(t *testing.T) {
 	if master == 0 {
 		t.Fatal("graphical character GUID missing from group roster")
 	}
+	// FR-10.18: the items this fixture hands out are removed from the plan's
+	// characters now (earlier runs' items) and again when it ends, so their bags
+	// never fill up ("Inventar des Spielers ist voll", run 469df67414fe).
+	characters := []uint64{master}
+	if member := os.Getenv("FORGE_MEMBER_CHARACTER"); member != "" {
+		for _, each := range group.Members {
+			if each.Name == member {
+				characters = append(characters, each.GUID)
+			}
+		}
+	}
+	removeFixtureItems(t, bot, characters)
+	t.Cleanup(func() { removeFixtureItems(t, bot, characters) })
 	bot.SetLootMethod(t, client.LootMethodMasterLoot, master, e2eharness.LootThresholdUncommon)
 	// The raid_lead fixture: the graphical character leads the party, so it
 	// can invite, convert to a raid and sort groups like a real raid lead.
@@ -444,4 +457,42 @@ func corpseNames(t *testing.T, entry any, locale string) []string {
 		names = append(names, name)
 	}
 	return names
+}
+
+// fixtureItems are the items master_loot hands out: the Crimson Templar's
+// Abyssal Crest and The Rake's Lionfur Armor (FR-10.18).
+var fixtureItems = []uint32{e2eharness.ItemGroupLootFixture, boeLootItem}
+
+// fixtureItemRemoveCount is more than a character's bags can hold of one item.
+const fixtureItemRemoveCount = 200
+
+// fixtureItemCleanupCommands are the only GM commands the item cleanup sends:
+// ".additem <id> -<count>" removes up to count copies from the selected
+// character (AzerothCore's HandleAddItemCommand destroys a negative count).
+func fixtureItemCleanupCommands(items []uint32, count int) []string {
+	commands := make([]string, 0, len(items))
+	for _, id := range items {
+		commands = append(commands, fmt.Sprintf(".additem %d -%d", id, count))
+	}
+	return commands
+}
+
+// removeFixtureItems selects each character by GUID and removes the fixture
+// items from it; a failure is logged, never fatal (it is cleanup).
+func removeFixtureItems(t *testing.T, bot *e2eharness.ScenarioBot, characters []uint64) {
+	t.Helper()
+	for _, guid := range characters {
+		if err := bot.World.SetTarget(guid); err != nil {
+			t.Logf("item cleanup: could not select 0x%X: %v", guid, err)
+			continue
+		}
+		time.Sleep(300 * time.Millisecond)
+		for _, command := range fixtureItemCleanupCommands(fixtureItems, fixtureItemRemoveCount) {
+			if err := bot.World.SendGMCommand(command); err != nil {
+				t.Logf("item cleanup: %s for 0x%X: %v", command, guid, err)
+			}
+		}
+		t.Logf("item cleanup: fixture items %v removed from 0x%X", fixtureItems, guid)
+	}
+	_ = bot.World.SetTarget(0)
 }

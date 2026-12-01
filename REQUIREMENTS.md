@@ -455,6 +455,19 @@ stays is TO BE DECIDED (OQ-13).
   `test_loot_scenario.py::test_fixture_plan_says_the_corpse_holds_only_the_fixture_item`.
   Decided 2026-10-26 after the RaidWishlist 2.3.0 release refused: Crimson
   Templar also dropped Essence of Fire (7078) and RaidLedger rolled that.*
+- **FR-10.18** `master_loot` (and the fixtures built on it) MUST remove the
+  items it hands out (the Abyssal Crest 20513 and the Lionfur Armor 17922)
+  from the plan's characters, once right after the party forms and again
+  when it ends, so their bags never fill up from test runs. It removes only
+  these item IDs, with the server's own `.additem <item> -<count>` on the
+  selected character, and touches nothing else the characters own.
+  *PARTIAL (no live run yet): `agent_scenarios/loot_roll_test.go`
+  (`removeFixtureItems`);
+  `agent_scenarios/loot_check_test.go::TestItemCleanupSendsOnlyFixedRemovals`.
+  Decided 2026-12-01 after `RaidLedger-boe-popup-acceptance.json`
+  failed in the browser with "Inventar des Spielers ist voll" (run
+  `469df67414fe`): the test character's bags had filled up from the day's
+  fixture runs*
 - **FR-10.2** `master_loot` MUST revive the graphical and member characters
   before and after the kill, and confirm that the corpse is gone from the
   world.

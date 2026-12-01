@@ -27,3 +27,18 @@ func TestOnlyTheFixtureItemReachesTheThreshold(t *testing.T) {
 		t.Errorf("a corpse without the fixture item must be rejected: %v", extra)
 	}
 }
+
+// TestItemCleanupSendsOnlyFixedRemovals needs no realm (FR-10.18, SC-014): the
+// cleanup removes only the fixture's own items, with fixed commands.
+func TestItemCleanupSendsOnlyFixedRemovals(t *testing.T) {
+	got := fixtureItemCleanupCommands(fixtureItems, fixtureItemRemoveCount)
+	want := []string{".additem 20513 -200", ".additem 17922 -200"}
+	if len(got) != len(want) {
+		t.Fatalf("commands = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("command %d = %q, want %q", i, got[i], want[i])
+		}
+	}
+}

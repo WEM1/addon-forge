@@ -260,6 +260,8 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   again by the bot, and MUST go only to party chat, so it can never be a GM
   command (`.` or `!`), a slash command or an escape sequence (T-026); the
   item link is built by the bot, never taken from the plan.
+  The fixture's item cleanup (FR-10.18) sends only `.additem <id> -<count>`
+  for its own fixed item IDs, never an ID from a plan.
   Fixture logs MUST redact passwords; soft passes MUST be disabled.
   Fixtures use the MySQL `root` account of the loopback realm (accepted risk,
   OD-003). Plans MUST
