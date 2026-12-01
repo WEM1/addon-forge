@@ -81,6 +81,31 @@ def test_mcp_run_plan_requires_human_flag(tmp_path, monkeypatch):
     assert json.loads(reply["result"]["content"][0]["text"])["status"] == "not_authorized"
 
 
+def test_mcp_session_requires_human_flag_and_stays_in_projects(tmp_path, monkeypatch):
+    """FR-12.5, SECURITY.md SC-022: no session without --allow-fixtures; plan paths stay in projects/."""
+    def never(*a, **k):
+        pytest.fail("live session without approval or outside projects/")
+    monkeypatch.setattr("addon_forge.agent_session.run_session", never)
+    reply = rpc_session(tmp_path, call(1, "forge_session", plan="X-acceptance.json"))[0]
+    assert json.loads(reply["result"]["content"][0]["text"])["status"] == "not_authorized"
+    for bad in ("../X-acceptance.json", "X-acceptance.toml", ""):
+        reply = rpc_session(tmp_path, call(1, "forge_session", plan=bad), allow=True)[0]
+        assert reply["result"]["isError"] is True, bad
+
+
+def test_mcp_session_runs_the_session_and_names_mcp_in_the_run_log(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr("addon_forge.agent_session.run_session",
+                        lambda cfg, plan, approve=False, entry="cli": seen.append((plan, approve, entry))
+                        or {"status": "passed"})
+    monkeypatch.setattr("addon_forge.config.load_config", lambda path: object())
+    replies = rpc_session(tmp_path, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+                          call(2, "forge_session", plan="X-acceptance.json"), allow=True)
+    assert "forge_session" in {t["name"] for t in replies[0]["result"]["tools"]}
+    assert json.loads(replies[1]["result"]["content"][0]["text"]) == {"status": "passed"}
+    assert seen == [((tmp_path / "X-acceptance.json").resolve(), True, "mcp")]
+
+
 def test_bridge_run_sends_constant_lua_with_validated_paths():
     sent = []
     def rpc(method, params=None, *, expected_pid):

@@ -382,13 +382,13 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   `::test_close_test_clients_never_terminates_a_process_that_changed_executable`.
 
 **SC-022 - MCP session tool behind the human flag**
-- **Status:** PLANNED
+- **Status:** ACTIVE
 - **Rule:** `forge_session` MUST return `not_authorized` unless the human
   started the server with `--allow-fixtures`, and MUST confine its plan path
   like SC-002.
-- **Enforcement:** `mcp_server` (not built).
+- **Enforcement:** `mcp_server.Forge.forge_session`.
 - **Evidence:** FR-12.5.
-- **Verification:** a test like `test_mcp_run_plan_requires_human_flag`.
+- **Verification:** `test_suite_tools.py::test_mcp_session_requires_human_flag_and_stays_in_projects`, `::test_mcp_session_runs_the_session_and_names_mcp_in_the_run_log`.
 
 **SC-023 - Pinned realm images**
 - **Status:** PLANNED

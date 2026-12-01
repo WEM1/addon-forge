@@ -226,7 +226,7 @@ plans before a run (REQUIREMENTS.md FR-10.5, FR-16.6). Two-player plans use the
 Run `opencode` from the Forge checkout. `AGENTS.md` gives it the
 repository's addon/test contract and `opencode.json` registers the
 `addon-forge` MCP server (`forge_new`, `forge_check`, `forge_spec`,
-`forge_api_lookup`, `forge_plan_preview`, `forge_run_plan`). Example
+`forge_api_lookup`, `forge_plan_preview`, `forge_run_plan`, `forge_session`). Example
 instruction:
 
 > Build a WotLK 3.3.5a party addon under projects/MyParty with offline specs,
@@ -234,7 +234,7 @@ instruction:
 > acceptance plan beside the addon folder, and get check and spec green.
 > Preview the plan. Don't weaken failing tests. Report coverage gaps.
 
-`forge_run_plan` refuses to touch the client unless **you** started the
+`forge_run_plan` and `forge_session` refuse to touch the client unless **you** started the
 server with `forge mcp --allow-fixtures`; an agent cannot grant itself that
 approval. Combat/quest scenarios are **not yet implemented**.
 
