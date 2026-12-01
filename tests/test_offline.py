@@ -304,6 +304,53 @@ test("reload", function() forge.reload() forge.sketch("after-reload", "ProbeFram
     assert names == ["Probe-after-reload.svg", "Probe-before-reload.svg"]
 
 
+ALLOWED_BRIDGE_USE = """
+local frame = CreateFrame("Frame", "ProbeFrame", UIParent)
+if ForgeTestBridge and ForgeTestBridge.RegisterFrame then
+    ForgeTestBridge:RegisterFrame("ProbeFrame", frame)
+end
+if not ForgeTestBridge then return end
+if ForgeTestBridge == nil then return end
+ForgeTestBridge:RegisterTest("smoke", "probe", function()
+    ForgeTestBridge:Assert(frame:IsShown(), "hidden")
+    return ForgeTestBridge:Read("ProbeDB.x")
+end)
+"""
+
+
+def test_addons_may_only_register_and_assert_with_the_bridge(tmp_path):
+    """FR-2.10, SC-026, T-013: forge check refuses changing the bridge and replacing the error handler."""
+    def errors(lua):
+        root = tmp_path / f"case{len(list(tmp_path.iterdir()))}"
+        root.mkdir()
+        made = addon(root, lua)
+        return [d.message for d in check_addon(made) if d.severity == "error"]
+
+    assert errors(ALLOWED_BRIDGE_USE) == []
+    for lua, expected in (
+        ("ForgeTestBridge = {}\n", "assigns ForgeTestBridge"),
+        ("ForgeTestBridge.errors = {}\n", "changes ForgeTestBridge.errors"),
+        ("ForgeTestBridge.RegisterFrame = function() end\n", "changes ForgeTestBridge.RegisterFrame"),
+        ("ForgeTestBridge.frames.ProbeFrame = nil\n", "uses ForgeTestBridge.frames"),
+        ("ForgeTestBridge:RunJSON('smoke', 'x', {})\n", "uses ForgeTestBridge.RunJSON"),
+        ("local b = ForgeTestBridge\nb.errors = {}\n", "passes ForgeTestBridge on"),
+        ("local b = ForgeTestBridge\nb:RegisterFrame('x', UIParent)\n", "passes ForgeTestBridge on"),
+        ("print(ForgeTestBridge)\n", "passes ForgeTestBridge on"),
+        ("ForgeTestBridge.errors = ForgeTestBridge\n", "ForgeTestBridge"),
+        ("seterrorhandler(function() end)\n", "seterrorhandler replaces"),
+        ("local set = seterrorhandler\n", "seterrorhandler replaces"),
+    ):
+        found = errors(lua)
+        assert any(expected in e for e in found), (lua, found)
+
+
+def test_forge_own_bridge_is_exempt_by_path_not_by_name(tmp_path):
+    from addon_forge.validate import FORGE_BRIDGE
+    assert not [d for d in check_addon(FORGE_BRIDGE) if d.severity == "error"]
+    impostor = addon(tmp_path, "ForgeTestBridge = {}\nseterrorhandler(print)\n", name="ForgeTestBridge")
+    assert [d for d in check_addon(impostor) if d.severity == "error"], "a copy elsewhere is checked"
+
+
 def _bytecode(source: str) -> bytes:
     """A precompiled chunk of `source`, as string.dump makes it (THREAT_MODEL.md T-004)."""
     from addon_forge.lua51 import runtime
