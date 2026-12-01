@@ -181,7 +181,7 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
 - **Status:** ACTIVE
 - **Rule:** Bridge reports MUST be read as JSON or with the strict
   SavedVariables subset parser (no code execution, limited nesting and table
-  size). A report MUST match the run ID and bridge v3, or the run is
+  size). A report MUST match the run ID and the bridge version (v4), or the run is
   `infrastructure_error`.
 - **Enforcement:** `reports.parse_report`; `runner.judge`;
   `agent_workflow.run_plan`.
@@ -432,15 +432,16 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   addon file and as a spec file).
 
 **SC-026 - Addons leave the test bridge alone**
-- **Status:** ACTIVE for `forge check` (FR-2.10); PLANNED for error
-  attribution (FR-6.13)
+- **Status:** ACTIVE (`forge check`, FR-2.10; error attribution by
+  source, FR-6.13, built 2026-12-01, not run live yet)
 - **Rule:** Addon code MUST NOT change the test bridge beyond calling
   `RegisterFrame` and `RegisterTest` (and `Assert` and `Read` in its tests),
   and MUST NOT replace the Lua error handler; `forge check` reports both as
   errors, and deploy refuses the addon. The judge MUST attribute Lua errors by
   their source location, not by message text.
 - **Enforcement:** `validate.check_addon` (`_bridge_diagnostics`); the
-  bridge's error capture and `scenario_plan.split_errors` (not built).
+  bridge's error capture (`errorSource`, report v4) and
+  `scenario_plan.split_errors`.
   Limit: the check reads global accesses from the bytecode, so code built at
   run time (`_G["Forge" .. "TestBridge"]`, `getfenv`) is not seen; that is
   the residual risk in T-013.
@@ -448,8 +449,7 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
 - **Verification:** `test_offline.py::test_addons_may_only_register_and_assert_with_the_bridge`
   (assigning the bridge or a field, other fields, a kept or passed copy,
   `seterrorhandler`), `::test_forge_own_bridge_is_exempt_by_path_not_by_name`;
-  attribution: a test addon that raises an error naming another addon's file
-  is judged as owned (not built).
+  attribution: `test_agent_workflow.py::test_errors_are_attributed_by_where_they_were_raised`, `test_offline.py::test_an_addons_error_handler_runs_before_the_stack_unwinds`, `test_reports.py::test_the_bridge_passes_its_own_offline_spec` (runs `wow/ForgeTestBridge/tests/bridge.spec.lua`).
 
 **SC-027 - Browser client on loopback, fixed input only**
 - **Status:** ACTIVE

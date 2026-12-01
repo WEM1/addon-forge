@@ -115,7 +115,17 @@ local function recordError(message)
     if currentTest then tinsert(currentTest.errors, entry) else tinsert(report.errors, entry) end
 end
 
+-- The function an add-on set with seterrorhandler. Wow.exe runs it as the lua_pcall error function
+-- (FrameScript_HandleError 0x819730, installed at 0x819BB0): before the stack unwinds, so it can read
+-- debugstack. Forge still reports every error itself (FR-4.6), whatever the handler does.
+local addonErrorHandler, inAddonErrorHandler
+
 local function shortTrace(e)
+    if addonErrorHandler and not inAddonErrorHandler then
+        inAddonErrorHandler = true
+        pcall(addonErrorHandler, type(e) == "string" and e or tostring(e))
+        inAddonErrorHandler = false
+    end
     local lines = {}
     for line in string.gmatch(traceback(tostring(e), 2), "[^\n]+") do
         if #lines == 0 or (not sfind(line, "wow.lua", 1, true) and not sfind(line, "%[C%]")) then tinsert(lines, line) end
@@ -1491,7 +1501,10 @@ local function api(env)
     E.securecall = function(fn, ...) if type(fn) == "string" then fn = E[fn] end return fn(...) end
     E.issecurevariable = function() return 1, nil end
     E.geterrorhandler = function() return W.errorHandler end
-    E.seterrorhandler = function(fn) W.errorHandler = fn end
+    E.seterrorhandler = function(fn)
+        W.errorHandler = fn
+        addonErrorHandler = type(fn) == "function" and fn or nil
+    end
     E.StaticPopup_Show = function(which, a, b, data) tinsert(W.popups, { which = which, text1 = a, text2 = b, data = data }) end
     E.StaticPopup_Hide = function() end
     E.InterfaceOptions_AddCategory = function(panel) tinsert(W.optionsPanels, panel) end
@@ -1597,6 +1610,7 @@ local FONT_PATTERNS = { "^GameFont", "^ChatFont", "^NumberFont", "^SystemFont", 
     "^SubZoneText", "^ZoneText", "^Tooltip", "^Game.*Font", "^FriendsFont", "^InvoiceFont", "^MailFont", "^SpellFont" }
 
 local function newWorld(config, saved)
+    addonErrorHandler = nil   -- /reload: the add-ons set theirs again
     W = { objects = {}, sizeWatch = {}, events = {}, chat = {}, sent = {}, addonMessages = {}, sounds = {}, popups = {},
           optionsPanels = {}, chatFilters = {}, awards = {}, looted = {}, loot = {}, lootOpen = false,
           lootCandidates = {}, lootMethod = { method = "group" }, raid = {}, partyCount = 0, leader = false,
@@ -2188,7 +2202,9 @@ local function loadAddon(saved, reloaded)
         if not ok then tinsert(report.load_errors, "before_load: " .. tostring(err)) end
     end
     for _, file in ipairs(files) do
-        local chunk, err = loadSource(file.source, "@" .. file.name)
+        -- The client's chunk names: Interface\AddOns\<Addon>\<file> (errors and debugstack show them).
+        local chunk, err = loadSource(file.source, "@Interface\\AddOns\\" .. config.addonName .. "\\"
+            .. string.gsub(file.name, "/", "\\"))
         if not chunk then
             tinsert(report.load_errors, tostring(err))
         else

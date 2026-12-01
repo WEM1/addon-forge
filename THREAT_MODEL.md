@@ -120,7 +120,7 @@ evidence, and the gaps. Controls are in [SECURITY.md](SECURITY.md) (`SC-`,
 - Status: MITIGATED.
 
 **T-012 - Stale or mismatched report counted as a pass** (Tampering)
-- Controls: SC-009 (run ID, bridge v3); FR-6.4 (stale client).
+- Controls: SC-009 (run ID, bridge version); FR-6.4 (stale client).
 - Status: MITIGATED.
 
 **T-013 - Addon under test fakes its verdict** (Tampering, Repudiation)
@@ -132,10 +132,12 @@ evidence, and the gaps. Controls are in [SECURITY.md](SECURITY.md) (`SC-`,
   `scenario_plan.split_errors` (classifies by message text).
 - Controls: agents must not fake passes (`AGENTS.md`); SC-026: `forge check`
   rejects bridge and error-handler tampering (FR-2.10, built 2026-12-01);
-  errors attributed by source location (FR-6.13, planned).
-- Status: PARTIAL. Open: error attribution (FR-6.13). Residual: names built at
-  run time (`_G[...]`, `getfenv`) escape the static check, and an addon can
-  still draw misleading UI; screenshots stay supporting evidence.
+  errors attributed by the stack they were raised on, not their text
+  (FR-6.13, built 2026-12-01).
+- Status: MITIGATED. Residual: names built at run time (`_G[...]`,
+  `getfenv`) escape the static check; an addon that tampers that way could
+  still change the bridge; and an addon can draw misleading UI, so
+  screenshots stay supporting evidence.
 
 ### TB-6 Forge -> realm
 

@@ -424,3 +424,25 @@ def test_hardware_click_is_the_backends_own_click():
     assert [e["result"] for e in log] == ["ok", "ok"] and seen == [("XCreate", "main"), ("XCreate", "member")]
     with pytest.raises(StepFailed, match="no_hardware_input"):
         run_steps([{"type": "hardware_click", "value": "XCreate"}], 9, rpc=None)
+
+
+def test_errors_are_attributed_by_where_they_were_raised():
+    """FR-6.13, SECURITY.md SC-026, THREAT_MODEL.md T-013: a fake file name in the message changes nothing."""
+    from addon_forge.bridge import judge
+    from addon_forge.scenario_plan import split_errors
+    disguised = "Interface\\AddOns\\RaidLedger\\RaidLedger.lua:1: raised by ForgeExample"
+    honest_foreign = "Interface\\AddOns\\ForgeExample\\ForgeExample.lua:3: says ForgeExample, raised elsewhere"
+    blizzard = "Interface\\AddOns\\Blizzard_Calendar\\Blizzard_Calendar.lua:9: calendar bug"
+    bare = "[string \"x\"]:1: no addon behind it"
+    sources = {disguised: "ForgeExample", honest_foreign: "RaidLedger", blizzard: "Blizzard_Calendar"}
+    errors = [disguised, honest_foreign, blizzard, bare]
+    assert split_errors(errors, "ForgeExample", sources) == ([disguised, bare], [honest_foreign, blizzard])
+    # A v4 report without sources keeps everything owned (fail closed).
+    assert split_errors(errors, "ForgeExample", {}) == (errors, [])
+    # A v3 report (no sources at all) still reads the message.
+    assert split_errors([disguised, bare], "ForgeExample") == ([bare], [disguised])
+    base = {"completed": True, "runId": "r1", "tests": [{"name": "bridge_loaded", "status": "passed"}]}
+    assert judge({**base, "errors": [disguised], "errorSources": sources}, "r1", owner="ForgeExample").status == "failed"
+    plan = validate_plan({**BASE, "addon": "ForgeExample", "checks": [{"type": "no_lua_errors", "value": True}]})
+    assert evaluate(plan, {"completed": True, "errors": [disguised], "errorSources": sources,
+                           "snapshot": {}})["status"] == "failed"
