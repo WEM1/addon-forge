@@ -228,3 +228,28 @@ def test_fixture_plan_says_the_corpse_holds_only_the_fixture_item():
         text = " ".join(plan["changes"])
         assert "at most 8 kills" in text
         assert "uncommon or better" not in " ".join(plan["limitations"])
+
+
+def test_command_files_survive_a_briefly_held_target(tmp_path, monkeypatch):
+    """Windows refuses a rename while another process holds a file (live run 5340b29bd823)."""
+    calls, now = [], [0.0]
+    real = Path.replace
+
+    def flaky(self, target):
+        calls.append(target)
+        if len(calls) < 3:
+            raise PermissionError(5, "Access is denied")
+        return real(self, target)
+
+    monkeypatch.setattr(Path, "replace", flaky)
+    clock = lambda: now[0]
+    sleep = lambda s: now.__setitem__(0, now[0] + s)
+    tmp = tmp_path / "cmd-001.tmp"
+    tmp.write_text("{}", encoding="utf-8")
+    loot_scenario.replace_retrying(tmp, tmp_path / "cmd-001.json", clock=clock, sleep=sleep)
+    assert len(calls) == 3 and (tmp_path / "cmd-001.json").read_text(encoding="utf-8") == "{}"
+    calls.clear()
+    tmp.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(Path, "replace", lambda self, target: (_ for _ in ()).throw(PermissionError(5, "x")))
+    with pytest.raises(PermissionError):
+        loot_scenario.replace_retrying(tmp, tmp_path / "cmd-002.json", clock=clock, sleep=sleep)
