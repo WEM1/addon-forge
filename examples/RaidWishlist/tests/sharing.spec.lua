@@ -49,7 +49,7 @@ end)
 
 test("/wish share off stops sharing; on shares again", function()
     forge.slash("/wish share off")
-    expect(forge.chat()).toContain("RaidWishlist: your wishlist is no longer shared.")
+    expect(forge.english(forge.chat())).toContain("RaidWishlist: your wishlist is no longer shared.")
     local before = #wishMessages()
     ask()
     forge.advance(6, 0.2)

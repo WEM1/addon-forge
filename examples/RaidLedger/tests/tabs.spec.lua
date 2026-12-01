@@ -16,7 +16,7 @@ local function db() return forge.saved("RaidLedgerDB") end
 
 local function raidSaid(text)
     for _, m in ipairs(forge.sent()) do
-        if string.find(m.message, text, 1, true) then return true end
+        if string.find(forge.english(m.message), text, 1, true) then return true end
     end
     return false
 end
@@ -32,7 +32,7 @@ end
 local function tallyRow(name)
     for i = 1, 17 do
         local row = forge.frame("RaidLedgerTallyRow" .. i)
-        if row and row:IsShown() and row.playerName == name then return row end
+        if row and row:IsShown() and forge.english(row.playerName) == name then return row end
     end
 end
 
@@ -41,7 +41,7 @@ test("the window opens on BEUTE with five tabs", function()
     for _, tab in ipairs({ "LOOT (0)", "AWARDS (0)", "TALLY", "RAID", "SETTINGS" }) do
         expect(forge.findText(tab)).toBeTruthy()
     end
-    expect(forge.findText("Select an item on the left")).toBeTruthy()
+    expect(forge.findText(forge.L("Select an item on the left"))).toBeTruthy()
     expect(forge.frame("RaidLedgerStart"):IsEnabled()).toBeFalsy()
     expect(forge.layoutIssues("RaidLedgerFrame")).toEqual({})
 end)
@@ -55,11 +55,11 @@ test("ROLL starts the roll from the window, no chat command needed", function()
     forge.roll("Alice", 60)
     forge.roll("Bob", 40, 1, 99)
     forge.advance(31, 0.25)
-    expect(forge.text("RaidLedgerStart")).toBe("ROLL AGAIN")
-    expect(forge.text("RaidLedgerRecipient")).toBe("Alice")
+    expect(forge.english(forge.text("RaidLedgerStart"))).toBe("ROLL AGAIN")
+    expect(forge.english(forge.text("RaidLedgerRecipient"))).toBe("Alice")
     forge.click("RaidLedgerAward")
     forge.closeLoot()
-    expect(db().history[1].recipient).toBe("Alice")
+    expect(forge.english(db().history[1].recipient)).toBe("Alice")
 end)
 
 test("FREE BOE ROLL posts a free roll from the window", function()
@@ -73,29 +73,29 @@ end)
 test("VERGABEN: COUNTS AS moves an award between the tallies", function()
     forge.click("RaidLedgerTabButtonAwards")
     forge.clickText(string.format("#%d  %s  %s", db().history[1].id, db().history[1].time, CREST))
-    expect(forge.findText("NOW: Alice  |  main spec  |  roll 60")).toBeTruthy()
+    expect(forge.findText(forge.L("NOW: Alice  |  main spec  |  roll 60"))).toBeTruthy()
     forge.click("RaidLedgerSpecos")
-    expect(db().history[1].spec).toBe("os")
-    expect(tally()).toContain("Alice: 0 main spec, 1 off spec")
+    expect(forge.english(db().history[1].spec)).toBe("os")
+    expect(forge.english(tally())).toContain("Alice: 0 main spec, 1 off spec")
     forge.click("RaidLedgerSpecnone")
     expect(db().history[1].spec).toBeNil()
-    expect(tally()).toContain("no items counted this raid yet.")
+    expect(forge.english(tally())).toContain("no items counted this raid yet.")
     forge.click("RaidLedgerSpecms")
-    expect(tally()).toContain("Alice: 1 main spec, 0 off spec")
+    expect(forge.english(tally())).toContain("Alice: 1 main spec, 0 off spec")
 end)
 
 test("VERGABEN: REMOVE asks first; CHANGE RECIPIENT restores the award", function()
     forge.click("RaidLedgerRemove")
     local popups = forge.popups()
-    expect(popups[#popups].which).toBe("RAIDLEDGER_REMOVE_AWARD")
+    expect(forge.english(popups[#popups].which)).toBe("RAIDLEDGER_REMOVE_AWARD")
     StaticPopupDialogs["RAIDLEDGER_REMOVE_AWARD"].OnAccept(nil, popups[#popups].data)
-    expect(db().history[1].state).toBe("deleted")
-    expect(forge.text("RaidLedgerChangeRecipient")).toBe("RESTORE + SET")
+    expect(forge.english(db().history[1].state)).toBe("deleted")
+    expect(forge.english(forge.text("RaidLedgerChangeRecipient"))).toBe("RESTORE + SET")
     expect(forge.frame("RaidLedgerRemove"):IsEnabled()).toBeFalsy()
     forge.type("RaidLedgerAwardRecipient", "Cara")
     forge.click("RaidLedgerChangeRecipient")
-    expect(db().history[1].state).toBe("manual")
-    expect(db().history[1].recipient).toBe("Cara")
+    expect(forge.english(db().history[1].state)).toBe("manual")
+    expect(forge.english(db().history[1].recipient)).toBe("Cara")
     expect(forge.layoutIssues("RaidLedgerFrame")).toEqual({})
 end)
 
@@ -112,12 +112,12 @@ end)
 test("- / + correct a player's tally; corrections are shared and rank the next roll", function()
     local before = #forge.addonMessages()
     forge.click(tallyRow("Bob"))
-    expect(forge.findText("Bob", true)).toBeTruthy()
+    expect(forge.findText(forge.L("Bob"), true)).toBeTruthy()
     forge.click("RaidLedgerTallyPlusms")
     forge.click("RaidLedgerTallyPlusms")
     forge.click("RaidLedgerTallyMinusms")
     expect(db().tallyAdjust.bob.ms).toBe(1)
-    expect(tally()).toContain("Bob: 1 main spec, 0 off spec")
+    expect(forge.english(tally())).toContain("Bob: 1 main spec, 0 off spec")
     expect(forge.text(tallyRow("Bob").columns[4])).toBe("1*")
     expect(forge.findText("1 (+1)")).toBeTruthy()
     forge.advance(5, 0.25)   -- after the queued award messages
@@ -126,7 +126,7 @@ test("- / + correct a player's tally; corrections are shared and rank the next r
         local m = forge.addonMessages()[i].message
         if string.sub(m, 1, 2) == "T;" then shared = m end
     end
-    expect(shared).toContain(";Bob;1;0;0;0;")
+    expect(forge.english(shared)).toContain(";Bob;1;0;0;0;")
     -- Bob and Cara now both have one item: the higher roll wins, not Bob's low one.
     forge.click("RaidLedgerTabButtonLoot")
     forge.openLoot({ { id = 21281 } })
@@ -144,8 +144,8 @@ test("a correction from another editor's ledger arrives; RESET removes it", func
     forge.fire("CHAT_MSG_ADDON", "FLLedger", "T;" .. db().session .. ";Alice;0;1;2;0;" .. (time() + 50), "RAID", "Cara")
     expect(db().tallyAdjust.alice.tms).toBe(2)
     local t = tally()
-    expect(t).toContain("Alice: 0 main spec, 1 off spec")
-    expect(t).toContain("Alice: 2 main spec, 0 off spec (tokens)")
+    expect(forge.english(t)).toContain("Alice: 0 main spec, 1 off spec")
+    expect(forge.english(t)).toContain("Alice: 2 main spec, 0 off spec (tokens)")
     forge.click("RaidLedgerTabButtonTally")
     forge.click(tallyRow("Bob"))
     forge.click("RaidLedgerTallyReset")
@@ -173,7 +173,7 @@ test("EINSTELLUNGEN: roll lengths, minimap button, window and sync without chat 
     forge.click("RaidLedgerMinimapToggle")
     expect(db().minimapHidden).toBe(true)
     expect("RaidLedgerMinimapButton").toBeHidden()
-    expect(forge.text("RaidLedgerMinimapToggle")).toBe("MINIMAP: OFF")
+    expect(forge.english(forge.text("RaidLedgerMinimapToggle"))).toBe("MINIMAP: OFF")
     forge.click("RaidLedgerMinimapToggle")
     expect("RaidLedgerMinimapButton").toBeShown()
     local before = #forge.addonMessages()

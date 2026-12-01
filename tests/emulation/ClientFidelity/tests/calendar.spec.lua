@@ -1,3 +1,5 @@
+-- The English client texts on purpose (FR-4.12); locale_deDE.spec.lua checks the German ones.
+before_load(function() forge.locale("enUS") end)
 -- Calendar (client Calendar_Scripts, CGCalendar::Invite/AddEvent,
 -- CGCalendarEvent::Invite): throttles, the pending server action, the creator
 -- as the first invite.

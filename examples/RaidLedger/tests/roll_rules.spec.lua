@@ -8,7 +8,7 @@ end)
 
 local function sentTo(chatType, needle)
     for _, m in ipairs(forge.sent()) do
-        if m.chatType == chatType and string.find(m.message, needle, 1, true) then return true end
+        if forge.english(m.chatType) == chatType and string.find(forge.english(m.message), needle, 1, true) then return true end
     end
     return false
 end
@@ -20,7 +20,7 @@ test("a re-roll does not replace a player's first roll", function()
     forge.roll("Bob", 50)
     forge.roll("Alice", 99)               -- re-roll: ignored
     forge.advance(31, 0.25)
-    expect(forge.chat()).toContain("won by Bob (50)")
+    expect(forge.english(forge.chat())).toContain("won by Bob (50)")
     forge.closeLoot()
     forge.slash("/ledger clear")
 end)

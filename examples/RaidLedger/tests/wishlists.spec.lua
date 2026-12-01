@@ -29,34 +29,34 @@ test("without any shared wishlist the rows show no WL count", function()
     forge.raid({ "Tester", "Alice", "Bob", "Cara" })
     forge.masterLoot({ "Tester", "Alice", "Bob", "Cara" })
     forge.openLoot({ { id = 20513 }, { id = 21281 } })
-    expect(forge.findText("WL 0")).toBeNil()
+    expect(forge.findText(forge.L("WL 0"))).toBeNil()
 end)
 
 test("shared wishlists count per drop; WL 0 flags loot nobody listed", function()
     wish("Bob", "W;1792130000;1;1;20513:m:0:1,30000:m:0:2")
     wish("Alice", "W;1792130001;1;2;30001:m:0:1")
     wish("Alice", "W;1792130001;2;2;20513:o:0:4")
-    expect(forge.findText("WL 2")).toBeTruthy()      -- the crest
-    expect(forge.findText("WL 0")).toBeTruthy()      -- the tome
+    expect(forge.findText(forge.L("WL 2"))).toBeTruthy()      -- the crest
+    expect(forge.findText(forge.L("WL 0"))).toBeTruthy()      -- the tome
 end)
 
 test("the tooltip names who wants the drop, main spec first", function()
     forge.hover(rowOf(CREST))
     local lines = tooltipLines()
-    expect(lines).toContain("On 2 wishlists:")
+    expect(forge.english(lines)).toContain("On 2 wishlists:")
     local bob, alice
     for i, line in ipairs(lines) do
-        if line == "  Bob - main spec, #1" then bob = i end
-        if line == "  Alice - off spec, #4" then alice = i end
+        if forge.english(line) == "  Bob - main spec, #1" then bob = i end
+        if forge.english(line) == "  Alice - off spec, #4" then alice = i end
     end
     expect(bob ~= nil and alice ~= nil and bob < alice).toBe(true)
     forge.hover(rowOf(TOME))
-    expect(tooltipLines()).toContain("On nobody's wishlist.")
+    expect(forge.english(tooltipLines())).toContain("On nobody's wishlist.")
 end)
 
 test("a new list from the same member replaces the old one", function()
     wish("Bob", "W;1792139999;1;1;")
-    expect(forge.findText("WL 1")).toBeTruthy()
+    expect(forge.findText(forge.L("WL 1"))).toBeTruthy()
 end)
 
 test("rollers who listed the item show their wishlist rank", function()
@@ -69,8 +69,8 @@ test("rollers who listed the item show their wishlist rank", function()
     forge.advance(0.1)
     forge.click("RaidLedgerTabButtonAwards")
     forge.click(forge.findText("#1  ", true))
-    expect(forge.findText("Alice  (OS, 0 items)  [WL #4]")).toBeTruthy()
-    expect(forge.findText("Cara  - won  (MS, 0 items)")).toBeTruthy()
+    expect(forge.findText(forge.L("Alice  (OS, 0 items)  [WL #4]"))).toBeTruthy()
+    expect(forge.findText(forge.L("Cara  - won  (MS, 0 items)"))).toBeTruthy()
 end)
 
 test("the ledger asks for wishlists when the raid grows", function()

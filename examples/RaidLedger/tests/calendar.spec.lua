@@ -8,7 +8,7 @@ local serverDown = false   -- the server drops added events
 
 local function chatHas(text)
     for _, line in ipairs(forge.chat()) do
-        if line == "RaidLedger: " .. text then return true end
+        if forge.english(line) == "RaidLedger: " .. text then return true end
     end
     return false
 end
@@ -80,7 +80,7 @@ end)
 local function called(name)
     local list = {}
     for _, call in ipairs(calls) do
-        if call[1] == name then table.insert(list, call) end
+        if forge.english(call[1]) == name then table.insert(list, call) end
     end
     return list
 end
@@ -88,60 +88,60 @@ end
 test("an invite list without a date reads as before but makes no event", function()
     forge.click("RaidLedgerRaidButton")
     forge.type("RaidLedgerInviteText", "RS2;INV;41;Naxx;10\nTank;TANK;Krieger;0")
-    forge.clickText("READ")
+    forge.clickText(forge.L("READ"))
     expect(chatHas("1 characters read for raid #41.")).toBe(true)
-    forge.clickText("CALENDAR EVENT")
+    forge.clickText(forge.L("CALENDAR EVENT"))
     expect(chatHas("This invite list has no date: export it again on the website.")).toBe(true)
     expect(table.getn(calls)).toBe(0)
 end)
 
 test("a bad date in the list is refused", function()
     forge.type("RaidLedgerInviteText", "RS2;INV;42;ICC;25;21.10.2026;20:00\nTank;TANK;Krieger;0")
-    forge.clickText("READ")
+    forge.clickText(forge.L("READ"))
     expect(chatHas("The invite list's date or time is not valid (YYYY-MM-DD;HH:MM).")).toBe(true)
 end)
 
 test("CALENDAR EVENT creates the raid event and invites everyone but the creator", function()
     forge.type("RaidLedgerInviteText", DATED)
-    forge.clickText("READ")
-    forge.clickText("CALENDAR EVENT")
+    forge.clickText(forge.L("READ"))
+    forge.clickText(forge.L("CALENDAR EVENT"))
     expect(chatHas("Creating the calendar event: inviting 3 characters...")).toBe(true)
-    forge.clickText("CALENDAR EVENT")
+    forge.clickText(forge.L("CALENDAR EVENT"))
     expect(chatHas("The calendar event is still being created.")).toBe(true)
     expect(table.getn(called("CalendarAddEvent"))).toBe(0)    -- not before the server listed the invites
     forge.advance(3, 0.1)
     -- The client adds events only from a real click: the button asks for it.
     expect(table.getn(called("CalendarAddEvent"))).toBe(0)
     expect(chatHas("3 invites ready: click CREATE EVENT (or /ledger calendar again) to add the event.")).toBe(true)
-    expect(forge.findText("CREATE EVENT (3)")).toBeTruthy()
-    forge.clickText("CREATE EVENT (3)", nil, { hardware = true })   -- live: hardware_click
+    expect(forge.findText(forge.L("CREATE EVENT (3)"))).toBeTruthy()
+    forge.clickText(forge.L("CREATE EVENT (3)"), nil, { hardware = true })   -- live: hardware_click
     forge.advance(2, 0.1)
-    expect(forge.findText("CALENDAR EVENT")).toBeTruthy()
+    expect(forge.findText(forge.L("CALENDAR EVENT"))).toBeTruthy()
     expect(called("CalendarNewEvent")[1]).toBeTruthy()
     expect(called("CalendarEventSetType")[1][2]).toBe(1)
-    expect(called("CalendarEventSetTitle")[1][2]).toBe("ICC 25 Mittwoch")
-    expect(called("CalendarEventSetDate")[1]).toEqual({ "CalendarEventSetDate", 10, 21, 2026 })
-    expect(called("CalendarEventSetTime")[1]).toEqual({ "CalendarEventSetTime", 20, 0 })
+    expect(forge.english(called("CalendarEventSetTitle")[1][2])).toBe("ICC 25 Mittwoch")
+    expect(forge.english(called("CalendarEventSetDate")[1])).toEqual({ "CalendarEventSetDate", 10, 21, 2026 })
+    expect(forge.english(called("CalendarEventSetTime")[1])).toEqual({ "CalendarEventSetTime", 20, 0 })
     local names = {}
     for _, call in ipairs(called("CalendarEventInvite")) do table.insert(names, call[2]) end
-    expect(names).toEqual({ "Tank", "Healer", "Standby" })      -- the bench too; not Tester himself
-    expect(calls[table.getn(calls)][1]).toBe("CalendarAddEvent")   -- invites go out with the event
+    expect(forge.english(names)).toEqual({ "Tank", "Healer", "Standby" })      -- the bench too; not Tester himself
+    expect(forge.english(calls[table.getn(calls)][1])).toBe("CalendarAddEvent")   -- invites go out with the event
     expect(chatHas("Calendar event \"ICC 25 Mittwoch\" on 21.10. 20:00 created with 3 invites.")).toBe(true)
     expect(chatHas("The calendar event is in the calendar: confirmed by the server.")).toBe(true)
     local saved = forge.saved("RaidLedgerDB").setup.calendar
-    expect(saved).toEqual({ raid = 42, title = "ICC 25 Mittwoch", confirmed = true, invites = 3 })
+    expect(forge.english(saved)).toEqual({ raid = 42, title = "ICC 25 Mittwoch", confirmed = true, invites = 3 })
     expect(forge.layoutIssues("RaidLedgerFrame")).toEqual({})
 end)
 
 test("a name the server does not know is reported; the event is still added", function()
     calls = {}
     forge.type("RaidLedgerInviteText", DATED .. "\nNobodyhere;DD;Magier;0")
-    forge.clickText("READ")
+    forge.clickText(forge.L("READ"))
     forge.slash("/ledger calendar")
     forge.advance(3, 0.1)
-    expect(forge.findText("CALENDAR EVENT")).toBeTruthy()    -- still waiting for the last answer
+    expect(forge.findText(forge.L("CALENDAR EVENT"))).toBeTruthy()    -- still waiting for the last answer
     forge.advance(6, 0.1)
-    expect(forge.findText("CREATE EVENT (3)")).toBeTruthy()
+    expect(forge.findText(forge.L("CREATE EVENT (3)"))).toBeTruthy()
     forge.slash("/ledger calendar", { hardware = true })      -- typed in chat: adds it too
     expect(table.getn(called("CalendarAddEvent"))).toBe(1)
     expect(chatHas("Calendar event \"ICC 25 Mittwoch\" on 21.10. 20:00 created with 3 invites.")).toBe(true)
@@ -173,12 +173,12 @@ test("a long title is cut to the calendar's 31 bytes without breaking an umlaut"
     forge.stub("CalendarGetDate", function() return 1, 10, 18, 2026 end)
     forge.gameTime(12, 0)
     forge.type("RaidLedgerInviteText", "RS2;INV;43;Eiskronenzitadelle 25 Heroischöö;25;2026-10-22;19:45\nTank;TANK;Krieger;0")
-    forge.clickText("READ")
+    forge.clickText(forge.L("READ"))
     forge.slash("/ledger calendar")
     forge.advance(8, 0.1)
     forge.slash("/ledger calendar")
     local title = called("CalendarEventSetTitle")[1][2]
-    expect(title).toBe("Eiskronenzitadelle 25 Heroisch")   -- byte 31 would be half an ö
+    expect(forge.english(title)).toBe("Eiskronenzitadelle 25 Heroisch")   -- byte 31 would be half an ö
     expect(string.len(title) <= 31).toBe(true)
 end)
 

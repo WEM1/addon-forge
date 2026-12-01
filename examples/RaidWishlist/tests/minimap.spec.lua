@@ -49,7 +49,7 @@ end)
 test("/wish minimap off hides the button, also after /reload; on brings it back", function()
     forge.slash("/wish minimap off")
     expect(RaidWishlistMinimapButton:IsShown()).toBe(false)
-    expect(forge.chat()).toContain("RaidWishlist: minimap button hidden; /wish minimap on brings it back.")
+    expect(forge.english(forge.chat())).toContain("RaidWishlist: minimap button hidden; /wish minimap on brings it back.")
     forge.reload()
     expect(RaidWishlistMinimapButton:IsShown()).toBe(false)
     forge.slash("/wish minimap on")
@@ -77,7 +77,7 @@ test("a disenchanted wished item is shown as DE and is not 'received'", function
     if not RaidWishlistFrame:IsShown() then forge.slash("/wish") end
     forge.click("RaidWishlistTabraid")
     expect(rowWith("RaidWishlistRaid", CREST, "Recipient", "Tester")).toBeTruthy()
-    expect(forge.findText("DE")).toBeTruthy()
+    expect(forge.findText(forge.L("DE"))).toBeTruthy()
     local items = forge.saved("RaidWishlistDB").chars.Tester.items
     expect(items[1].received).toBeNil()
 end)

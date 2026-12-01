@@ -66,17 +66,17 @@ test("FR-RL-023 NEW RAID keeps the finished raid with all its awards", function(
     expect(#db().raids).toBe(1)
     local saved = db().raids[1]
     expect(saved.session).toBe(firstSession)
-    expect(saved.recorder).toBe("Tester")
+    expect(forge.english(saved.recorder)).toBe("Tester")
     expect(saved.raidID).toBe(41)
     expect(#saved.history).toBe(2)
-    expect(saved.history[2].recipient).toBe("Bob")
+    expect(forge.english(saved.history[2].recipient)).toBe("Bob")
     expect(#saved.history[2].rollLog).toBe(1)
 end)
 
 test("FR-RL-027 a saved raid's awards no longer count in the current raid's rolls", function()
     award(20513, { { "Bob", 30 }, { "Cara", 20 } })
     -- Bob won in the saved raid, but here he starts at 0 items and wins the roll.
-    expect(db().history[1].recipient).toBe("Bob")
+    expect(forge.english(db().history[1].recipient)).toBe("Bob")
     expect(db().history[1].rollLog[1].tally or 0).toBe(0)
 end)
 
@@ -85,12 +85,12 @@ test("FR-RL-024 the VERLAUF tab lists the saved raids newest first", function()
     expect(#db().raids).toBe(2)
     expect(db().raids[2].session).toBe(firstSession)
     open("RaidLedgerTabButtonHistory")
-    expect(forge.text("RaidLedgerRaidRow1")).toContain("Tester")
-    expect(forge.text("RaidLedgerRaidRow2")).toContain("Tester")
+    expect(forge.english(forge.text("RaidLedgerRaidRow1"))).toContain("Tester")
+    expect(forge.english(forge.text("RaidLedgerRaidRow2"))).toContain("Tester")
     expect(forge.text("RaidLedgerRaidRow2Count")).toContain("2")
-    expect(forge.text("RaidLedgerRaidRow1Count")).toBe("1 award")   -- one award, not "1 awards"
+    expect(forge.english(forge.text("RaidLedgerRaidRow1Count"))).toBe("1 award")   -- one award, not "1 awards"
     forge.click("RaidLedgerRaidRow1")
-    expect(forge.findText("recorded by Tester  |  1 award  |  raid ID -")).toBeTruthy()
+    expect(forge.findText(forge.L("recorded by Tester  |  1 award  |  raid ID -"))).toBeTruthy()
     expect(forge.text("RaidLedgerRaidRow2Raid")).toContain("41")
 end)
 
@@ -100,19 +100,19 @@ test("FR-RL-024 a selected raid shows its tallies and its export", function()
     local found = {}
     for i = 1, 4 do
         local text = forge.text("RaidLedgerRaidTally" .. i) or ""
-        if string.find(text, "Bob", 1, true) then found.bob = text end
-        if string.find(text, "Cara", 1, true) then found.cara = text end
+        if string.find(forge.english(text), "Bob", 1, true) then found.bob = text end
+        if string.find(forge.english(text), "Cara", 1, true) then found.cara = text end
     end
     expect(found.bob ~= nil).toBe(true)
     expect(found.cara ~= nil).toBe(true)
 
     forge.click("RaidLedgerRaidShow")
     expect(RaidLedgerHistoryPane.heading:GetText()).toContain("2")
-    expect(forge.text("RaidLedgerAwardLine1")).toContain("Grimoire")
+    expect(forge.english(forge.text("RaidLedgerAwardLine1"))).toContain("Grimoire")
     forge.click("RaidLedgerExport")
     local text = forge.text("RaidLedgerExportText")
     local function body(export) return string.gsub(export, "^[^\n]*\n", "") end
-    local function head(export) return string.match(export, "^(RS2;LOOT;%d+;[^;]+;%d+)") end
+    local function head(export) return string.match(forge.english(export), "^(RS2;LOOT;%d+;[^;]+;%d+)") end
     expect(body(text)).toBe(body(firstExport))
     expect(head(text)).toBe(head(firstExport))
     expect(#forge.layoutIssues(RaidLedgerFrame)).toBe(0)
@@ -127,11 +127,11 @@ test("FR-RL-027 an editor corrects a saved raid and the group gets it", function
     local before = #forge.addonMessages()
     forge.click("RaidLedgerChangeRecipient")
     forge.advance(1, 0.25)
-    expect(db().raids[2].history[2].recipient).toBe("Alice")
+    expect(forge.english(db().raids[2].history[2].recipient)).toBe("Alice")
     expect(#db().history).toBe(0)          -- the current raid is untouched
     local sent = sentSince(before, "A;")
     expect(#sent).toBe(1)
-    expect(sent[1]).toContain("A;" .. firstSession .. ";Tester;")
+    expect(forge.english(sent[1])).toContain("A;" .. firstSession .. ";Tester;")
     expect(string.sub(sent[1], -2)).toBe(";1")   -- marked: a closed raid
     forge.click("RaidLedgerShowCurrent")
     expect(RaidLedgerHistoryPane.heading:GetText()).toContain("0")
@@ -150,7 +150,7 @@ test("FR-RL-025 a saved raid is reopened after a confirmation", function()
     open("RaidLedgerTabButtonHistory")
     forge.click("RaidLedgerRaidRow2")     -- the first raid (session firstSession)
     forge.click("RaidLedgerRaidReopen")
-    expect(lastPopup().which).toBe("RAIDLEDGER_REOPEN_RAID")
+    expect(forge.english(lastPopup().which)).toBe("RAIDLEDGER_REOPEN_RAID")
     StaticPopupDialogs["RAIDLEDGER_REOPEN_RAID"].OnAccept(nil, lastPopup().data)
     expect(db().session).toBe(firstSession)
     expect(#db().history).toBe(2)
@@ -176,7 +176,7 @@ test("FR-RL-028 deleting a saved raid asks, removes it only here and sends nothi
     open("RaidLedgerTabButtonHistory")
     forge.click("RaidLedgerRaidRow2")
     forge.click("RaidLedgerRaidDelete")
-    expect(lastPopup().which).toBe("RAIDLEDGER_DELETE_RAID")
+    expect(forge.english(lastPopup().which)).toBe("RAIDLEDGER_DELETE_RAID")
     expect(lastPopup().text1 ~= nil).toBe(true)
     StaticPopupDialogs["RAIDLEDGER_DELETE_RAID"].OnCancel(nil, lastPopup().data)
     expect(#db().raids).toBe(raids)
@@ -199,23 +199,23 @@ test("FR-RL-026 a sync from another raid is stored beside ours and offered", fun
     expect(#db().raids).toBe(raids + 1)
     local stored
     for _, raid in ipairs(db().raids) do if raid.session == "Alice-77" then stored = raid end end
-    expect(stored.recorder).toBe("Alice")
+    expect(forge.english(stored.recorder)).toBe("Alice")
     expect(#stored.history).toBe(1)
-    expect(stored.history[1].recipient).toBe("Bob")
+    expect(forge.english(stored.history[1].recipient)).toBe("Bob")
     expect(#db().history).toBe(3)                       -- ours is unchanged
     expect(#forge.popups()).toBe(popups + 1)            -- told, and asked
-    expect(lastPopup().which).toBe("RAIDLEDGER_FOLLOW_RAID")
+    expect(forge.english(lastPopup().which)).toBe("RAIDLEDGER_FOLLOW_RAID")
     receive(MONDAY)
     receive("A;Alice-77;Alice;7;2;1281052900;21281;;Cara;given;1;os;12;1;99;Bob;1;;12:01")
     expect(#db().raids).toBe(raids + 1)                 -- updated, not stored twice
-    expect(stored.history[1].recipient).toBe("Cara")
+    expect(forge.english(stored.history[1].recipient)).toBe("Cara")
     -- One other raid per sender: a second made-up raid from Alice is not stored.
     receive("A;Alice-88;Alice;1;1;1281052900;21281;;Bob;given;1;os;12;1;99;Bob;1;;12:01")
     expect(#db().raids).toBe(raids + 1)
     expect(#forge.popups()).toBe(popups + 1)
 
     StaticPopupDialogs["RAIDLEDGER_FOLLOW_RAID"].OnAccept(nil, lastPopup().data)
-    expect(db().session).toBe("Alice-77")
+    expect(forge.english(db().session)).toBe("Alice-77")
     expect(#db().history).toBe(1)
     local ours = false
     for _, raid in ipairs(db().raids) do if raid.session == firstSession then ours = #raid.history == 3 end end

@@ -32,7 +32,7 @@ end
 
 local function raidSaid(text)
     for _, message in ipairs(forge.sent()) do
-        if message.chatType == "RAID" and message.message == text then return true end
+        if message.chatType == "RAID" and forge.english(message.message) == text then return true end
     end
     return false
 end
@@ -52,14 +52,14 @@ test("Alt+click on a bag item records it as held and starts the raid roll", func
     expect("RaidLedgerFrame").toBeShown()
     local record = db().history[1]
     expect(record.item).toBe(CREST)
-    expect(record.state).toBe("held")
-    expect(record.recipient).toBe("Tester")
+    expect(forge.english(record.state)).toBe("held")
+    expect(forge.english(record.recipient)).toBe("Tester")
     expect(raidSaid("[Loot] " .. CREST .. " - /rnd now! 30 seconds. /rnd 100 main spec (enhanced: 1+X to 100+X, X up to 50), /rnd 99 off spec.")).toBe(true)
     -- A second Alt+click does not restart the running roll.
     forge.roll("Alice", 70)
     clickBag(0, 1, { alt = true })
     expect(table.getn(db().history)).toBe(1)
-    expect(forge.findText("1 rolls", true)).toBeTruthy()
+    expect(forge.findText(forge.L("1 rolls"), true)).toBeTruthy()
 end)
 
 test("the winner is the recipient of the same award at once (no trade tracking)", function()
@@ -67,10 +67,10 @@ test("the winner is the recipient of the same award at once (no trade tracking)"
     forge.advance(31, 0.25)
     local record = db().history[1]
     expect(table.getn(db().history)).toBe(1)
-    expect(record.winner).toBe("Alice")
-    expect(record.recipient).toBe("Alice")
-    expect(record.state).toBe("manual")
-    expect(record.spec).toBe("ms")
+    expect(forge.english(record.winner)).toBe("Alice")
+    expect(forge.english(record.recipient)).toBe("Alice")
+    expect(forge.english(record.state)).toBe("manual")
+    expect(forge.english(record.spec)).toBe("ms")
     expect(raidSaid("[Loot] " .. CREST .. " goes to Alice - main spec (pick it up from Tester).")).toBe(true)
 end)
 
@@ -92,12 +92,12 @@ test("a raider who is not master looter or lead cannot start bag rolls", functio
     local count = table.getn(db().history)
     clickBag(0, 1, { alt = true })
     expect(table.getn(db().history)).toBe(count)
-    expect(forge.chat()).toContain("RaidLedger: only the master looter or the raid lead can start rolls.")
+    expect(forge.english(forge.chat())).toContain("RaidLedger: only the master looter or the raid lead can start rolls.")
 end)
 
 test("/ledger roll <itemID> finds the item in the bags (live plans cannot type links)", function()
     forge.slash("/ledger roll 40001")
-    expect(forge.chat()).toContain("RaidLedger: item 40001 is not in your bags.")
+    expect(forge.english(forge.chat())).toContain("RaidLedger: item 40001 is not in your bags.")
     forge.leader(true)
     local count = table.getn(db().history)
     forge.slash("/ledger roll 40000")
@@ -107,7 +107,7 @@ end)
 
 test("/ledger roll without an item link explains the usage", function()
     forge.slash("/ledger roll")
-    expect(forge.chat()).toContain("RaidLedger: usage: /ledger roll <item link> (or Alt+click the item in your bags)")
+    expect(forge.english(forge.chat())).toContain("RaidLedger: usage: /ledger roll <item link> (or Alt+click the item in your bags)")
 end)
 
 -- Raid feedback 2026-10-19: the next roll must show the winner's items so far
@@ -136,5 +136,5 @@ test("the next roll after an award counts the winner's item", function()
     local r = db().history[1]
     forge.click("RaidLedgerTabButtonAwards")
     forge.clickText(string.format("#%d  %s  %s", r.id, r.time, CREST))
-    expect(forge.text("RaidLedgerRoll1")).toBe("Tester  - won  (MS, 1 item)")
+    expect(forge.english(forge.text("RaidLedgerRoll1"))).toBe("Tester  - won  (MS, 1 item)")
 end)

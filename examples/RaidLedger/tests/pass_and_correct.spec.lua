@@ -21,7 +21,7 @@ local function raidSaid(needle)
     local sent = forge.sent()
     for i = mark + 1, #sent do
         local m = sent[i]
-        if m.chatType == "RAID" and string.find(m.message, needle, 1, true) then count = count + 1 end
+        if m.chatType == "RAID" and string.find(forge.english(m.message), needle, 1, true) then count = count + 1 end
     end
     return count
 end
@@ -47,7 +47,7 @@ local function rollRow(name)
     for _, prefix in ipairs({ "RaidLedgerRollLine", "RaidLedgerRoll" }) do
         for i = 1, 10 do
             local row = forge.frame(prefix .. i)
-            if row and row:IsVisible() and row.playerName == name then return row end
+            if row and row:IsVisible() and forge.english(row.playerName) == name then return row end
         end
     end
 end
@@ -58,10 +58,10 @@ test("a pass during the roll takes the roller out of the ranking", function()
     fresh()
     forge.roll("Alice", 80)
     forge.roll("Bob", 60)
-    expect(topRoll()).toBe("Alice  MS")
+    expect(forge.english(topRoll())).toBe("Alice  MS")
     forge.slash("/ledger pass alice")              -- names in any case
     expect(said("Alice passes.")).toBe(1)
-    expect(topRoll()).toBe("Bob  MS")
+    expect(forge.english(topRoll())).toBe("Bob  MS")
     expect(topValue()).toBe("60")
     forge.advance(31, 0.25)
     expect(won("Bob (60)")).toBe(1)
@@ -78,7 +78,7 @@ test("a pass after the winner was announced gives the item to the next-best roll
     forge.slash("/ledger pass Alice")
     expect(said("Alice passes.")).toBe(1)
     expect(won("Bob (60)")).toBe(1)
-    expect(forge.text(forge.frame("RaidLedgerRecipient"))).toBe("Bob")
+    expect(forge.english(forge.text(forge.frame("RaidLedgerRecipient")))).toBe("Bob")
     forge.slash("/ledger pass Bob")
     expect(won("Cara (95)")).toBe(1)
     forge.slash("/ledger pass Cara")
@@ -148,8 +148,8 @@ test("the points of an enhanced roll can be corrected", function()
     expect(alice.was).toBe("110 (21-120)")
     forge.slash("/ledger raid 7")
     forge.slash("/ledger export")
-    expect(forge.text("RaidLedgerExportText")).toContain(";100;ms;11-110;Alice")
-    forge.clickText("BACK")
+    expect(forge.english(forge.text("RaidLedgerExportText"))).toContain(";100;ms;11-110;Alice")
+    forge.clickText(forge.L("BACK"))
     forge.click("RaidLedgerTabButtonLoot")
 end)
 
@@ -170,11 +170,11 @@ test("bad corrections are refused", function()
     fresh()
     forge.roll("Alice", 80)
     forge.slash("/ledger pass Zed")
-    expect(forge.chat()).toContain("RaidLedger: Zed has no counted roll on the selected item.")
+    expect(forge.english(forge.chat())).toContain("RaidLedger: Zed has no counted roll on the selected item.")
     forge.slash("/ledger count Alice enh 51")
-    expect(forge.chat()).toContain("RaidLedger: usage: /ledger count <name> ms|os|none|allow|enh <0-50>")
+    expect(forge.english(forge.chat())).toContain("RaidLedger: usage: /ledger count <name> ms|os|none|allow|enh <0-50>")
     forge.slash("/ledger pass")
-    expect(forge.chat()).toContain("RaidLedger: usage: /ledger pass <name>")
+    expect(forge.english(forge.chat())).toContain("RaidLedger: usage: /ledger pass <name>")
 end)
 
 test("the selected item's rolls are listed beside the items, with what each roller has so far", function()
@@ -184,15 +184,15 @@ test("the selected item's rolls are listed beside the items, with what each roll
     forge.roll("Emil", 60)
     forge.roll("Cara", 300, 1, 1000)               -- ignored, listed grey with the reason
     forge.roll("Bob", 45, 1, 99)
-    expect(forge.findText("ROLLS (4)")).toBeTruthy()
-    expect(forge.text("RaidLedgerRollLine1")).toBe("Dora  MS")
-    expect(forge.text("RaidLedgerRollLine2")).toBe("Emil  MS")
-    expect(forge.text("RaidLedgerRollLine3")).toBe("Bob  OS")
-    expect(forge.text("RaidLedgerRollLine4")).toContain("Cara  - ignored: 1-1000")
+    expect(forge.findText(forge.L("ROLLS (4)"))).toBeTruthy()
+    expect(forge.english(forge.text("RaidLedgerRollLine1"))).toBe("Dora  MS")
+    expect(forge.english(forge.text("RaidLedgerRollLine2"))).toBe("Emil  MS")
+    expect(forge.english(forge.text("RaidLedgerRollLine3"))).toBe("Bob  OS")
+    expect(forge.english(forge.text("RaidLedgerRollLine4"))).toContain("Cara  - ignored: 1-1000")
     expect(topValue()).toBe("80")
     expect(forge.text(forge.frame("RaidLedgerRollLine1").columns[2])).toBe("0")   -- Dora's items so far
     forge.click(rollRow("Emil"))                   -- left-click: recipient
-    expect(forge.text(forge.frame("RaidLedgerRecipient"))).toBe("Emil")
+    expect(forge.english(forge.text(forge.frame("RaidLedgerRecipient")))).toBe("Emil")
     expect(forge.layoutIssues("RaidLedgerFrame")).toEqual({})
 end)
 
@@ -201,8 +201,8 @@ test("right-click on a roll opens the roll menu; PASS strikes the roll", functio
     expect("RaidLedgerRollMenu").toBeHidden()
     forge.click(rollRow("Dora"), "RightButton")
     expect("RaidLedgerRollMenu").toBeShown()
-    expect(RaidLedgerRollMenu.title:GetText()).toBe("Dora (80)")
-    expect(forge.findText("Dora (80)")).toBeTruthy()
+    expect(forge.english(RaidLedgerRollMenu.title:GetText())).toBe("Dora (80)")
+    expect(forge.findText(forge.L("Dora (80)"))).toBeTruthy()
     expect(forge.layoutIssues("RaidLedgerRollMenu")).toEqual({})
     -- Under the roll, inside the window.
     local menu, window = forge.rect("RaidLedgerRollMenu"), forge.rect("RaidLedgerFrame")
@@ -212,8 +212,8 @@ test("right-click on a roll opens the roll menu; PASS strikes the roll", functio
     forge.click("RaidLedgerRollMenuPass")
     expect("RaidLedgerRollMenu").toBeHidden()
     expect(said("Dora passes.")).toBe(1)
-    expect(topRoll()).toBe("Emil  MS")
-    expect(forge.text(rollRow("Dora"))).toContain("Dora  - ignored: passed")
+    expect(forge.english(topRoll())).toBe("Emil  MS")
+    expect(forge.english(forge.text(rollRow("Dora")))).toContain("Dora  - ignored: passed")
 end)
 
 test("the menu recounts, and ENHANCED asks for the points", function()
@@ -225,8 +225,8 @@ test("the menu recounts, and ENHANCED asks for the points", function()
     forge.click("RaidLedgerRollMenuEnhanced")
     local popups = forge.popups()
     local popup = popups[#popups]
-    expect(popup.which).toBe("RAIDLEDGER_POINTS")
-    expect(popup.text1).toBe("Emil")
+    expect(forge.english(popup.which)).toBe("RAIDLEDGER_POINTS")
+    expect(forge.english(popup.text1)).toBe("Emil")
     forge.stub("FakePopupEditBox", { GetText = function() return "12" end })
     StaticPopupDialogs["RAIDLEDGER_POINTS"].OnAccept({ GetName = function() return "FakePopup" end }, popup.data)
     expect(said("Emil's roll counts as main spec 13-112 (72).")).toBe(1)
@@ -247,7 +247,7 @@ test("a free BoE roll can take passes but no spec changes", function()
     forge.roll("Alice", 80)
     forge.roll("Bob", 60)
     forge.slash("/ledger count Alice os")
-    expect(forge.chat()).toContain("RaidLedger: a free BoE roll only takes /rnd 100; pass or none only.")
+    expect(forge.english(forge.chat())).toContain("RaidLedger: a free BoE roll only takes /rnd 100; pass or none only.")
     forge.click(rollRow("Alice"), "RightButton")
     expect("RaidLedgerRollMenuOS").toBeHidden()
     expect("RaidLedgerRollMenuPass").toBeShown()
@@ -263,13 +263,13 @@ test("a long roll list scrolls; the items stay in place", function()
     forge.raid(names)
     fresh()
     for i = 1, 12 do forge.roll(names[i], 100 - i) end
-    expect(forge.findText("ROLLS (12, SCROLL)")).toBeTruthy()
-    expect(forge.text("RaidLedgerRollLine1")).toBe("RaiderA  MS")
+    expect(forge.findText(forge.L("ROLLS (12, SCROLL)"))).toBeTruthy()
+    expect(forge.english(forge.text("RaidLedgerRollLine1"))).toBe("RaiderA  MS")
     forge.wheel("RaidLedgerDetailPane", -1)
-    expect(forge.text("RaidLedgerItemRow1")).toContain("Bracers of the Untold")
-    expect(forge.text("RaidLedgerRollLine1")).toBe("RaiderB  MS")
+    expect(forge.english(forge.text("RaidLedgerItemRow1"))).toContain("Bracers of the Untold")
+    expect(forge.english(forge.text("RaidLedgerRollLine1"))).toBe("RaiderB  MS")
     forge.wheel("RaidLedgerDetailPane", -10)
-    expect(forge.text("RaidLedgerRollLine7")).toBe("RaiderL  MS")
+    expect(forge.english(forge.text("RaidLedgerRollLine7"))).toBe("RaiderL  MS")
     -- The lowest roll's menu still fits inside the window.
     forge.click(rollRow("RaiderL"), "RightButton")
     local menu, window = forge.rect("RaidLedgerRollMenu"), forge.rect("RaidLedgerFrame")
@@ -301,32 +301,32 @@ test("a pass in a given-out award's roll log gives the award to the next-best ro
     forge.click("RaidLedgerAward")
     forge.advance(0.1)
     local record = forge.saved("RaidLedgerDB").history[1]
-    expect(record.recipient).toBe("RaiderA")
+    expect(forge.english(record.recipient)).toBe("RaiderA")
     forge.click(awardLine("RaiderA"))              -- show the award's roll log
-    expect(forge.findText("ROLLS (3)")).toBeTruthy()
+    expect(forge.findText(forge.L("ROLLS (3)"))).toBeTruthy()
     forge.click(rollRow("RaiderA"), "RightButton")
     expect("RaidLedgerRollMenu").toBeShown()
     forge.sketch("award-roll-menu", "RaidLedgerFrame")
     forge.click("RaidLedgerRollMenuPass")
     expect(said("RaiderA passes.")).toBe(1)
     expect(raidSaid("[Loot] " .. BRACERS .. " goes to RaiderB - main spec (corrected).")).toBe(1)
-    expect(record.recipient).toBe("RaiderB")
-    expect(forge.text(forge.frame("RaidLedgerAwardRecipient"))).toBe("RaiderB")   -- the shown award's recipient
-    expect(record.winner).toBe("RaiderB")
+    expect(forge.english(record.recipient)).toBe("RaiderB")
+    expect(forge.english(forge.text(forge.frame("RaidLedgerAwardRecipient")))).toBe("RaiderB")   -- the shown award's recipient
+    expect(forge.english(record.winner)).toBe("RaiderB")
     expect(record.roll).toBe(70)
-    expect(record.spec).toBe("ms")
+    expect(forge.english(record.spec)).toBe("ms")
     -- The award's log shows the pass; the tally moved with the award.
-    expect(forge.text(rollRow("RaiderA"))).toContain("RaiderA  - ignored: passed")
+    expect(forge.english(forge.text(rollRow("RaiderA")))).toContain("RaiderA  - ignored: passed")
     forge.slash("/ledger tally")
-    expect(forge.chat()).toContain("RaiderB")
+    expect(forge.english(forge.chat())).toContain("RaiderB")
 end)
 
 test("slash commands work on the shown award too; a recount can move it again", function()
     forge.slash("/ledger count RaiderB os")        -- now RaiderC's 95 OS beats RaiderB's 70 OS
     expect(said("RaiderB's roll counts as off spec (70).")).toBe(1)
     local record = forge.saved("RaidLedgerDB").history[1]
-    expect(record.recipient).toBe("RaiderC")
-    expect(record.spec).toBe("os")
+    expect(forge.english(record.recipient)).toBe("RaiderC")
+    expect(forge.english(record.spec)).toBe("os")
     expect(record.roll).toBe(95)
 end)
 
@@ -334,8 +334,8 @@ test("with nobody valid left the award stays and asks the master looter", functi
     forge.slash("/ledger pass RaiderB")
     forge.slash("/ledger pass RaiderC")
     local record = forge.saved("RaidLedgerDB").history[1]
-    expect(record.recipient).toBe("RaiderC")
-    expect(forge.findText("Award #" .. record.id .. ": no valid roll is left; decide who gets it (DE, BANK or another recipient).")).toBeTruthy()
+    expect(forge.english(record.recipient)).toBe("RaiderC")
+    expect(forge.findText(forge.L("Award #") .. record.id .. ": no valid roll is left; decide who gets it (DE, BANK or another recipient).")).toBeTruthy()
     forge.slash("/ledger pass RaiderZ")
-    expect(forge.chat()).toContain("RaidLedger: RaiderZ has no counted roll on award #" .. record.id .. ".")
+    expect(forge.english(forge.chat())).toContain("RaidLedger: RaiderZ has no counted roll on award #" .. record.id .. ".")
 end)

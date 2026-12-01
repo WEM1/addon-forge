@@ -13,7 +13,7 @@ local function db() return forge.saved("RaidLedgerDB") end
 local function openCopies(holder)
     local n = 0
     for _, record in ipairs(db() and db().history or {}) do
-        if record.itemID == 52025 and record.state == "parked" and (not holder or record.recipient == holder) then
+        if record.itemID == 52025 and record.state == "parked" and (not holder or forge.english(record.recipient) == holder) then
             n = n + 1
         end
     end
@@ -23,7 +23,7 @@ end
 local function rowShowing(text)
     for i = 1, 10 do
         local row = forge.frame("RaidLedgerItemRow" .. i)
-        if row and row:IsShown() and string.find(forge.text(row) or "", text, 1, true) then return row end
+        if row and row:IsShown() and string.find(forge.english(forge.text(row) or ""), text, 1, true) then return row end
     end
 end
 
@@ -64,7 +64,7 @@ test("FR-RL-033 the added bundle rolls like any open token bundle", function()
     forge.click("RaidLedgerStart")
     local said = false
     for _, m in ipairs(forge.sent()) do
-        if string.find(m.message, "3x " .. TOKEN, 1, true) and string.find(m.message, "/rnd", 1, true) then said = true end
+        if string.find(m.message, "3x " .. TOKEN, 1, true) and string.find(forge.english(m.message), "/rnd", 1, true) then said = true end
     end
     expect(said).toBe(true)
 end)
@@ -76,12 +76,12 @@ test("FR-RL-033 without a link or with a name outside the raid nothing is added"
     forge.type("RaidLedgerAddItemHolder", "Bob")
     forge.click("RaidLedgerAddItemAdd")
     expect(openCopies()).toBe(0)
-    expect(forge.findText("Shift-click an item into the item box first.", true)).toBeTruthy()
+    expect(forge.findText(forge.L("Shift-click an item into the item box first."), true)).toBeTruthy()
     forge.type("RaidLedgerAddItemLink", TOKEN)
     forge.type("RaidLedgerAddItemHolder", "Fremder")
     forge.click("RaidLedgerAddItemAdd")
     expect(openCopies()).toBe(0)
-    expect(forge.findText("Fremder is not in the raid.", true)).toBeTruthy()
+    expect(forge.findText(forge.L("Fremder is not in the raid."), true)).toBeTruthy()
     -- Text that only looks like a link is not an item.
     forge.type("RaidLedgerAddItemLink", "[Weiheabzeichen]")
     forge.type("RaidLedgerAddItemHolder", "Bob")
@@ -115,5 +115,5 @@ test("FR-RL-033 a raider who is not an editor cannot add items", function()
     forge.type("RaidLedgerAddItemHolder", "Bob")
     forge.click("RaidLedgerAddItemAdd")
     expect(openCopies()).toBe(0)
-    expect(forge.findText("Only the editors", true)).toBeTruthy()
+    expect(forge.findText(forge.L("Only the editors"), true)).toBeTruthy()
 end)

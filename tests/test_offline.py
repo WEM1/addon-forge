@@ -11,6 +11,11 @@ from addon_forge.validate import check_addon, is_valid
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def first_spec_run(result):
+    """The first spec file's run in the English world (each spec also runs in German, FR-4.12)."""
+    return next(r for r in result["runs"] if r["spec"] and r["locale"] == "enUS")
+
+
 def addon(tmp_path, lua, *, name="Probe", toc_extra="", spec=None):
     root = tmp_path / name
     root.mkdir()
@@ -103,7 +108,7 @@ test("wrong expectation fails", function() expect(1 + 1).toBe(3) end)
 test("handler error fails the test", function() forge.fire("PLAYER_TARGET_CHANGED") end)
 test("slash command works", function() forge.slash("/probe") expect("ProbeFrame").toBeHidden() end)
 """)
-    run = run_specs(root)["runs"][1]
+    run = first_spec_run(run_specs(root))
     status = {t["name"]: t for t in run["tests"]}
     assert status["wrong expectation fails"]["status"] == "failed"
     assert "expected 3, got 2" in status["wrong expectation fails"]["error"]
@@ -157,7 +162,7 @@ test("the client never delivers it", function()
     expect(ProbeHeard).toBe(0)
 end)
 """)
-    run = run_specs(root)["runs"][1]
+    run = first_spec_run(run_specs(root))
     assert run["tests"][0]["status"] == "passed", run
     assert any(d["severity"] == "warning" and "GROUP_ROSTER_UPDATE" in d["message"]
                and "PARTY_MEMBERS_CHANGED" in d["message"] for d in run["diagnostics"])
@@ -179,7 +184,7 @@ test("an event absent from the 12340 table is never delivered", function()
     expect(ProbeHeard).toBe(0)
 end)
 """)
-    run = run_specs(root)["runs"][1]
+    run = first_spec_run(run_specs(root))
     assert run["tests"][0]["status"] == "passed", run
     assert any(d["severity"] == "warning" and "UNIT_SPELLCAST_EMPOWER_START" in d["message"]
                and "does not exist on 3.3.5a" in d["message"] for d in run["diagnostics"])
@@ -196,7 +201,7 @@ test("no host libraries", function()
 end)
 test("infinite loop is stopped", function() while true do end end)
 """)
-    run = run_specs(root)["runs"][1]
+    run = first_spec_run(run_specs(root))
     assert run["tests"][0]["status"] == "passed", run["tests"][0]
     assert "instruction budget" in run["tests"][1]["error"]
 
@@ -263,7 +268,7 @@ test("issues", function()
 end)
 """)
     result = run_specs(root)
-    assert result["status"] == "passed", result["runs"][1]
+    assert result["status"] == "passed", first_spec_run(result)
 
 
 def test_sketch_saves_an_svg_of_what_a_window_draws(tmp_path):
@@ -280,8 +285,8 @@ test("sketch", function() forge.sketch("probe-window", "ProbeFrame") end)
 test("bad names are not written", function() forge.sketch("../evil", "ProbeFrame") end)
 """)
     result = run_specs(root)
-    assert result["status"] == "passed", result["runs"][1]
-    [path] = result["runs"][1]["sketches"]
+    assert result["status"] == "passed", first_spec_run(result)
+    [path] = first_spec_run(result)["sketches"]
     assert path.endswith("Probe-probe-window.svg") and (tmp_path / ".forge-runs" / "sketches").is_dir()
     svg = Path(path).read_text(encoding="utf-8")
     assert 'viewBox="0 0 200.0 100.0"' in svg
@@ -299,8 +304,8 @@ test("before", function() forge.sketch("before-reload", "ProbeFrame") end)
 test("reload", function() forge.reload() forge.sketch("after-reload", "ProbeFrame") end)
 """)
     result = run_specs(root)
-    assert result["status"] == "passed", result["runs"][1]
-    names = sorted(Path(p).name for p in result["runs"][1]["sketches"])
+    assert result["status"] == "passed", first_spec_run(result)
+    names = sorted(Path(p).name for p in first_spec_run(result)["sketches"])
     assert names == ["Probe-after-reload.svg", "Probe-before-reload.svg"]
 
 
@@ -405,3 +410,60 @@ def test_every_window_needs_an_offline_layout_spec(tmp_path):
     # XML windows count too.
     xml = '<Ui><Frame name="ProbeXml" parent="UIParent" hidden="true"/></Ui>\n'
     assert any("window ProbeXml" in e for e in errors({"Probe.xml": xml, "Core.lua": "local x = 1\n"}))
+
+
+LOCALIZED = """
+local _, ns = ...
+local L = setmetatable({}, { __index = function(_, key) return key end })
+ns.L = L
+if GetLocale() == "deDE" then
+    L["roll timer: %d seconds."] = "Wurfzeit: %d Sekunden."
+    L["[Loot] %s goes to %s%s."] = "[Loot] %s geht an %s%s."
+    L[" - main spec"] = " - Main-Spec"
+    L["CLOSE"] = "SCHLIESSEN"
+end
+SLASH_PROBE1 = "/probe"
+SlashCmdList.PROBE = function()
+    DEFAULT_CHAT_FRAME:AddMessage("Probe: " .. string.format(L["roll timer: %d seconds."], 30))
+    DEFAULT_CHAT_FRAME:AddMessage(string.format(L["[Loot] %s goes to %s%s."],
+        "|cffa335ee|Hitem:20513:0:0:0:0:0:0:0:80|h[Abyssal Crest]|h|r", "Alice", L[" - main spec"]))
+end
+local f = CreateFrame("Button", "ProbeClose", UIParent)
+f:SetWidth(80) f:SetHeight(20) f:SetPoint("CENTER")
+local t = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+t:SetAllPoints(f) t:SetText(L["CLOSE"])
+"""
+
+
+def test_every_spec_runs_in_english_and_german_and_compares_through_the_addons_texts(tmp_path):
+    """FR-4.12: an unpinned spec runs in enUS and deDE; forge.english/forge.L compare through the
+    addon's own ns.L table; a literal English expectation fails in German; a pinned spec runs once,
+    in its own world."""
+    spec = """
+test("messages compare in English in every world", function()
+    forge.slash("/probe")
+    local chat = forge.chat()
+    expect(forge.english(chat[#chat - 1])).toBe("Probe: roll timer: 30 seconds.")
+    expect(forge.english(chat[#chat])).toContain("goes to Alice - main spec.")
+    expect(forge.english(chat[#chat])).toContain("[Abyssal Crest]")
+    expect(forge.findText("CLOSE")).toBeTruthy()          -- found by its English wording too
+    expect(forge.findText(forge.L("CLOSE"))).toBeTruthy()
+end)
+"""
+    root = addon((tmp_path / "a").mkdir() or tmp_path / "a", LOCALIZED, spec=spec)
+    result = run_specs(root)
+    assert result["status"] == "passed", result
+    assert sorted(r["locale"] for r in result["runs"] if r["spec"]) == ["deDE", "enUS"]
+
+    plain = addon((tmp_path / "b").mkdir() or tmp_path / "b", LOCALIZED, spec='test("x", function() forge.slash("/probe")\n'
+                  '    expect(forge.lastChat()).toContain("goes to Alice") end)\n')
+    runs = {r["locale"]: r for r in run_specs(plain)["runs"] if r["spec"]}
+    assert runs["enUS"]["status"] == "passed" and runs["deDE"]["status"] == "failed", \
+        "an English literal must fail in a German world"
+
+    pinned = addon((tmp_path / "c").mkdir() or tmp_path / "c", LOCALIZED, spec='before_load(function() forge.locale("deDE") end)\n'
+                   'test("x", function() expect(GetLocale()).toBe("deDE")\n'
+                   '    expect(RANDOM_ROLL_RESULT).toBe("%1$s w\\195\\188rfelt. Ergebnis: %2$d (%3$d-%4$d)") end)\n')
+    result = run_specs(pinned)
+    assert result["status"] == "passed", result
+    assert [r["locale"] for r in result["runs"] if r["spec"]] == ["deDE"]

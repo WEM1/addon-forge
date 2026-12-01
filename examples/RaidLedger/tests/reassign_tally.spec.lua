@@ -15,7 +15,7 @@ local function db() return forge.saved("RaidLedgerDB") end
 
 local function record(id)
     for _, r in ipairs(db().history) do
-        if r.id == id then return r end
+        if forge.english(r.id) == id then return r end
     end
 end
 
@@ -48,38 +48,38 @@ test("an award counts for its winner", function()
     forge.raid({ "Alice", "Bob", "Cara", "Dora" })
     award(20513, { { "Alice", 70 } })
     local t = tally()
-    expect(t).toContain("RaidLedger: Alice: 1 main spec, 0 off spec")
+    expect(forge.english(t)).toContain("RaidLedger: Alice: 1 main spec, 0 off spec")
     lacks(t, "Bob:")
 end)
 
 test("/ledger set moves the count to the new recipient", function()
     forge.slash("/ledger set 1 Bob")
-    expect(record(1).recipient).toBe("Bob")
-    expect(record(1).spec).toBe("ms")
+    expect(forge.english(record(1).recipient)).toBe("Bob")
+    expect(forge.english(record(1).spec)).toBe("ms")
     local t = tally()
-    expect(t).toContain("RaidLedger: Bob: 1 main spec, 0 off spec")
+    expect(forge.english(t)).toContain("RaidLedger: Bob: 1 main spec, 0 off spec")
     lacks(t, "Alice:")
 end)
 
 test("the next roll ranks by the corrected tally", function()
     -- Bob now has the crest, so Alice wins the tome despite the lower roll.
     award(21281, { { "Alice", 20 }, { "Bob", 90 } })
-    expect(record(2).recipient).toBe("Alice")
+    expect(forge.english(record(2).recipient)).toBe("Alice")
     local won = false
     for _, m in ipairs(forge.sent()) do
-        if string.find(m.message, TOME .. " won by Alice (20)", 1, true) then won = true end
+        if string.find(forge.english(m.message), TOME .. " won by Alice (20)", 1, true) then won = true end
     end
     expect(won).toBe(true)
 end)
 
 test("an off-spec award keeps its spec and moves to the other player's off-spec count", function()
     award(20513, { { "Cara", 40, 1, 99 } })
-    expect(record(3).spec).toBe("os")
+    expect(forge.english(record(3).spec)).toBe("os")
     forge.slash("/ledger set 3 Dora")
     local t = tally()
-    expect(t).toContain("RaidLedger: Dora: 0 main spec, 1 off spec")
-    expect(t).toContain("RaidLedger: Alice: 1 main spec, 0 off spec")
-    expect(t).toContain("RaidLedger: Bob: 1 main spec, 0 off spec")
+    expect(forge.english(t)).toContain("RaidLedger: Dora: 0 main spec, 1 off spec")
+    expect(forge.english(t)).toContain("RaidLedger: Alice: 1 main spec, 0 off spec")
+    expect(forge.english(t)).toContain("RaidLedger: Bob: 1 main spec, 0 off spec")
     lacks(t, "Cara:")
 end)
 
@@ -88,19 +88,19 @@ test("reassigning back and forth never counts an award twice", function()
     forge.slash("/ledger set 1 Bob")
     forge.slash("/ledger set 1 Cara")
     local t = tally()
-    expect(t).toContain("RaidLedger: Cara: 1 main spec, 0 off spec")
+    expect(forge.english(t)).toContain("RaidLedger: Cara: 1 main spec, 0 off spec")
     lacks(t, "Bob:")
 end)
 
 test("changing the recipient in the window updates the tally too", function()
     forge.click("RaidLedgerTabButtonAwards")
     forge.click(forge.findText("#2  ", true))
-    expect(forge.findText("CHANGE RECIPIENT")).toBeTruthy()
+    expect(forge.findText(forge.L("CHANGE RECIPIENT"))).toBeTruthy()
     forge.type("RaidLedgerAwardRecipient", "Bob")
-    forge.clickText("CHANGE RECIPIENT")
-    expect(record(2).recipient).toBe("Bob")
+    forge.clickText(forge.L("CHANGE RECIPIENT"))
+    expect(forge.english(record(2).recipient)).toBe("Bob")
     local t = tally()
-    expect(t).toContain("RaidLedger: Bob: 1 main spec, 0 off spec")
+    expect(forge.english(t)).toContain("RaidLedger: Bob: 1 main spec, 0 off spec")
     lacks(t, "Alice:")
 end)
 
@@ -108,8 +108,8 @@ test("a reassigned token moves in the token tally only", function()
     award(47242, { { "Alice", 55 } })
     forge.slash("/ledger set 4 Dora")
     local t = tally()
-    expect(t).toContain("RaidLedger: Dora: 1 main spec, 0 off spec (tokens)")
-    expect(t).toContain("RaidLedger: Dora: 0 main spec, 1 off spec")   -- items unchanged
+    expect(forge.english(t)).toContain("RaidLedger: Dora: 1 main spec, 0 off spec (tokens)")
+    expect(forge.english(t)).toContain("RaidLedger: Dora: 0 main spec, 1 off spec")   -- items unchanged
     lacks(t, "Alice: 1 main spec, 0 off spec (tokens)")
 end)
 
@@ -123,15 +123,15 @@ test("an item the master looter keeps counts for its roll winner until it is rea
     GiveMasterLoot(1, 1)                       -- the master looter keeps it
     forge.advance(0.1)
     forge.closeLoot()
-    expect(record(5).recipient).toBe("Alice")
-    expect(record(5).holder).toBe("Tester")
-    expect(tally()).toContain("RaidLedger: Alice: 1 main spec, 0 off spec")
+    expect(forge.english(record(5).recipient)).toBe("Alice")
+    expect(forge.english(record(5).holder)).toBe("Tester")
+    expect(forge.english(tally())).toContain("RaidLedger: Alice: 1 main spec, 0 off spec")
     forge.slash("/ledger set 5 Alice")
-    expect(record(5).state).toBe("manual")
-    expect(tally()).toContain("RaidLedger: Alice: 1 main spec, 0 off spec")
+    expect(forge.english(record(5).state)).toBe("manual")
+    expect(forge.english(tally())).toContain("RaidLedger: Alice: 1 main spec, 0 off spec")
     forge.slash("/ledger set 5 Bob")
     local t = tally()
-    expect(t).toContain("RaidLedger: Bob: 2 main spec, 0 off spec")
+    expect(forge.english(t)).toContain("RaidLedger: Bob: 2 main spec, 0 off spec")
     lacks(t, "Alice:")
 end)
 
@@ -140,17 +140,17 @@ test("a correction from another ledger in the group moves the count", function()
     forge.fire("CHAT_MSG_ADDON", "FLLedger", table.concat({ "A", db().session, r.origin, r.id, r.rev + 1, r.at,
         r.itemID, "", "Cara", "manual", 1, r.spec, r.roll or "", r.low or "", r.high or "", r.winner or "",
         r.rolls or 0, "", r.time or "" }, ";"), "RAID", "Cara")
-    expect(record(5).recipient).toBe("Cara")
+    expect(forge.english(record(5).recipient)).toBe("Cara")
     local t = tally()
-    expect(t).toContain("RaidLedger: Bob: 1 main spec, 0 off spec")
-    expect(t).toContain("RaidLedger: Cara: 2 main spec, 0 off spec")
+    expect(forge.english(t)).toContain("RaidLedger: Bob: 1 main spec, 0 off spec")
+    expect(forge.english(t)).toContain("RaidLedger: Cara: 2 main spec, 0 off spec")
 end)
 
 test("the corrected tally survives /reload", function()
     forge.reload()
     local t = tally()
-    expect(t).toContain("RaidLedger: Bob: 1 main spec, 0 off spec")
-    expect(t).toContain("RaidLedger: Cara: 2 main spec, 0 off spec")
-    expect(t).toContain("RaidLedger: Dora: 0 main spec, 1 off spec")
-    expect(t).toContain("RaidLedger: Dora: 1 main spec, 0 off spec (tokens)")
+    expect(forge.english(t)).toContain("RaidLedger: Bob: 1 main spec, 0 off spec")
+    expect(forge.english(t)).toContain("RaidLedger: Cara: 2 main spec, 0 off spec")
+    expect(forge.english(t)).toContain("RaidLedger: Dora: 0 main spec, 1 off spec")
+    expect(forge.english(t)).toContain("RaidLedger: Dora: 1 main spec, 0 off spec (tokens)")
 end)

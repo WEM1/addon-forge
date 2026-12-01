@@ -10,7 +10,7 @@ local function db() return forge.saved("RaidLedgerDB") end
 local function said(needle)
     local count = 0
     for _, m in ipairs(forge.sent()) do
-        if m.chatType == "RAID" and string.find(m.message, needle, 1, true) then count = count + 1 end
+        if m.chatType == "RAID" and string.find(forge.english(m.message), needle, 1, true) then count = count + 1 end
     end
     return count
 end
@@ -23,17 +23,17 @@ end
 
 test("/ledger timer shows the defaults", function()
     forge.slash("/ledger timer")
-    expect(forge.lastChat()).toBe("RaidLedger: roll timer: 30 seconds, tie-break: 15 seconds.")
+    expect(forge.english(forge.lastChat())).toBe("RaidLedger: roll timer: 30 seconds, tie-break: 15 seconds.")
 end)
 
 test("a longer timer is announced and the roll waits for it", function()
     forge.raid({ "Alice", "Bob" })
     forge.slash("/ledger timer 45")
-    expect(forge.lastChat()).toBe("RaidLedger: roll timer: 45 seconds, tie-break: 15 seconds.")
+    expect(forge.english(forge.lastChat())).toBe("RaidLedger: roll timer: 45 seconds, tie-break: 15 seconds.")
     expect(db().rollSeconds).toBe(45)
     startRoll()
     expect(said("[Loot] " .. CREST .. " - /rnd now! 45 seconds.")).toBe(1)
-    expect(forge.findText("45-second raid roll started.")).toBeTruthy()
+    expect(forge.findText(forge.L("45-second raid roll started."))).toBeTruthy()
     forge.roll("Alice", 60)
     forge.advance(31, 0.25)
     expect(said("won by")).toBe(0)
@@ -59,7 +59,7 @@ end)
 
 test("the tie-break length can be set on its own", function()
     forge.slash("/ledger timer tie 20")
-    expect(forge.lastChat()).toBe("RaidLedger: roll timer: 45 seconds, tie-break: 20 seconds.")
+    expect(forge.english(forge.lastChat())).toBe("RaidLedger: roll timer: 45 seconds, tie-break: 20 seconds.")
     startRoll()
     forge.roll("Alice", 50)
     forge.roll("Bob", 50)
@@ -94,13 +94,13 @@ test("the timer survives /reload and a new raid", function()
     forge.reload()
     forge.slash("/ledger newraid confirm")
     forge.slash("/ledger timer")
-    expect(forge.lastChat()).toBe("RaidLedger: roll timer: 10 seconds, tie-break: 5 seconds.")
+    expect(forge.english(forge.lastChat())).toBe("RaidLedger: roll timer: 10 seconds, tie-break: 5 seconds.")
 end)
 
 test("invalid lengths are refused and keep the setting", function()
     for _, bad in ipairs({ "5", "301", "abc", "30 2", "30 200", "12.5", "tie", "tie x", "1 2 3" }) do
         forge.slash("/ledger timer " .. bad)
-        expect(forge.lastChat()).toBe("RaidLedger: usage: /ledger timer [seconds] [tie-break seconds] (roll 10-300, tie-break 5-120), or /ledger timer reset")
+        expect(forge.english(forge.lastChat())).toBe("RaidLedger: usage: /ledger timer [seconds] [tie-break seconds] (roll 10-300, tie-break 5-120), or /ledger timer reset")
     end
     expect(db().rollSeconds).toBe(10)
     expect(db().tieSeconds).toBe(5)
@@ -108,9 +108,9 @@ end)
 
 test("/ledger timer reset restores 30 and 15 seconds; help shows the current time", function()
     forge.slash("/ledger timer reset")
-    expect(forge.lastChat()).toBe("RaidLedger: roll timer: 30 seconds, tie-break: 15 seconds.")
+    expect(forge.english(forge.lastChat())).toBe("RaidLedger: roll timer: 30 seconds, tie-break: 15 seconds.")
     expect(db().rollSeconds).toBeNil()
     forge.slash("/ledger timer 60")
     forge.slash("/ledger help")
-    expect(forge.chat()).toContain("RaidLedger: /ledger start - start a 60 s /rnd roll for the selected item")
+    expect(forge.english(forge.chat())).toContain("RaidLedger: /ledger start - start a 60 s /rnd roll for the selected item")
 end)

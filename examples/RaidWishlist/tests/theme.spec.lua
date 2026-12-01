@@ -28,16 +28,16 @@ end
 
 test("the header is the addon's name, like RaidLedger, with no subtitle", function()
     openWindow()
-    expect(forge.findText("RaidWishlist")).toBeTruthy()
-    expect(forge.findText("LOOT WISHLIST")).toBeFalsy()
-    expect(forge.findText("WISHLIST FOR", true)).toBeFalsy()
+    expect(forge.findText(forge.L("RaidWishlist"))).toBeTruthy()
+    expect(forge.findText(forge.L("LOOT WISHLIST"))).toBeFalsy()
+    expect(forge.findText(forge.L("WISHLIST FOR"), true)).toBeFalsy()
     -- Live run c5507048723a: "Interface\ChatFrame..." with single backslashes
     -- (Lua drops unknown escapes) left the swatch and accent line blank.
     local swatch
     for _, region in ipairs({ RaidWishlistColor:GetRegions() }) do
         if region.GetTexture and region:GetTexture() then swatch = region end
     end
-    expect(swatch:GetTexture()).toBe("Interface\\ChatFrame\\ChatFrameBackground")
+    expect(forge.english(swatch:GetTexture())).toBe("Interface\\ChatFrame\\ChatFrameBackground")
     expect(forge.layoutIssues("RaidWishlistFrame")).toEqual({})
 end)
 
@@ -77,7 +77,7 @@ test("a very dark pick is brightened so text stays readable", function()
     forge.click("RaidWishlistColor")
     picker:choose(0.02, 0.0, 0.0)
     local _, _, _, a = RaidWishlistFrame:GetBackdropColor()
-    local tr, tg, tb = forge.findText("RaidWishlist"):GetTextColor()
+    local tr, tg, tb = forge.findText(forge.L("RaidWishlist")):GetTextColor()
     expect(tr).toBeGreaterThan(0.9)            -- title is light red, not black
     expect(tg).toBeGreaterThan(0.35)
     expect(a).toBeGreaterThan(0.9)
@@ -95,7 +95,7 @@ test("right-click on the color button and /wish color reset go back to green", f
     picker:choose(0.2, 0.4, 1.0)
     forge.slash("/wish color reset")
     expect(forge.saved("RaidWishlistDB").color).toBeNil()
-    expect(forge.chat()).toContain("RaidWishlist: window color reset.")
+    expect(forge.english(forge.chat())).toContain("RaidWishlist: window color reset.")
 end)
 
 test("the full layout stays clean with a picked color and German texts", function()

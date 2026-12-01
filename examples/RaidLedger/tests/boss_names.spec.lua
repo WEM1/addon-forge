@@ -1,3 +1,5 @@
+-- English names on purpose (FR-4.12): boss_names_deDE.spec.lua tests the German ones.
+before_load(function() forge.locale("enUS") end)
 -- FR-RL-040: boss names for corpses and awards (examples/RaidLedger-requirements.md).
 -- The name comes from the client (the dead unit), from the built-in Icecrown
 -- Citadel table, or is the creature ID; chests belong to a boss fight that
@@ -54,8 +56,8 @@ test("FR-RL-040 a corpse shows the name the client gave it, and keeps it", funct
     forge.masterLoot({ "Tester", "Alice", "Bob" })
     corpse(MARROWGAR, "Lord Mark'gar")
     loot(20513)
-    expect(lootTooltip()).toContain("From: Lord Mark'gar")
-    expect(db().npcNames[36612]).toBe("Lord Mark'gar")
+    expect(forge.english(lootTooltip())).toContain("From: Lord Mark'gar")
+    expect(forge.english(db().npcNames[36612])).toBe("Lord Mark'gar")
     done()
 end)
 
@@ -65,16 +67,16 @@ test("FR-RL-040 an award shows its boss in VERGABEN, and the export keeps the cr
     GiveMasterLoot(1, 2)                          -- Alice
     forge.advance(0.1)
     local record = db().history[1]
-    expect(record.recipient).toBe("Alice")
+    expect(forge.english(record.recipient)).toBe("Alice")
     expect(record.npc).toBe(36612)
     forge.click("RaidLedgerTabButtonAwards")
     forge.hover("RaidLedgerAwardLine1")
-    expect(forge.tooltip()).toContain("From: Lord Mark'gar")
+    expect(forge.english(forge.tooltip())).toContain("From: Lord Mark'gar")
     forge.hover("RaidLedgerAwardLine1", true)
     forge.slash("/ledger raid 42")
     forge.slash("/ledger export")
     local export = forge.text("RaidLedgerExportText")
-    expect(export).toContain(";36612;21281;Alice;")
+    expect(forge.english(export)).toContain(";36612;21281;Alice;")
     expect(string.find(export, "Mark'gar", 1, true)).toBeNil()
     done()
 end)
@@ -82,21 +84,21 @@ end)
 test("FR-RL-040 without a learned name the table's name shows", function()
     corpse(ROTFACE, nil)
     loot(20513)
-    expect(lootTooltip()).toContain("From: Rotface")
+    expect(forge.english(lootTooltip())).toContain("From: Rotface")
     done()
 end)
 
 test("FR-RL-040 a creature in no table and without a name shows its ID", function()
     corpse(TEMPLAR, nil)
     loot(20513)
-    expect(lootTooltip()).toContain("From: NPC 15209")
+    expect(forge.english(lootTooltip())).toContain("From: NPC 15209")
     done()
 end)
 
 test("FR-RL-040 the Blood Prince Council is one boss, whatever prince is looted", function()
     corpse(VALANAR, "Prince Valanar")
     loot(20513)
-    expect(lootTooltip()).toContain("From: Blood Prince Council")
+    expect(forge.english(lootTooltip())).toContain("From: Blood Prince Council")
     done()
 end)
 
@@ -107,10 +109,10 @@ test("FR-RL-040 a chest opened 2 minutes after a boss fight belongs to that boss
     forge.advance(120, 5)                         -- coarse steps: only time matters here
     chest()
     loot(20513)
-    expect(lootTooltip()).toContain("From: Valithria Dreamwalker")
+    expect(forge.english(lootTooltip())).toContain("From: Valithria Dreamwalker")
     GiveMasterLoot(1, 3)                          -- Bob
     forge.advance(0.1)
-    expect(db().history[1].recipient).toBe("Bob")
+    expect(forge.english(db().history[1].recipient)).toBe("Bob")
     expect(db().history[1].boss).toBe(36789)
     expect(db().history[1].npc).toBeNil()         -- the export's source stays as it was
     done()
@@ -120,7 +122,7 @@ test("FR-RL-040 a chest opened 10 minutes after the fight is Other", function()
     forge.advance(600, 30)
     chest()
     loot(21281)
-    expect(lootTooltip()).toContain("From: Other")
+    expect(forge.english(lootTooltip())).toContain("From: Other")
     done()
 end)
 
@@ -130,12 +132,12 @@ test("FR-RL-040 a dead boss targeted for its loot starts no boss fight", functio
     forge.fire("PLAYER_TARGET_CHANGED")
     chest()
     loot(20513)
-    expect(lootTooltip()).toContain("From: Other")
+    expect(forge.english(lootTooltip())).toContain("From: Other")
     done()
 end)
 
 test("FR-RL-040 /ledger bosses lists the shown raid's awards per boss", function()
     forge.slash("/ledger bosses")
-    expect(forge.chat()).toContain("Lord Mark'gar: 1 item(s)")
-    expect(forge.chat()).toContain("Valithria Dreamwalker: 1 item(s)")
+    expect(forge.english(forge.chat())).toContain("Lord Mark'gar: 1 item(s)")
+    expect(forge.english(forge.chat())).toContain("Valithria Dreamwalker: 1 item(s)")
 end)
