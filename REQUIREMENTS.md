@@ -559,7 +559,10 @@ Linux) was removed. The entries keep their IDs and history.
   `UNKNOWN` (`README.md` says it is still needed)*
 - **FR-11.2** `local-realm start|status|logs|console|stop` MUST manage the
   existing containers; `start` MUST NOT rebuild images or remove volumes.
-  *IMPLEMENTED: `test_local_realm.py::test_resume_uses_no_build_and_preserves_volumes`*
+  `start --approve-local-setup` MAY first add the no-SOAP port override
+  (SECURITY.md SC-024); every command refuses a realm that publishes SOAP.
+  *IMPLEMENTED: `test_local_realm.py::test_resume_uses_no_build_and_preserves_volumes`,
+  `::test_start_adds_the_override_only_with_approval`*
 - **FR-11.3** `client login save` MUST store test credentials for the `main`
   or `member` slot, and only for the marked test copy.
   *Since 2026-12-01 the browser backend logs in with these credentials (FR-16.4). Before: IMPLEMENTED: `test_win_login.py::test_password_saved_only_to_vault`,

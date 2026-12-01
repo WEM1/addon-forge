@@ -140,8 +140,9 @@ evidence, and the gaps. Controls are in [SECURITY.md](SECURITY.md) (`SC-`,
 ### TB-6 Forge -> realm
 
 **T-014 - Realm reachable from the network** (Information disclosure, Elevation of privilege)
-- Controls: SC-012 (loopback only, private `.env`); planned SC-024 (no SOAP).
-- Status: MITIGATED (SOAP port closure planned).
+- Controls: SC-012 (loopback only, private `.env`); SC-024 (no SOAP port,
+  built 2026-12-01).
+- Status: MITIGATED.
 
 **T-015 - Realm data destroyed** (Tampering, Denial of service)
 - Controls: SC-013.

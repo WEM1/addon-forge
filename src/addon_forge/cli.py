@@ -202,7 +202,8 @@ def main(argv=None) -> int:
                 return 0
             if args.action == "start":
                 return start_existing(realm, db_port=args.db_port,
-                                      approve_port_change=args.approve_port_change)
+                                      approve_port_change=args.approve_port_change,
+                                      approve=args.approve_local_setup)
             return operate(args.action, realm)
         cfg = load_config(args.config)
         if args.command == "doctor":

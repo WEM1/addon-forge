@@ -325,3 +325,94 @@ def test_db_health_success(tmp_path, monkeypatch):
     monkeypatch.setattr(db_guard, "_capture", docker)
     db_guard.verify_database_healthy(tmp_path, attempts=1)
     assert ["docker", "compose", "up", "-d", "--no-deps", "ac-database"] in calls
+
+
+def _compose_services(root, *, soap=False):
+    services = {}
+    for name, port in realm.EXPECTED_PORTS | ({("ac-worldserver", realm.SOAP_PORT)} if soap else set()):
+        services.setdefault(name, {"ports": []})["ports"].append({
+            "target": port, "published": str(port), "host_ip": "127.0.0.1"
+        })
+    services["ac-database"]["environment"] = {
+        "MYSQL_ROOT_PASSWORD": (root / ".env").read_text().split("DOCKER_DB_ROOT_PASSWORD=")[1].splitlines()[0]
+    }
+    return services
+
+
+def test_compose_refuses_a_published_soap_port_even_on_loopback(tmp_path, monkeypatch):
+    """SECURITY.md SC-024: no SOAP console, not even on 127.0.0.1."""
+    root = tmp_path / "ac"
+    root.mkdir()
+    realm.ensure_local_env(root)
+    services = _compose_services(root, soap=True)
+    monkeypatch.setattr(realm, "_run", lambda *a, **kw:
+                        SimpleNamespace(stdout=json.dumps({"services": services})))
+    with pytest.raises(RuntimeError, match="SOAP port 7878.*--approve-local-setup"):
+        realm.check_compose(root)
+    assert "DOCKER_SOAP_EXTERNAL_PORT=127.0.0.1:7878" in (root / ".env").read_text(), \
+        "the .env keeps SOAP on loopback in case the override is lost"
+
+
+HAND_MADE_OVERRIDE = (
+    "﻿services:\n"
+    "  ac-worldserver:\n"
+    "    environment:\n"
+    "      AC_ALE_ENABLED: \"1\"\n"
+    "    volumes:\n"
+    "      - ./env/dist/lua_scripts:/azerothcore/env/dist/lua_scripts\n"
+)
+
+
+def test_soap_override_keeps_the_users_own_settings(tmp_path):
+    root = tmp_path / "ac"
+    root.mkdir()
+    path = root / realm.OVERRIDE
+    path.write_text(HAND_MADE_OVERRIDE, encoding="utf-8", newline="")
+    assert realm.soap_override_needed(root)
+    realm.close_soap_port(root)
+    text = path.read_text(encoding="utf-8")
+    assert text.startswith("﻿services:\n  ac-worldserver:\n    # Addon Forge: no SOAP port")
+    assert "    ports: !override\n      - ${DOCKER_WORLD_EXTERNAL_PORT:-8085}:8085\n" in text
+    assert "7878" not in text
+    for line in HAND_MADE_OVERRIDE.lstrip("﻿").splitlines():
+        assert line in text, "every hand-made line stays"
+    realm.close_soap_port(root)
+    assert path.read_text(encoding="utf-8") == text, "applying it twice changes nothing"
+    assert not realm.soap_override_needed(root)
+
+
+def test_soap_override_is_created_or_refused_never_guessed(tmp_path):
+    root = tmp_path / "ac"
+    root.mkdir()
+    realm.close_soap_port(root)
+    assert (root / realm.OVERRIDE).read_text(encoding="utf-8").startswith(
+        "services:\n  ac-worldserver:\n    # Addon Forge")
+    for body in ("services:\n  ac-worldserver:\n    ports:\n      - 1:1\n",
+                 "version: '3'\n"):
+        other = tmp_path / f"case{len(body)}"
+        other.mkdir()
+        (other / realm.OVERRIDE).write_text(body, encoding="utf-8")
+        with pytest.raises(RuntimeError, match="by hand"):
+            realm.close_soap_port(other)
+        assert (other / realm.OVERRIDE).read_text(encoding="utf-8") == body
+    crlf = tmp_path / "crlf"
+    crlf.mkdir()
+    (crlf / realm.OVERRIDE).write_bytes(b"services:\r\n  ac-database:\r\n    image: x\r\n")
+    realm.close_soap_port(crlf)
+    data = (crlf / realm.OVERRIDE).read_bytes()
+    assert b"\r\n  ac-worldserver:\r\n    # Addon Forge" in data and b"\n\n" not in data.replace(b"\r\n", b"")
+
+
+def test_start_adds_the_override_only_with_approval(tmp_path, monkeypatch):
+    root = tmp_path / "ac"
+    root.mkdir()
+    realm.ensure_local_env(root)
+    monkeypatch.setattr(realm, "verify_azerothcore_checkout", lambda r: True)
+    monkeypatch.setattr(realm, "check_tools", lambda: None)
+    monkeypatch.setattr(realm, "check_compose", lambda r: (_ for _ in ()).throw(RuntimeError("stop")))
+    with pytest.raises(RuntimeError, match="stop"):
+        realm.start_existing(root)
+    assert not (root / realm.OVERRIDE).exists(), "no change without --approve-local-setup"
+    with pytest.raises(RuntimeError, match="stop"):
+        realm.start_existing(root, approve=True)
+    assert not realm.soap_override_needed(root)

@@ -28,8 +28,62 @@ EXPECTED_PORTS = {
     ("ac-database", 3306),
     ("ac-authserver", 3724),
     ("ac-worldserver", 8085),
-    ("ac-worldserver", 7878),
 }
+# The worldserver's SOAP console (SECURITY.md SC-024). AzerothCore's compose file always publishes it,
+# so Forge replaces the worldserver's port list in the realm's docker-compose.override.yml. The .env
+# keeps DOCKER_SOAP_EXTERNAL_PORT on 127.0.0.1, so a lost override still binds it to loopback only.
+SOAP_PORT = 7878
+OVERRIDE = "docker-compose.override.yml"
+NO_SOAP_MARK = "# Addon Forge: no SOAP port (SECURITY.md SC-024)"
+NO_SOAP_LINES = (
+    f"    {NO_SOAP_MARK}\n"
+    "    ports: !override\n"
+    "      - ${DOCKER_WORLD_EXTERNAL_PORT:-8085}:8085\n"
+)
+
+
+def soap_override_needed(realm: Path) -> bool:
+    path = realm / OVERRIDE
+    return not (path.is_file() and NO_SOAP_MARK in path.read_text(encoding="utf-8-sig"))
+
+
+def close_soap_port(realm: Path) -> None:
+    """Add Forge's worldserver port override (only the world port) to the realm's compose override.
+
+    Keeps everything else in the file. Refuses a file whose layout it does not understand, or one that
+    already sets the worldserver's ports, instead of guessing."""
+    path = realm / OVERRIDE
+    if not soap_override_needed(realm):
+        return
+    if path.is_symlink():
+        raise RuntimeError(f"{OVERRIDE} is a symlink; refusing to edit it")
+    if not path.exists():
+        text, bom = "services:\n  ac-worldserver:\n", ""
+    else:
+        raw = path.read_bytes().decode("utf-8")    # keeps \r\n, which read_text would translate
+        bom, text = ("﻿", raw[1:]) if raw.startswith("﻿") else ("", raw)
+    newline = "\r\n" if "\r\n" in text else "\n"
+    lines = text.replace("\r\n", "\n").splitlines(keepends=True)
+    if "services:\n" not in lines:
+        raise RuntimeError(f"{OVERRIDE} has no top-level 'services:'; add the port override by hand")
+    if "  ac-worldserver:\n" not in lines:
+        lines.append("  ac-worldserver:\n" if lines[-1].endswith("\n") else "\n  ac-worldserver:\n")
+    start = lines.index("  ac-worldserver:\n") + 1
+    for line in lines[start:]:
+        if line.strip() and not line.startswith("    "):
+            break                                  # the next service
+        if line.startswith("    ports:"):
+            raise RuntimeError(f"{OVERRIDE} already sets the worldserver's ports; remove port "
+                               f"{SOAP_PORT} there by hand (SECURITY.md SC-024)")
+    lines.insert(start, NO_SOAP_LINES)
+    temp = path.with_name(f".{OVERRIDE}.forge-{secrets.token_hex(8)}")
+    try:
+        with temp.open("x", encoding="utf-8", newline="") as stream:
+            stream.write(bom + "".join(lines).replace("\n", newline))
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
+    print(f"Closed the worldserver SOAP port {SOAP_PORT} in {OVERRIDE} (SECURITY.md SC-024)")
 SKIP_WOW_ROOT = {"wtf", "cache", "screenshots", "logs", "errors"}
 MARKER = ".addon-forge-test-copy.json"
 
@@ -300,13 +354,17 @@ def check_compose(realm: Path) -> None:
         ("ac-database", 3306): db_port,
         ("ac-authserver", 3724): 3724,
         ("ac-worldserver", 8085): 8085,
-        ("ac-worldserver", 7878): 7878,
     }
     found = set()
     for name, service in services.items():
         for item in service.get("ports", []):
             port = int(item.get("target", -1))
             key = (name, port)
+            if port == SOAP_PORT:
+                raise RuntimeError(
+                    f"{name} publishes the SOAP port {SOAP_PORT}. Run 'forge local-realm start "
+                    "--approve-local-setup' once to add Forge's port override (SECURITY.md SC-024)."
+                )
             if key not in expected_published or item.get("host_ip") != "127.0.0.1":
                 raise RuntimeError(
                     f"Unsafe Docker host binding: {name}:{port}. "
@@ -320,19 +378,23 @@ def check_compose(realm: Path) -> None:
     actual = services.get("ac-database", {}).get("environment", {}).get("MYSQL_ROOT_PASSWORD")
     if actual != values["DOCKER_DB_ROOT_PASSWORD"]:
         raise RuntimeError("Docker environment overrides configured database password")
-    print("Verified Docker Compose binds DB, auth, world and SOAP only to 127.0.0.1")
+    print("Verified Docker Compose binds DB, auth and world only to 127.0.0.1 and publishes no SOAP port")
     print(f"Local MySQL uses 127.0.0.1:{db_port} -> container 3306")
 
 
 def start_existing(realm: Path, *, db_port: int | None = None,
-                   approve_port_change: bool = False) -> int:
-    """Resume previously built local containers without rebuilding images."""
+                   approve_port_change: bool = False, approve: bool = False) -> int:
+    """Resume previously built local containers without rebuilding images.
+
+    With `approve` (--approve-local-setup) it first adds the no-SOAP port override when missing."""
     realm = realm.expanduser().resolve()
     if not verify_azerothcore_checkout(realm):
         raise RuntimeError(f"No official AzerothCore checkout in {realm}")
     check_tools()
     ensure_local_env(realm, db_port=db_port,
                      approve_port_change=approve_port_change)
+    if approve:
+        close_soap_port(realm)
     check_compose(realm)
     print("Resuming existing images and volumes; no rebuild or data deletion.")
     from .db_guard import verify_database_healthy
@@ -430,6 +492,7 @@ def setup(source: Path | None, target: Path, realm: Path, locale: str | None,
         verify_test_copy(target, source)
     clone_azerothcore(realm)
     ensure_local_env(realm)
+    close_soap_port(realm)
     check_compose(realm)
     if not target.exists():
         if source is None:
