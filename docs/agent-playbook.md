@@ -152,6 +152,13 @@ guild (README "Releasing an addon", REQUIREMENTS.md FR-15):
   with its one invite (run `f1e7af99ab2b`).
   `CalendarSetAbsMonth` fires `CALENDAR_UPDATE_EVENT_LIST` synchronously, so
   never read the list from that event's handler (C stack overflow).
+  A plan that creates a calendar event carries a fixed raid date, and it
+  expires: RaidLedger refuses a past date, and the client creates events only
+  up to the end of the month about a year ahead
+  (`GameCalendarGetMaxCreateDate`, 12340 decompilation). So no date stays
+  valid for long; `RaidLedger-calendar-acceptance.json` uses 2027-11-24 and
+  needs a new date (and its expected chat text) before then (found
+  2026-12-01, session `4ec97d9f0f60`).
 - Lua 5.1 drops unknown escapes: `"Interface\ChatFrame"` written with single
   backslashes becomes `InterfaceChatFrame`, a missing (invisible) texture.
 - `SendAddonMessage` to PARTY/RAID also arrives at the sender as

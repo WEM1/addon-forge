@@ -19,7 +19,7 @@
       "type": "paste",
       "value": [
         "RaidLedgerInviteText",
-        "RS2;INV;43;Live Kalender;10;2026-11-25;20:00\nRaidmember;DD;Krieger;0\nNobodyhere;HEAL;Priester;0"
+        "RS2;INV;43;Live Kalender;10;2027-11-24;20:00\nRaidmember;DD;Krieger;0\nNobodyhere;HEAL;Priester;0"
       ]
     },
     {
@@ -101,7 +101,7 @@
     },
     {
       "type": "chat_contains",
-      "value": "am 25.11. 20:00 mit 1 Einladungen erstellt."
+      "value": "am 24.11. 20:00 mit 1 Einladungen erstellt."
     },
     {
       "type": "chat_contains",
