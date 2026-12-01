@@ -152,6 +152,9 @@ test("FR-RL-016 open copies of one token roll together for the best five", funct
     expect(winners).toEqual({ Alice = true, Bob = true, Cara = true, Dora = true, Erik = true })
 end)
 
+-- Since the raid feedback of 2026-11-17 (FR-RL-031) a bundle nobody rolled on
+-- can be handed out without a roll, one copy per click; it used to be locked
+-- (the 2.10.1 fix, which only guarded against a Lua error).
 test("FR-RL-016 an open token bundle nobody rolled on goes back to OPEN ITEMS", function()
     local names = { "Tester", "Alice", "Bob" }
     forge.raid(names)
@@ -169,12 +172,16 @@ test("FR-RL-016 an open token bundle nobody rolled on goes back to OPEN ITEMS", 
     forge.click("RaidLedgerStart")
     forge.advance(31, 0.25)
     expect(raidSaid("[Loot] " .. TOKEN .. " - nobody wanted it.")).toBe(true)
-    -- The copies are still with their holder: no hand-out can pick the bundle.
+    -- The copies are still with their holder, and ROLL can roll them again.
     pick("2x " .. TOKEN)
-    expect(forge.frame("RaidLedgerDisenchant"):IsEnabled()).toBeFalsy()
-    forge.click("RaidLedgerDisenchant")
-    for _, record in ipairs(db().history) do
-        if record.itemID == 52025 then expect(record.state).toBe("parked") end
-    end
     expect(forge.frame("RaidLedgerStart"):IsEnabled()).toBeTruthy()
+    -- FR-RL-031: DE hands out one copy without a roll; the other stays open.
+    expect(forge.frame("RaidLedgerDisenchant"):IsEnabled()).toBeTruthy()
+    forge.click("RaidLedgerDisenchant")
+    local states = {}
+    for _, record in ipairs(db().history) do
+        if record.itemID == 52025 then states[record.state] = (states[record.state] or 0) + 1 end
+    end
+    expect(states).toEqual({ disenchanted = 1, parked = 1 })
+    expect(forge.errors()).toEqual({})
 end)

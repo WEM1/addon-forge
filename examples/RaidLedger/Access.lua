@@ -209,6 +209,12 @@ syncButton:SetPoint("TOPLEFT", panel, "TOPRIGHT", OPTIONS_X, -256)
 local lootButtonOption = ns.flatButton(panel, L["LOOT BUTTON: ON"], 136, "RaidLedgerLootButtonOption")
 lootButtonOption:SetHeight(20)
 lootButtonOption:SetPoint("TOPLEFT", panel, "TOPRIGHT", OPTIONS_X, -280)
+-- Item rules (FR-RL-038, Rules.lua) have their own small window.
+local rulesButton = ns.flatButton(panel, L["ITEM RULES"], 136, "RaidLedgerRulesButton")
+rulesButton:SetHeight(20)
+rulesButton:SetPoint("TOPLEFT", panel, "TOPRIGHT", OPTIONS_X, -304)
+rulesButton:SetScript("OnClick", function() if ns.rules then ns.rules.toggleWindow() end end)
+ns.tip(rulesButton, L["Items that go to a fixed player by master loot, e.g. Shadowfrost Shards"])
 
 function ns.refreshOptions()
     if not rollBox:HasFocus() then rollBox:SetText(tostring(ns.core.rollSeconds())) end

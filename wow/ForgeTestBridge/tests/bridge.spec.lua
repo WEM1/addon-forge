@@ -1,4 +1,13 @@
 -- The bridge's SDK report contract, checked offline before any client run.
+
+-- Errors these tests feed into the handler on purpose: the client's default handler (which the
+-- bridge chains to) reports them too (FR-4.15); check that, then take them back.
+local function expectedErrors(n)
+    local errors = forge.errors()
+    expect(#errors).toBe(n)
+    for i = #errors, 1, -1 do table.remove(errors, i) end
+end
+
 test("RunJSON returns a complete v4 report with frames, chat, events and watched values", function()
     local frame = CreateFrame("Frame", "ProbeWindow", UIParent)
     local label = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")   -- the client needs a font
@@ -38,6 +47,7 @@ test("repeated handler errors are stored once with a count", function()
     local handler = geterrorhandler()
     for _ = 1, 500 do handler("ChatFrame.lua:3330: Usage: ChatFrame1EditBox:SetText(\"text\")") end
     handler("Core.lua:9: different")
+    expectedErrors(501)
     local encoded = ForgeTestBridge:RunJSON("smoke", "dedupe1", {})
     local _, copies = string.gsub(encoded, "ChatFrame.lua:3330", "")
     expect(copies).toBe(2)   -- once in errors, once as the errorCounts key
@@ -59,6 +69,7 @@ test("an error's source is the first addon on its stack, not a name in the messa
     -- The handler records the source with the message; a fake path in the message changes nothing.
     local handler = geterrorhandler()
     handler("Interface\\AddOns\\OtherAddon\\x.lua:1: not mine")
+    expectedErrors(1)
     local encoded = ForgeTestBridge:RunJSON("smoke", "sources1", {})
     expect(encoded).toContain('"errorSources"')
     expect(encoded).toContain('"schemaVersion":4')
