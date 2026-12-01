@@ -359,7 +359,9 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   once (added 2026-12-01: `RaidLedger-park-self` failed twice, runs
   `af8a30acabea` and `0ba1966e4667`, because the next step's click reached an
   Award button the pasted name had not enabled yet).
-  *Paste wait (2026-12-01, offline only; not run live yet):
+  *Paste wait (2026-12-01, live: `RaidLedger-park-self` passed, run
+  `c4d4b5947fb0`, wotlk-client `52461f6`; the race it closes was intermittent,
+  so one pass shows the wait works, not that the failure can no longer occur):
   `plan_steps._await_text_change`;
   `test_agent_workflow.py::test_paste_step_ends_after_the_client_ran_the_boxs_text_change`.
   Since 2026-12-01 (OQ-13) steps go through the browser client's automation (FR-16.6), and `hardware_click` is a real mouse click there; the key-binding press over the SDK was removed. Before: IMPLEMENTED (live): `test_agent_workflow.py::test_step_runner_sends_fixed_lua_and_stops_on_failure`,
