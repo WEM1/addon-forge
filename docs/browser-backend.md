@@ -78,23 +78,23 @@ right click on it (`camera` to the unit, then `click-unit`). A call to a client 
 | Windows (NFR-1.13) | | Yes |
 | Linux and macOS (NFR-1.13) | Forge's tests run there | Never run |
 
-## All RaidLedger and RaidWishlist plans (2026-12-01, wotlk-client `dcd76e0`)
+## All RaidLedger and RaidWishlist plans (2026-12-01)
 
-24 of 31 plans passed in the browser. The rest, and why:
+First pass (wotlk-client `dcd76e0`): 24 of 31 passed. After four client fixes
+(another player's loot line, `IsInGuild`, the tooltip's `%c` sign, wotlk-client
+`a789962`) the six affected plans ran again: `disenchanter` 7/7 (`3f89d27c7e0f`),
+`pass` 12/12 (`76de994adc62`), `peer` 19/19 (`2993067a0cfd`), `raid-setup` 13/13
+(`873e8fce1626`), RaidWishlist `two-player` 19/19 (`ef0661bd2854`) passed; 29 of
+31 now pass. Not yet:
 
 | Plan | Result | Cause |
 |---|---|---|
 | `RaidLedger-calendar-acceptance.json` | failed, 7/16 | The plan's raid date (25.11.2026) has passed (PR #89 moves it); wotlk-client has no calendar functions yet |
-| `RaidLedger-raid-setup-acceptance.json` | infrastructure_error | wotlk-client lacks `IsInGuild` (named error, FR-16.8) |
-| `RaidLedger-boe-popup-acceptance.json` | failed at step 1 | wotlk-client: `GameTooltip:SetHyperlink` on the BoE item breaks in the positional `string.format` (a text where a number belongs) |
-| `RaidLedger-disenchanter-acceptance.json` | failed, 3/7 | Likely wotlk-client: a master-loot handout to another player (here the disenchanter) is neither confirmed (`CHAT_MSG_LOOT`) nor recorded; no Lua error |
-| `RaidLedger-pass-acceptance.json` | failed, 7/12 | Same: the award to the bot's off-spec roll is not recorded |
-| `RaidLedger-peer-acceptance.json` | failed at step 14 | Same: no history row for the bot's award, so the plan's click finds it hidden |
-| `RaidWishlist-two-player-acceptance.json` | failed at step 17 | Same as `peer` |
+| `RaidLedger-boe-popup-acceptance.json` | failed, 11/15 (`975b2b35333f`) | wotlk-client: `GiveMasterLoot` sent row - 1 as the server's loot slot; Der Kratzer drops coin, so the handout went to the wrong slot. Fixed in wotlk-client after this run, not rerun yet |
 
-All seven passed on the official client before; none is a RaidLedger or
-RaidWishlist bug that this run proved. The handout gap raises no error, so
-FR-16.8 cannot catch it: a client function that runs but does the wrong thing
+None of the failures so far was a RaidLedger or RaidWishlist bug: each one was
+a wotlk-client gap. A handout that went nowhere raised no Lua error, so FR-16.8
+cannot catch that kind: a client function that runs but does the wrong thing
 shows only as failed checks.
 
 Chromium runs with `--disable-features=NetworkServiceSandbox` (SECURITY.md
