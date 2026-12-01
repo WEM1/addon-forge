@@ -703,13 +703,20 @@ harder (ARCHITECTURE.md DR-10).
   `LoadAddOn`, `EnableAddOn`, `DisableAddOn`, `EnableAllAddOns`,
   `DisableAllAddOns`, `GetAddOnDependencies`). Each rule MUST cite the
   Wow.exe address it follows.
-  *NOT IMPLEMENTED: decided 2026-12-01 (lives in wotlk-client)*
+  *PARTIAL (live 2026-12-01, wotlk-client `d12b931` on branch `forge-addons`: a
+  disk add-on loaded at login with its `-deDE` title and `ADDON_LOADED`; no run
+  ID, a manual check): `src/world/AddOns.ts`, `src/gateway/DiskAddOns.ts`;
+  `tests/addons.test.ts`. Missing: add-on `Bindings.xml` (reported as an error,
+  not loaded)*
 - **FR-16.3** The browser client MUST read an add-on's SavedVariables after
   its files run and before `ADDON_LOADED` (FR-4.1 order), and MUST write them
   on `/reload` and on logout, per account (`SavedVariables`) and per character
   (`SavedVariablesPerCharacter`), in the client's own `WTF` layout under a
   folder Forge names.
-  *NOT IMPLEMENTED: decided 2026-12-01 (lives in wotlk-client)*
+  *PARTIAL (live 2026-12-01, wotlk-client `d12b931`: written at logout after
+  `PLAYER_LOGOUT`, read back at the next login): `src/world/SavedVariables.ts`,
+  `src/gateway/WtfFolder.ts`; `tests/addons.test.ts`. Missing: `/reload`
+  (wotlk-client has no `ReloadUI` yet)*
 - **FR-16.4** With `automation_backend = "browser"`, `agent session` MUST
   start the gateway and the web server bound to `127.0.0.1` only, start a
   headless Chromium with its own fresh profile, log in the plan's test
