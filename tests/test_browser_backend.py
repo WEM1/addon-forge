@@ -103,12 +103,54 @@ def test_preview_starts_nothing_and_names_the_backend(tmp_path):
 
 
 def test_unsupported_plan_parts_are_refused_before_any_process(tmp_path):
-    cfg, plan = _plan(tmp_path, fixtures=["master_loot"], steps=[{"type": "peer_roll", "value": [1, 100]}])
-    assert unsupported(json.loads(plan.read_text())) == ["fixture master_loot", "step peer_roll"]
+    cfg, plan = _plan(tmp_path, peers=1)
+    assert unsupported(json.loads(plan.read_text())) == ["1 peer(s)"]
     result = run_browser_session(cfg, plan, approve=True, client_factory=lambda **_: pytest.fail("started"))
     assert result["status"] == "infrastructure_error" and result["stage"] == "plan"
-    assert "fixture master_loot" in result["error"] and "step peer_roll" in result["error"]
-    assert result["unsupported"] == ["fixture master_loot", "step peer_roll"]
+    assert "1 peer(s)" in result["error"] and result["unsupported"] == ["1 peer(s)"]
+
+
+def test_master_loot_runs_on_the_browser_with_its_own_client_and_bot(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+    from addon_forge import loot_scenario
+    seen = {}
+
+    class Bot:
+        def roll(self, low, high):
+            seen["roll"] = (low, high)
+            return "ok"
+
+    @contextmanager
+    def fixture(cfg, *, character, output, member=None, lead=False, boe=False, client=None):
+        seen.update(character=character, lead=lead, boe=boe, client=client)
+        yield {"item": 20513, "peer": Bot()}
+    monkeypatch.setattr(loot_scenario, "master_loot_fixture", fixture)
+    cfg, plan = _plan(tmp_path, fixtures=["master_loot", "raid_lead"], steps=[{"type": "peer_roll", "value": [1, 100]}])
+    assert unsupported(json.loads(plan.read_text())) == []
+    FakeClient.instances.clear()
+    result = run_browser_session(cfg, plan, approve=True, client_factory=_factory(),
+                                 credentials=CREDS.get, checkout=lambda _: "c0ffee")
+    assert result["status"] == "passed", result
+    assert seen["character"] == "Forgechar" and seen["lead"] is True and seen["boe"] is False
+    # The browser's own fixture client: Lua through the page, no Windows key presses.
+    client = seen["client"]
+    assert client.press_interact is None and client.reset_idle is None and callable(client.interact)
+    assert client.rpc("lua.evaluate", {"code": "return 1"}, expected_pid=1) == {"ok": True, "result": "ok"}
+    assert seen["roll"] == (1, 100) and result["fixtures"]["master_loot"]["item"] == 20513
+    assert "peer" not in result["fixtures"]["master_loot"]
+
+
+def test_interact_target_turns_the_camera_and_right_clicks_the_unit(tmp_path):
+    sent = []
+    client = BrowserClient(client_dir=tmp_path, client_files=tmp_path, run_dir=tmp_path, realm=(1, 2), logins={})
+    client.lua = lambda code, page="1": "0xF130000F3B0012AB"
+    client.command = lambda name, args=None, page="1", timeout=30: sent.append((name, args))
+    client.interact_target()
+    assert sent == [("camera", {"at": "f130000f3b0012ab", "face": True}),
+                    ("click-unit", {"target": "f130000f3b0012ab", "button": "RightButton"})]
+    client.lua = lambda code, page="1": None
+    with pytest.raises(BrowserError, match="No target"):
+        client.interact_target()
 
 
 def test_a_full_run_judges_the_bridge_report_and_logs_out(tmp_path):

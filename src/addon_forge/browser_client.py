@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -30,7 +31,7 @@ from pathlib import Path
 # change, like the WoWControlSDK pin.
 PINNED_COMMIT = "519d816690409e6a51596e3fc637e93162b32e04"
 # The automation commands Forge sends (SC-027); `lua` carries only fixed templates.
-COMMANDS = frozenset({"state", "lua", "click", "wait", "errors", "screenshot", "key"})
+COMMANDS = frozenset({"state", "lua", "click", "wait", "errors", "screenshot", "key", "camera", "click-unit"})
 LOOPBACK = "127.0.0.1"
 NOT_IMPLEMENTED = "is not implemented in wotlk-client"
 
@@ -271,6 +272,15 @@ class BrowserClient:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(base64.b64decode(data.split(",", 1)[1]))
         return path
+
+    def interact_target(self, *, page: str = "1") -> None:
+        """A real right click on the player's target in the 3D world (the camera turns to it first)."""
+        guid = self.lua("return UnitGUID('target')", page=page)
+        if not isinstance(guid, str) or not re.fullmatch(r"0x[0-9A-Fa-f]{1,16}", guid):
+            raise BrowserError("No target to click")
+        unit = format(int(guid, 16), "x")
+        self.command("camera", {"at": unit, "face": True}, page=page)
+        self.command("click-unit", {"target": unit, "button": "RightButton"}, page=page)
 
     def errors(self, *, page: str = "1") -> list:
         result = self.command("errors", page=page)

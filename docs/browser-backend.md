@@ -51,9 +51,11 @@ run at once. Evidence: `<run id>.json`, `<run id>.png`, `step-*.png` and the
 client's Lua errors in the result. The session logs out (SavedVariables are
 written to the run's `WTF` folder) and ends only the processes it started.
 
-Refused before anything starts (`infrastructure_error`, naming them): realm
-fixtures (`master_loot`, `raid_lead`, `boe_loot`), `peers`, the SDK observer and
-the `peer_*` steps. A call to a client function wotlk-client lacks raises
+Refused before anything starts (`infrastructure_error`, naming them): `peers`
+and the SDK observer. The realm fixtures `master_loot`, `raid_lead` and
+`boe_loot` and the `peer_*` steps run here too: the fixture's Lua goes through
+the page, and the corpse opens by Lua `InteractUnit` or, failing that, a real
+right click on it (`camera` to the unit, then `click-unit`). A call to a client function wotlk-client lacks raises
 `<name> is not implemented in wotlk-client`; such a run ends as
 `infrastructure_error`, because it says nothing about the addon (FR-16.8).
 
@@ -69,6 +71,7 @@ the `peer_*` steps. A call to a client function wotlk-client lacks raises
 | Session: start, login, enter world, steps, bridge suite, judgement, logout, cleanup (FR-16.4, FR-16.6, FR-16.7, FR-16.9) | `tests/test_browser_backend.py` (a fake client) | Yes: session `1870879b8c96`, `RaidLedger-window-acceptance.json` passed (13 steps, 8 checks); slash, paste, click, wait, screenshot. `hardware_click` live in session `4ec97d9f0f60`; `roll` not yet |
 | Two clients (`member`) (FR-16.10) | fake client | Yes: session `4ec97d9f0f60` (`RaidLedger-calendar-acceptance.json`; it failed correctly: the plan's raid date 25.11.2026 has passed, so RaidLedger refuses the calendar event) |
 | `forge browser setup` (FR-16.11) | preview and refusal only | Yes: 2026-12-01, ready |
+| Realm fixtures and `peer_*` steps (FR-16.6) | `tests/test_browser_backend.py` (a fake fixture) | Not yet |
 | Release refuses the backend (FR-16.12) | `tests/test_browser_backend.py` | n/a |
 | Windows (NFR-1.13) | | Yes |
 | Linux and macOS (NFR-1.13) | Forge's tests run there | Never run |

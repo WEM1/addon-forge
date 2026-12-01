@@ -3,6 +3,7 @@
 Used by acceptance plans that list ``"fixtures": ["master_loot"]``.
 """
 from contextlib import contextmanager
+from dataclasses import dataclass
 import json
 import re
 import subprocess
@@ -51,7 +52,7 @@ def _restore_code(previous: str) -> str:
     return f"SetBinding('{INTERACT_KEY}') return true"
 
 
-def _open_corpse(names: list[str], pid: int, *, rpc=request, press_key=None,
+def _open_corpse(names: list[str], pid: int, *, rpc=request, press_key=None, interact=None,
                  loot_timeout: float = 5) -> tuple[str | None, int]:
     """Target the corpse by each candidate name, then open its loot. Returns (name, items).
 
@@ -73,6 +74,14 @@ def _open_corpse(names: list[str], pid: int, *, rpc=request, press_key=None,
     rpc("lua.evaluate", {"code": "InteractUnit('target') return true"}, expected_pid=pid)
     items = _poll_lua(LOOT_OPEN_CODE, pid, opened, timeout=min(loot_timeout, 2), rpc=rpc)
     if opened(items):
+        return targeted, int(items)
+    if interact is not None:
+        # A backend that clicks the targeted unit for real itself (the browser client's right click).
+        interact()
+        items = _poll_lua(LOOT_OPEN_CODE, pid, opened, timeout=loot_timeout, rpc=rpc)
+        if not opened(items):
+            raise RuntimeError(f"Targeted corpse {targeted!r}, but neither InteractUnit nor a right click "
+                               "on it opened loot (out of range or corpse not lootable)")
         return targeted, int(items)
     if press_key is None:
         raise RuntimeError(f"Targeted corpse {targeted!r}, but InteractUnit did not open loot "
@@ -275,42 +284,72 @@ def fixture_plan(*, boe: bool = False) -> dict:
             "limitations": PLAN["limitations"] + BOE_LIMITATIONS}
 
 
+@dataclass
+class FixtureClient:
+    """What the fixture does on the game clients, per backend: fixed Lua (`rpc`, SDK-shaped, routed
+    by `pid`); opening the targeted corpse when Lua InteractUnit cannot (`press_interact` binds and
+    presses a key on Windows, `interact` clicks the unit for real in the browser client);
+    screenshots; the idle reset."""
+
+    rpc: object
+    pid: int
+    member_pid: int | None
+    screenshot: object                      # (path, role) -> path
+    press_interact: object = None
+    interact: object = None
+    reset_idle: object = None
+
+
+def _windows_client(cfg, member: str | None) -> FixtureClient:
+    wow = _test_copy(cfg.wow_dir)
+    api = WindowsAPI()
+    pid = api.window_pid(api.find_window(cfg.window_name, _client_binary(wow)))
+    member_pid = None
+    if member:
+        from . import clients
+        member_pid = clients.pid_of("member")
+        if not member_pid:
+            raise RuntimeError("The member client is not running")
+    return FixtureClient(
+        rpc=request, pid=pid, member_pid=member_pid,
+        screenshot=lambda path, role="main": WindowsClientController(cfg, role=role).screenshot(path),
+        press_interact=WindowsClientController(cfg).press_interact_key,
+        # Without real input the SDK client cycles idle-logout dialogs, which can
+        # hide (and so auto-decline) the fixture's party invite.
+        reset_idle=lambda: reset_idle_timer(lambda method, params=None: request(method, params, expected_pid=pid),
+                                            WindowsClientController(cfg).press_idle_key))
+
+
 @contextmanager
 def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None = None, lead: bool = False,
-                        boe: bool = False):
-    """Hold a real master-loot window open on the graphical client for the duration."""
+                        boe: bool = False, client: FixtureClient | None = None):
+    """Hold a real master-loot window open on the graphical client for the duration.
+
+    `client` is the backend's FixtureClient; without it, the marked Windows test client (SDK).
+    """
     if not CHARACTER.fullmatch(character):
         raise ValueError("Invalid test character")
     if not cfg.realm_dir:
         raise RuntimeError("Set [realm] source_dir in forge.local.toml")
-    wow = _test_copy(cfg.wow_dir)
-    api = WindowsAPI()
-    hwnd = api.find_window(cfg.window_name, _client_binary(wow))
-    pid = api.window_pid(hwnd)
+    if member and (not CHARACTER.fullmatch(member) or member == character):
+        raise ValueError("Invalid member character")
+    client = client or _windows_client(cfg, member)
+    rpc, pid, member_pid = client.rpc, client.pid, client.member_pid
     output.mkdir(parents=True, exist_ok=True)
     realm = cfg.realm_dir.resolve()
     password, port = _preflight(realm)
-    member_pid = None
-    if member:
-        from . import clients
-        if not CHARACTER.fullmatch(member) or member == character:
-            raise ValueError("Invalid member character")
-        member_pid = clients.pid_of("member")
-        if not member_pid:
-            raise RuntimeError("The member client is not running")
-        request("lua.evaluate", {"code": LEAVE_PARTY_CODE}, expected_pid=member_pid)
-    left = request("lua.evaluate", {"code": LEAVE_PARTY_CODE}, expected_pid=pid)
+    if member_pid:
+        rpc("lua.evaluate", {"code": LEAVE_PARTY_CODE}, expected_pid=member_pid)
+    left = rpc("lua.evaluate", {"code": LEAVE_PARTY_CODE}, expected_pid=pid)
     if left.get("ok") is not True:
         raise RuntimeError("SDK could not submit stale-party cleanup")
     time.sleep(1)
-    members = request("lua.evaluate", {"code": "return GetNumPartyMembers()"}, expected_pid=pid)
+    members = rpc("lua.evaluate", {"code": "return GetNumPartyMembers()"}, expected_pid=pid)
     if members.get("ok") is not True or members.get("result") != 0:
         raise RuntimeError("Graphical test character is still in a party before fixture start")
-    locale = request("lua.evaluate", {"code": "return GetLocale()"}, expected_pid=pid).get("result")
-    # Without real input the SDK client cycles idle-logout dialogs, which can
-    # hide (and so auto-decline) the fixture's party invite.
-    reset_idle_timer(lambda method, params=None: request(method, params, expected_pid=pid),
-                     WindowsClientController(cfg).press_idle_key)
+    locale = rpc("lua.evaluate", {"code": "return GetLocale()"}, expected_pid=pid).get("result")
+    if client.reset_idle:
+        client.reset_idle()
     with tempfile.TemporaryDirectory(prefix="forge-loot-") as temp:
         folder = Path(temp)
         ready, release = folder / "ready.json", folder / "release"
@@ -326,19 +365,19 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
             try:
                 try:
                     invited = _wait_for_status(ready, "invite_sent", proc, timeout=55)
-                    invite_image = _accept_invite(pid, screenshot=lambda: WindowsClientController(cfg).screenshot(
-                        output / "loot-invite.png"))
+                    invite_image = _accept_invite(pid, rpc=rpc, screenshot=lambda: client.screenshot(
+                        output / "loot-invite.png", "main"))
                     if member_pid:
                         _wait_for_status(ready, "member_invite_sent", proc, timeout=55)
-                        _accept_invite(member_pid, screenshot=lambda: WindowsClientController(cfg, role="member")
-                                       .screenshot(output / "loot-invite-member.png"))
+                        _accept_invite(member_pid, rpc=rpc, screenshot=lambda: client.screenshot(
+                            output / "loot-invite-member.png", "member"))
                     state = _wait_for_status(ready, "master_loot_ready", proc, timeout=80)
                     try:
                         corpse, items = _open_corpse(
-                            _corpse_names(state, "The Rake" if boe else "Crimson Templar"), pid,
-                            press_key=WindowsClientController(cfg).press_interact_key)
+                            _corpse_names(state, "The Rake" if boe else "Crimson Templar"), pid, rpc=rpc,
+                            press_key=client.press_interact, interact=client.interact)
                     finally:
-                        image = WindowsClientController(cfg).screenshot(output / "loot-open.png")
+                        image = client.screenshot(output / "loot-open.png", "main")
                 except Exception as exc:
                     log.flush()
                     log.seek(0)
@@ -349,6 +388,6 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
                        "peer": FixturePeer(folder, proc, invited.get("bot"))}
             finally:
                 _stop(proc, release)
-                _leave_party(pid)
+                _leave_party(pid, rpc=rpc)
                 if member_pid:
-                    _leave_party(member_pid)
+                    _leave_party(member_pid, rpc=rpc)

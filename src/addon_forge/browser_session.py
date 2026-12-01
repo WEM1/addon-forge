@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from contextlib import ExitStack
 import uuid
 from dataclasses import asdict
 from pathlib import Path
@@ -20,8 +21,9 @@ from .config import Config
 from .scenario_plan import evaluate, load_plan, slash_commands, watch_paths
 from .validate import check_addon, is_valid
 
-# Steps the browser backend performs; the rest need the realm fixtures or the SDK.
-STEPS = {"slash", "roll", "wait", "click", "hardware_click", "paste", "screenshot"}
+# Steps and fixtures the browser backend performs; peers and the SDK observer it does not.
+STEPS = {"slash", "roll", "wait", "click", "hardware_click", "paste", "screenshot", "peer_roll", "peer_trade", "peer_say"}
+FIXTURES = {"master_loot", "raid_lead", "boe_loot"}
 PAGES = {"main": "1", "member": "2"}
 
 
@@ -30,7 +32,7 @@ def unsupported(plan: dict) -> list[str]:
     found = []
     if plan.get("observer", "bridge") != "bridge":
         found.append(f"observer {plan['observer']}")
-    found += [f"fixture {name}" for name in plan.get("fixtures", [])]
+    found += [f"fixture {name}" for name in plan.get("fixtures", []) if name not in FIXTURES]
     if plan.get("peers"):
         found.append(f"{plan['peers']} peer(s)")
     found += sorted({f"step {step['type']}" for step in plan.get("steps", []) if step["type"] not in STEPS})
@@ -105,6 +107,8 @@ def run_browser_session(cfg: Config, plan_path: Path, *, approve: bool = False, 
                   "Deploy into the browser client's add-on folder", f"Enter the world as {plan['character']}"]
     if plan.get("member"):
         operations.append(f"Second player: {plan['member']} on a second browser page (member credentials)")
+    if plan.get("fixtures"):
+        operations.append("Run fixtures: " + ", ".join(plan["fixtures"]))
     if plan.get("steps"):
         operations.append("Run steps: " + ", ".join(f"{s['type']} {s['value']}" for s in plan["steps"]))
     operations += ["Run in-game bridge suite", "Check independent snapshot assertions", "Log out and stop the browser client"]
@@ -184,15 +188,41 @@ def _run(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...]
         return client.rpc(str(expected_pid or 1))(method, params)
 
     out: dict = {}
+    with ExitStack() as stack:
+        peer = None
+        if "master_loot" in plan.get("fixtures", []):
+            from .loot_scenario import FixtureClient, master_loot_fixture
+            fixture_client = FixtureClient(
+                rpc=rpc, pid=pids["main"], member_pid=pids.get("member"),
+                screenshot=lambda path, role="main": client.screenshot(path, page=pages[role]),
+                interact=lambda: client.interact_target(page=pages["main"]))
+            try:
+                fixture = stack.enter_context(master_loot_fixture(
+                    cfg, character=plan["character"], output=evidence_dir, member=plan.get("member"),
+                    lead="raid_lead" in plan["fixtures"], boe="boe_loot" in plan["fixtures"], client=fixture_client))
+            except RuntimeError as exc:
+                return {"status": "infrastructure_error", "stage": "fixture", "error": f"master_loot fixture failed: {exc}",
+                        **_evidence(client, evidence_dir, run_id, pages)}
+            peer = fixture.pop("peer", None)
+            out["fixtures"] = {"master_loot": fixture}
+        return _judge(client, cfg, plan, owners, run_id, evidence_dir, pages, bridge_version, rpc, pids, peer, out)
+
+
+def _judge(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...], run_id: str, evidence_dir: Path,
+           pages: dict[str, str], bridge_version: int, rpc, pids: dict, peer, out: dict) -> dict:
+    """Steps, the bridge suite on every page and the independent checks (fixtures held open by the caller)."""
+    from .plan_steps import StepFailed, run_steps
+    from .runner import judge
+    from .wowcontrol import bridge_run
     if plan.get("steps"):
         def screenshot(name, which="main"):
             suffix = "" if which == "main" else "-" + which
             return client.screenshot(evidence_dir / f"step-{name}{suffix}.png", page=pages[which])
         try:
             out["steps"] = run_steps(plan["steps"], pids["main"], rpc=rpc, pids={k: v for k, v in pids.items() if k != "main"},
-                                     screenshot=screenshot, hardware_click=browser_hardware_click(client))
+                                     screenshot=screenshot, hardware_click=browser_hardware_click(client), peer=peer)
         except StepFailed as exc:
-            return {"status": "failed", "stage": "steps", "steps": getattr(exc, "log", []), "error": str(exc),
+            return {**out, "status": "failed", "stage": "steps", "steps": getattr(exc, "log", []), "error": str(exc),
                     **_evidence(client, evidence_dir, run_id, pages)}
     reports = {}
     for slot, page in pages.items():
@@ -200,7 +230,7 @@ def _run(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...]
         try:
             report = bridge_run(cfg, "smoke", suite_id, watch_paths(plan, slot), rpc=rpc, pid=int(page))
         except RuntimeError as exc:
-            return {"status": "infrastructure_error", "stage": "suite", "error": f"{slot}: {exc}",
+            return {**out, "status": "infrastructure_error", "stage": "suite", "error": f"{slot}: {exc}",
                     **_evidence(client, evidence_dir, run_id, pages)}
         reports[slot] = (suite_id, report)
     out.update(_evidence(client, evidence_dir, run_id, pages))
