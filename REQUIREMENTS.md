@@ -744,8 +744,9 @@ harder (ARCHITECTURE.md DR-10).
   *PARTIAL (live 2026-12-01, wotlk-client `d12b931`: written at logout after
   `PLAYER_LOGOUT`, read back at the next login; Forge session `1870879b8c96`
   logged out and RaidLedger's file holds the scale it set): `src/world/SavedVariables.ts`,
-  `src/gateway/WtfFolder.ts`; `tests/addons.test.ts`. Missing: `/reload`
-  (wotlk-client has no `ReloadUI` yet)*
+  `src/gateway/WtfFolder.ts`; `tests/addons.test.ts`. `/reload` live 2026-12-01 (wotlk-client `1684585`,
+  manual check): `ReloadUI()` wrote the add-on's in-memory value, kept the
+  character in the world, and the new interface read it back*
 - **FR-16.4** With `automation_backend = "browser"`, `agent session` MUST
   start the gateway and the web server bound to `127.0.0.1` only, start a
   headless Chromium with its own fresh profile, log in the plan's test
@@ -766,7 +767,7 @@ harder (ARCHITECTURE.md DR-10).
   input path, the bridge suite and its v3 report, and the same checks. A
   plan element the backend cannot perform yet MUST be refused before the run
   with `infrastructure_error` naming it, never skipped.
-  *PARTIAL (live: session `1870879b8c96`, 2026-12-01, wotlk-client `4e603e9`, `examples/RaidLedger-window-acceptance.json` passed headless: slash, paste, click, wait and screenshot steps, bridge v3 report, 8 independent checks): `browser_session.unsupported`, `browser_hardware_click`; `tests/test_browser_backend.py::test_unsupported_plan_parts_are_refused_before_any_process`. `hardware_click` and `roll` not run live (decided 2026-12-01)*
+  *PARTIAL (live: session `1870879b8c96`, 2026-12-01, wotlk-client `4e603e9`, `examples/RaidLedger-window-acceptance.json` passed headless: slash, paste, click, wait and screenshot steps, bridge v3 report, 8 independent checks): `browser_session.unsupported`, `browser_hardware_click`; `tests/test_browser_backend.py::test_unsupported_plan_parts_are_refused_before_any_process`. `hardware_click` live in session `4ec97d9f0f60` (a real click, OnClick counted); `roll` not run live (decided 2026-12-01)*
 - **FR-16.7** The session MUST save as evidence in `.forge-runs/` the result
   JSON, an end screenshot, the `screenshot` step images and the client's Lua
   errors, and the result MUST name the backend (`browser`) and the
@@ -777,7 +778,7 @@ harder (ARCHITECTURE.md DR-10).
   do nothing. A run whose owned errors include such an error MUST end as
   `infrastructure_error` naming the functions, because it says nothing about
   the addon.
-  *PARTIAL: wotlk-client `src/client/ClientApi.ts` (functions and widget methods; placeholder stubs not covered); `tests/test_browser_backend.py::test_a_missing_client_api_is_an_infrastructure_error` (decided 2026-12-01)*
+  *PARTIAL (live 2026-12-01, wotlk-client `1684585`, manual check: `CalendarNewEvent` and `Frame:IsDragging` raised the named error): wotlk-client `src/client/ClientApi.ts` (functions and widget methods; its placeholder stubs still do nothing); `tests/test_browser_backend.py::test_a_missing_client_api_is_an_infrastructure_error`. A plan run ending on such an error not seen live yet*
 - **FR-16.9** The session MUST end the Chromium, web server and gateway
   processes it started, also on failure and on Ctrl+C, and MUST NOT end any
   process it did not start.
@@ -786,7 +787,7 @@ harder (ARCHITECTURE.md DR-10).
   second page with the `member` vault credentials, and its own SavedVariables.
   Several browser sessions MAY run at once, each with its own ports, profile
   and folders.
-  *PARTIAL: second page per member; `tests/test_browser_backend.py::test_member_plans_use_a_second_page_and_its_addon_list`. No live run (decided 2026-12-01)*
+  *PARTIAL (live: session `4ec97d9f0f60`, 2026-12-01, `RaidLedger-calendar-acceptance.json`: Test and Raidmember on two pages, the member limited to RaidWishlist, each judged against its own report): second page per member; `tests/test_browser_backend.py::test_member_plans_use_a_second_page_and_its_addon_list`. Several sessions at once not tried*
 - **FR-16.11** `forge browser setup` MUST, without `--approve-local-setup`,
   only report what it would do. With approval it MUST check Node (and
   install it only with `--install-prereqs`), install the `wotlk-client`
