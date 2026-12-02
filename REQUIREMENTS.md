@@ -1191,7 +1191,8 @@ harder (ARCHITECTURE.md DR-10).
   `member_addons`, and the same addons and companions share one browser
   client. The first plan runs right after login; before each further plan
   the session stages its addons and calls `ReloadUI` on every page, and
-  waits until the world interface and the bridge are back (60 s, else
+  waits until the world interface is back and the new bridge has counted
+  `PLAYER_LOGIN` (60 s, else
   `infrastructure_error` for that plan and the rest), so every plan starts
   with a fresh Lua state, a fresh bridge and its own fixture, steps, suite
   and judgement. Each plan keeps its own run ID, result file, run-log entry
@@ -1200,9 +1201,11 @@ harder (ARCHITECTURE.md DR-10).
   `infrastructure_error`. The batch's time limit is the sum of its plans'
   limits (FR-16.14). Static checks and offline specs still run for every
   plan before the client starts. One plan behaves exactly as before.
-  *IMPLEMENTED (offline; no live batch yet): `browser_session.run_browser_batch`,
+  *IMPLEMENTED (offline; no passing live batch yet): `browser_session.run_browser_batch`,
   `BrowserClient.reload_ui`, `forge agent session PLAN PLAN ...`;
-  `test_browser_batch.py` (7 tests). Decided 2026-12-02 by the owner ("do
+  `test_browser_batch.py` (8 tests). The first live batch (2026-12-02, runs
+  `9caa5b7b0523`, `f936f8eca8d8`) timed out after `ReloadUI`: the wait asked
+  `IsLoggedIn`, which the browser client lacks. Decided 2026-12-02 by the owner ("do
   all of them"): client start, login and logout cost about 9 s per plan*
 
 

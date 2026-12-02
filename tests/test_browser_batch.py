@@ -89,6 +89,7 @@ def test_a_reload_that_never_returns_ends_that_plan_and_the_rest_as_infrastructu
     assert results[0]["status"] == "passed"
     assert results[1]["status"] == "infrastructure_error" and results[1]["stage"] == "reload"
     assert "ReloadUI" in results[1]["error"]
+    assert results[1]["screenshot"].endswith(results[1]["run_id"] + "-reload.png"), "a failed reload keeps what the page showed"
     assert results[2]["status"] == "infrastructure_error" and results[2]["stage"] == "batch"
     assert "independent" not in results[2]
 
@@ -132,3 +133,20 @@ def test_reload_ui_waits_for_the_fresh_interface_and_checks_the_character(tmp_pa
     client.lua = lambda code, page="1": "ok"
     with pytest.raises(BrowserError, match="did not come back from ReloadUI within 0.01 s"):
         client.reload_ui("Forgechar", timeout=0.01, sleep=lambda s: None)
+
+
+def test_reload_condition_holds_in_a_client_without_is_logged_in():
+    """Found live 2026-12-02 (runs 9caa5b7b0523, f936f8eca8d8): the browser client has no IsLoggedIn,
+    so a condition on it never held. The fresh bridge's own PLAYER_LOGIN count proves the login event."""
+    from lupa import LuaRuntime
+    from addon_forge.browser_client import BrowserClient
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("PlayerFrame = { IsShown = function() return true end } "
+                "ForgeTestBridge = { eventCounts = {} }")
+    check = lua.eval("function() return (" + BrowserClient.RELOADED + ") and true or false end")
+    assert check() is False, "the bridge is back, but PLAYER_LOGIN has not fired yet"
+    lua.execute("ForgeTestBridge.eventCounts.PLAYER_LOGIN = 1")
+    assert check() is True
+    lua.execute("FORGE_RELOAD_PENDING = true")
+    assert check() is False, "the old Lua state, before the reload took effect"
+    assert "IsLoggedIn" not in BrowserClient.RELOADED

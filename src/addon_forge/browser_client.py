@@ -280,8 +280,11 @@ class BrowserClient:
             raise BrowserError(f"In the world as {name!r}, the plan wants {character}")
 
     # While the interface reloads, the old Lua state (and this marker in it) is gone.
+    # The fresh Lua state (the flag is gone), the world interface, and the new bridge has seen
+    # PLAYER_LOGIN. Not IsLoggedIn: the browser client lacks it (runs 9caa5b7b0523, f936f8eca8d8).
     RELOADED = ("FORGE_RELOAD_PENDING == nil and PlayerFrame and PlayerFrame:IsShown() "
-                "and ForgeTestBridge ~= nil and IsLoggedIn and IsLoggedIn()")
+                "and ForgeTestBridge ~= nil and ForgeTestBridge.eventCounts "
+                "and (ForgeTestBridge.eventCounts.PLAYER_LOGIN or 0) >= 1")
 
     def reload_ui(self, character: str, *, page: str = "1", timeout: float = 60, sleep=time.sleep) -> None:
         """ReloadUI on a page in the world (FR-16.19): a fresh Lua state and add-ons without a new login.

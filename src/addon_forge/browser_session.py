@@ -371,6 +371,10 @@ def _live(cfg: Config, batch: list[dict], *, client_factory, time_limit: float |
                             client.reload_ui(plan["character"] if slot == "main" else plan["member"], page=page)
                     except BrowserError as exc:
                         results[n].update(stage="reload", error=str(exc))
+                        try:   # what the page showed when the reload did not come back
+                            results[n]["screenshot"] = str(client.screenshot(evidence[n] / f"{run_ids[n]}-reload.png"))
+                        except (BrowserError, OSError):
+                            pass
                         raise
                 results[n].update(_run(client, cfg, plan, prepared["owners"], run_ids[n], evidence[n], pages,
                                        BRIDGE_VERSION, mark=watchdog.mark))
