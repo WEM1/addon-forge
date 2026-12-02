@@ -297,6 +297,16 @@ its code here). Function names below are the client's. The probe addon
 `tests/emulation/ClientFidelity` holds a spec for every fixed point; 23 of its
 28 tests failed on the old emulator.
 
+`EditBox:SetText` runs `OnTextChanged` in the box's next frame update, not
+inside `SetText`, and not at all for the text the box already holds (Wow.exe
+0x966580, 0x965460; the emulator matches it since 2026-12-01). An addon that
+enables a button from `OnTextChanged` keeps it disabled for the rest of that
+frame, so a click in the same frame does nothing and raises no error. A plan's
+`paste` step therefore waits for the box's `OnTextChanged` before the next step.
+`RaidLedger-park-self` failed twice without that wait (runs `af8a30acabea`,
+`0ba1966e4667`); passes depended on whether a frame happened to fall between
+the two steps.
+
 `forge api lookup` uses that optional local checkout too: it indexes the
 client's native Lua registrations, widget method tables and event list, and
 returns only the API name plus its source location/symbol. The real-client dump
