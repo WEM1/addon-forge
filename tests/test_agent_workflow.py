@@ -461,6 +461,27 @@ def test_peer_say_makes_the_fixture_bot_speak():
         run_steps([{"type": "peer_say", "value": ["roll"]}], 9, rpc=None)
 
 
+def test_forge_boss_steps_drive_the_fixture_bot():
+    """FR-10.8: each forge_boss step goes to the fixture's bot; its reason fails the step."""
+    from addon_forge.plan_steps import StepFailed, run_steps
+
+    class FightPeer:
+        def __init__(self, answer="ok"):
+            self.sent, self.answer = [], answer
+
+        def forge_boss(self, value):
+            self.sent.append(value)
+            return self.answer
+    peer = FightPeer()
+    log = run_steps([{"type": "forge_boss", "value": "phase_2"}, {"type": "forge_boss", "value": "kill"}],
+                    9, rpc=None, sleep=lambda s: None, peer=peer)
+    assert [e["result"] for e in log] == ["ok", "ok"] and peer.sent == ["phase_2", "kill"]
+    with pytest.raises(StepFailed, match="no_script_answer"):
+        run_steps([{"type": "forge_boss", "value": "phase_3"}], 9, rpc=None, peer=FightPeer("no_script_answer"))
+    with pytest.raises(StepFailed, match="no_fixture_peer"):
+        run_steps([{"type": "forge_boss", "value": "kill"}], 9, rpc=None)
+
+
 def test_hardware_click_is_the_backends_own_click():
     from addon_forge.plan_steps import StepFailed, run_steps
     seen = []
@@ -495,6 +516,40 @@ def test_errors_are_attributed_by_where_they_were_raised():
     plan = validate_plan({**BASE, "addon": "ForgeExample", "checks": [{"type": "no_lua_errors", "value": True}]})
     assert evaluate(plan, {"completed": True, "errors": [disguised], "errorSources": sources,
                            "snapshot": {}})["status"] == "failed"
+
+
+def test_forge_boss_steps_are_validated():
+    # FR-5.3, FR-5.4, FR-10.8: phase_2, phase_3, kill, forward only, only with the boss_fight fixture.
+    checks = [{"type": "player_in_world", "value": True}]
+    fixtures = ["master_loot", "boss_fight"]
+    steps = [{"type": "forge_boss", "value": v} for v in ("phase_2", "phase_3", "kill")]
+    ok = validate_plan({**BASE, "fixtures": fixtures, "steps": steps, "checks": checks})
+    assert [s["value"] for s in ok["steps"]] == ["phase_2", "phase_3", "kill"]
+    assert validate_plan({**BASE, "fixtures": fixtures, "checks": checks})["fixtures"] == fixtures
+    from pathlib import Path
+    from addon_forge.scenario_plan import load_plan
+    example = load_plan(Path(__file__).resolve().parents[1] / "examples" / "forge-boss-fight-scenario.json")
+    assert [s["value"] for s in example["steps"] if s["type"] == "forge_boss"] == ["phase_2", "phase_3", "kill"]
+    for bad in ("phase_1", "phase_4", 2, ".forgeboss phase2 Testchar"):
+        with pytest.raises(ValueError, match="forge_boss"):
+            validate_plan({**BASE, "fixtures": fixtures, "steps": [{"type": "forge_boss", "value": bad}],
+                           "checks": checks})
+    for order in (("phase_3", "phase_2"), ("kill", "phase_2"), ("phase_2", "phase_2")):
+        with pytest.raises(ValueError, match="forward only"):
+            validate_plan({**BASE, "fixtures": fixtures, "checks": checks,
+                           "steps": [{"type": "forge_boss", "value": v} for v in order]})
+    with pytest.raises(ValueError, match="boss_fight fixture"):
+        validate_plan({**BASE, "fixtures": ["master_loot"], "steps": steps[:1], "checks": checks})
+    with pytest.raises(ValueError, match="master_loot"):
+        validate_plan({**BASE, "fixtures": ["boss_fight"], "checks": checks})
+    for other in ("boss_loot", "boe_loot"):
+        with pytest.raises(ValueError, match="own boss"):
+            validate_plan({**BASE, "fixtures": [*fixtures, other], "checks": checks})
+    with pytest.raises(ValueError, match="peers=0"):
+        validate_plan({**BASE, "peers": 1, "fixtures": fixtures, "checks": checks})
+    with pytest.raises(ValueError, match="main client"):
+        validate_plan({**BASE, "member": "Raidmember", "fixtures": fixtures, "checks": checks,
+                       "steps": [{"type": "forge_boss", "value": "kill", "client": "member"}]})
 
 
 def test_boss_loot_steps_are_validated():

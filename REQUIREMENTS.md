@@ -316,7 +316,9 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   text is 1-60 characters, starts with a letter and holds only letters,
   digits, spaces and `, . : ! ? ' -`), and with the `boss_loot` fixture
   `boss_kill`, `boss_target` and `chest_open`, each naming one of FR-10.19's
-  fixed bosses or chests (added 2026-12-01).
+  fixed bosses or chests (added 2026-12-01), and with the `boss_fight` fixture
+  `forge_boss` (`phase_2`, `phase_3`, `kill`; forward only, each at most once;
+  FR-10.8, added 2026-12-02: `test_agent_workflow.py::test_forge_boss_steps_are_validated`).
   *IMPLEMENTED (`peer_say` live: session `d26c83592992`, bridge run `4b80e79fb9ad`, 2026-10-26):
   `test_scenario_plan.py::test_a_plan_may_have_up_to_30_steps_and_no_more`
   (raised from 20 by the owner on 2026-12-02: setting the 3 s roll timer
@@ -327,9 +329,11 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `::test_companions_and_paste_steps_are_validated`,
   `::test_hardware_click_steps_are_validated`*
 - **FR-5.4** The system MUST support the fixtures `master_loot`, `raid_lead`,
-  `boe_loot` and `boss_loot`. `raid_lead`, `boe_loot` and `boss_loot` MUST
-  require `master_loot`; `boss_loot` MUST NOT be combined with `boe_loot`, and
-  `boss_kill`, `boss_target` and `chest_open` MUST require `boss_loot`.
+  `boe_loot`, `boss_loot` and `boss_fight`. `raid_lead`, `boe_loot`,
+  `boss_loot` and `boss_fight` MUST require `master_loot`; `boss_loot` MUST NOT
+  be combined with `boe_loot`, `boss_fight` with neither of them, and
+  `boss_kill`, `boss_target` and `chest_open` MUST require `boss_loot`, and
+  `forge_boss` MUST require `boss_fight`.
   Fixtures and steps MUST require the bridge observer, and fixtures MUST
   require `peers` = 0, except the planned `party` fixture (FR-10.11). `peer_roll`, `peer_trade` and `peer_say` MUST require
   `master_loot`.
@@ -782,36 +786,67 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   different spell in each phase and a yell at each phase change, so that an
   addon can observe the casts and phase changes. It is not tied to one addon.
   How (decided 2026-12-02, issue #35):
-  - **The boss:** Forge's own creature, "Forge-Testboss" (enUS "Forge Test
-    Boss"), one entry in the realm's custom range with no script of its own,
-    so only Forge's server script `forge_boss_fight.lua` (FR-10.13) steers it.
-    Forge writes this one creature row (and its texts) to the realm once,
-    from a reviewed SQL file in this repository; nothing else in the database
-    changes (SC-013, SC-014).
-  - **Start:** the fixture's bot spawns the boss a few yards from the plan's
-    character, the boss attacks that character (both in combat) and casts its
-    phase-1 spell.
+  - **The boss:** Forge's own creature "Forge Test Boss" (deDE
+    "Forge-Testboss"), entry 9500001, display 31119 (Lord Marrowgar's model),
+    level 80, rank boss, faction 14, mage class (mana for its casts),
+    DamageModifier 0.01, no health regeneration, no loot, no AI script and no
+    ScriptName, so only Forge's server script `forge_boss_fight.lua`
+    (FR-10.13) steers it. The fixture writes this one creature row, its model
+    row and its deDE name once to the realm's world database from the reviewed
+    `agent_scenarios/sql/forge_boss_fight.sql` (`INSERT IGNORE` only; the
+    fixture refuses any other statement and a row that names an AI or a
+    script); nothing else in the database changes (SC-013, SC-014). The
+    worldserver learns a new creature row only when it starts: on the first
+    run after the row was written, the fixture fails as `infrastructure_error`
+    and asks for one worldserver restart.
+  - **Start:** `boss_fight` extends `master_loot` like `boss_loot` (the bot's
+    party, no corpse at the start). The bot spawns the boss beside the plan's
+    character and asks the script (`.forgeboss engage NAME`): the boss attacks
+    that character, yells and casts its phase-1 spell, then again every 6 s.
   - **Phases by plan steps, not by real damage:** a step `forge_boss` with
-    `phase_2` or `phase_3` sets the boss's health just below 66% or 33%; the
-    script then yells and switches to that phase's spell. So every run has
-    the same order and pace.
-  - **Yells in the client's language:** each yell has a deDE and an enUS text
-    (the realm's creature text and its locale table), so the client gets its
-    own language, as with real bosses (FR-4.12).
-  - **End:** a step `forge_boss` with `kill` kills the boss: addons see the
-    death and the end of combat. It drops no loot (`boss_loot`, FR-10.19,
-    covers loot). Afterwards the fixture removes the corpse and revives the
-    character, also when the plan fails.
+    `phase_2` or `phase_3` makes the bot ask the script, which sets the boss's
+    health to 65% or 32% of its maximum, yells and switches to that phase's
+    spell. So every run has the same order and pace. Spells (rank 1, three
+    schools): Frostbolt 116, Fireball 133, Shadow Bolt 686.
+  - **Yells in the client's language:** mod-ale cannot send a creature-text
+    group in each listener's locale, so the script picks the text by the
+    character's client language (`GetDbLocaleIndex`: deDE, otherwise English;
+    `GetDbcLocale` is the server's DBC language, enUS on this realm, and gave
+    English yells to a deDE client in run `7870d824e4aa`).
+    One fight has one yell language, the plan character's. Texts: "Phase
+    eins! Frost!", "Phase zwei! Feuer!", "Phase drei! Schatten!" and "Phase
+    one! Frost!", "Phase two! Fire!", "Phase three! Shadow!".
+  - **End:** a step `forge_boss` with `kill` kills the boss with the bot's
+    `.damage`: addons see the death and the end of combat. It drops no loot
+    (`boss_loot`, FR-10.19, covers loot). Afterwards the fixture removes the
+    boss and revives the character, also when the plan fails.
   - **Rules:** `boss_fight` needs the bridge observer and `peers` = 0; the
-    `forge_boss` step needs `boss_fight`. The spells do little or no harm to
-    the level-80 test character.
-  - `ASSUMPTION`: mod-ale can make a creature say a creature-text group in
-    the listener's locale; if not, the script picks the text by the
-    character's locale itself. `TO BE DECIDED` at implementation: the entry
-    number and the three spell IDs (recorded here then).
-  *NOT IMPLEMENTED: decided 2026-10-20; shape decided 2026-10-21 (second
-  question pass); start, phases by steps, own creature, deDE/enUS yells and
-  the kill decided 2026-12-02 (issue #35)*
+    `forge_boss` step needs `boss_fight` and goes forward only (FR-5.3,
+    FR-5.4). The spells do little or no harm to the test character.
+  *PARTIAL (live in the browser client, 2026-12-02: run `60031aa5efc0` of
+  `examples/forge-boss-fight-scenario.json` with the observer addon
+  `examples/ForgeBossWatch`: combat started and ended, all three phase steps
+  and the kill answered `ok`, the addon saw SPELL_CAST_START for 116, 133 and
+  686 in the combat log and three German yells, and the boss was removed. Two
+  browser-client gaps remain: it sends no combat-log `UNIT_DIED` for the kill
+  (the plan's `ForgeBossWatch.died` check fails), and it does not draw display
+  31119. `UNIT_SPELLCAST_START` does not fire for the boss in 3.3.5a either,
+  because the boss is not the player's target; addons read its casts from the
+  combat log. Run `f273735fcc62` wrote the creature row and asked for the
+  restart, as designed. Offline: `agent_scenarios/boss_fight_test.go`,
+  `realm/lua_scripts/forge_boss_fight.lua`, `loot_scenario.FixturePeer.forge_boss`,
+  `examples/forge-boss-fight-scenario.json`;
+  `test_realm_scripts.py::test_the_fight_script_runs_the_three_phases_in_the_characters_language`
+  (the script run against fake mod-ale objects),
+  `::test_the_fight_script_answers_only_gms_and_known_actions`,
+  `::test_the_fight_script_and_the_sql_name_the_same_creature`,
+  `test_loot_scenario.py::test_forge_boss_steps_ask_the_bot_with_fixed_values_only`,
+  `::test_boss_fight_fixture_plan_names_its_changes`,
+  `test_agent_workflow.py::test_forge_boss_steps_drive_the_fixture_bot`,
+  `agent_scenarios/boss_fight_check_test.go`. No live run yet. Decided
+  2026-10-20; shape decided 2026-10-21 (second question pass); start, phases
+  by steps, own creature, deDE/enUS yells and the kill decided 2026-12-02
+  (issue #35)*
 - **FR-10.9** New server-side fixtures MUST be prototyped as server Lua
   (mod-ale) and then promoted to named, typed plan fixtures. Plans MUST NOT
   carry raw server Lua.
@@ -845,7 +880,8 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   installed into the owner's realm and answered the bot's unlock):
   `realm_scripts.install`; `test_realm_scripts.py`. Decided 2026-10-21
   (SECURITY.md OD-010, THREAT_MODEL.md T-018); the first script is
-  `forge_boss_chests.lua` (FR-10.19, decided 2026-12-02)*
+  `forge_boss_chests.lua` (FR-10.19, decided 2026-12-02); the second is
+  `forge_boss_fight.lua` (FR-10.8)*
 
 - **FR-10.21** Forge MUST run its Go fixtures (`master_loot` and the fixtures
   built on it, and the account fixture of `create-player` and `create-lanes`)

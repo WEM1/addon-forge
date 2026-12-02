@@ -1,0 +1,4 @@
+## Interface: 30300
+## Title: ForgeBossWatch
+## Notes: Example companion for the boss_fight fixture: records what the Forge test boss does
+Core.lua

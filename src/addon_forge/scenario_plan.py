@@ -23,8 +23,10 @@ ALLOWED_SUITE = {"smoke", "peer"}
 # drops a bind-on-equip item (Lionfur Armor) instead of the Abyssal Crest.
 # boss_loot extends master_loot: no creature at the start; the plan's boss_kill,
 # boss_target and chest_open steps bring Icecrown Citadel's loot (FR-10.19).
-FIXTURES = {"master_loot", "raid_lead", "boe_loot", "boss_loot"}
-EXTENDS_MASTER_LOOT = ("raid_lead", "boe_loot", "boss_loot")
+# boss_fight extends master_loot: Forge's own boss fights the character in three
+# phases; the plan's forge_boss steps change the phase and kill it (FR-10.8).
+FIXTURES = {"master_loot", "raid_lead", "boe_loot", "boss_loot", "boss_fight"}
+EXTENDS_MASTER_LOOT = ("raid_lead", "boe_loot", "boss_loot", "boss_fight")
 
 # type -> exact key set (besides "type")
 CHECK_KEYS = {
@@ -64,6 +66,8 @@ BOSS_STEPS = {
     "boss_target": ("gunship_battle", "deathbringer_saurfang", "valithria_dreamwalker"),
     "chest_open": ("gunship_armory", "deathbringers_cache", "dreamwalker_cache"),
 }
+# The boss_fight fixture's step (FR-10.8), in the only order a fight can take.
+FIGHT_STEPS = {"forge_boss": ("phase_2", "phase_3", "kill")}
 # peer_say text is spoken by a GM bot (SC-014, T-026): it starts with a letter,
 # so it is never a GM (. !) or slash command, and holds no '|' escape.
 SAY_TEXT = re.compile(r"[A-Za-z][A-Za-z0-9 ,.:!?'-]{0,59}\Z")
@@ -115,6 +119,9 @@ def _step(item: dict) -> dict:
             raise ValueError('wait_until step value must be ["frame", "RegisteredFrame", "text", seconds] '
                              'or ["chat", "text", seconds], with seconds in (0, 60]')
         _text(value[-2], "wait_until text")
+    elif kind in FIGHT_STEPS:
+        if value not in FIGHT_STEPS[kind]:
+            raise ValueError(f"{kind} step value must be one of {', '.join(FIGHT_STEPS[kind])}")
     elif kind in BOSS_STEPS:
         if value not in BOSS_STEPS[kind]:
             raise ValueError(f"{kind} step value must be one of {', '.join(BOSS_STEPS[kind])}")
@@ -123,7 +130,7 @@ def _step(item: dict) -> dict:
             raise ValueError(f"{kind} step value must be a frame name registered with ForgeTestBridge")
     else:
         raise ValueError(f"Unsupported step {kind!r}; use slash, roll, wait, wait_until, click, hardware_click, paste, "
-                         "screenshot, peer_roll, peer_trade, peer_say, boss_kill, boss_target or chest_open")
+                         "screenshot, peer_roll, peer_trade, peer_say, boss_kill, boss_target, chest_open or forge_boss")
     return {"type": kind, "value": value}
 
 
@@ -242,7 +249,7 @@ def validate_plan(data: dict, *, lane: int = 1) -> dict:
         item, client = _split_client(raw, member, "Step")
         step = _step(item)
         if client == "member":
-            if step["type"] in PEER_STEPS or step["type"] in BOSS_STEPS:
+            if step["type"] in PEER_STEPS or step["type"] in BOSS_STEPS or step["type"] in FIGHT_STEPS:
                 raise ValueError(f"{step['type']} acts for the main client only")
             step["client"] = "member"
         parsed.append(step)
@@ -260,6 +267,14 @@ def validate_plan(data: dict, *, lane: int = 1) -> dict:
                          "add \"fixtures\": [\"master_loot\", \"boss_loot\"]")
     if "boss_loot" in fixtures and "boe_loot" in fixtures:
         raise ValueError("boss_loot and boe_loot are two different corpses; use one")
+    fight = [FIGHT_STEPS["forge_boss"].index(s["value"]) for s in steps if s["type"] == "forge_boss"]
+    if fight and "boss_fight" not in fixtures:
+        raise ValueError("forge_boss steps drive the boss_fight fixture; "
+                         "add \"fixtures\": [\"master_loot\", \"boss_fight\"]")
+    if fight != sorted(set(fight)):
+        raise ValueError("forge_boss steps go forward only: phase_2, phase_3, kill, each at most once")
+    if "boss_fight" in fixtures and ("boss_loot" in fixtures or "boe_loot" in fixtures):
+        raise ValueError("boss_fight brings its own boss; use it without boss_loot and boe_loot")
     companions = data.get("companions", [])
     if (not isinstance(companions, list) or len(companions) > MAX_COMPANIONS
             or len(set(companions)) != len(companions)
