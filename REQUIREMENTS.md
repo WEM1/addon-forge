@@ -781,7 +781,37 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   (`boss_fight`): a boss with 3 phases, changing at 66% and 33% health, a
   different spell in each phase and a yell at each phase change, so that an
   addon can observe the casts and phase changes. It is not tied to one addon.
-  *NOT IMPLEMENTED: decided 2026-10-20; shape decided 2026-10-21 (second question pass)*
+  How (decided 2026-12-02, issue #35):
+  - **The boss:** Forge's own creature, "Forge-Testboss" (enUS "Forge Test
+    Boss"), one entry in the realm's custom range with no script of its own,
+    so only Forge's server script `forge_boss_fight.lua` (FR-10.13) steers it.
+    Forge writes this one creature row (and its texts) to the realm once,
+    from a reviewed SQL file in this repository; nothing else in the database
+    changes (SC-013, SC-014).
+  - **Start:** the fixture's bot spawns the boss a few yards from the plan's
+    character, the boss attacks that character (both in combat) and casts its
+    phase-1 spell.
+  - **Phases by plan steps, not by real damage:** a step `forge_boss` with
+    `phase_2` or `phase_3` sets the boss's health just below 66% or 33%; the
+    script then yells and switches to that phase's spell. So every run has
+    the same order and pace.
+  - **Yells in the client's language:** each yell has a deDE and an enUS text
+    (the realm's creature text and its locale table), so the client gets its
+    own language, as with real bosses (FR-4.12).
+  - **End:** a step `forge_boss` with `kill` kills the boss: addons see the
+    death and the end of combat. It drops no loot (`boss_loot`, FR-10.19,
+    covers loot). Afterwards the fixture removes the corpse and revives the
+    character, also when the plan fails.
+  - **Rules:** `boss_fight` needs the bridge observer and `peers` = 0; the
+    `forge_boss` step needs `boss_fight`. The spells do little or no harm to
+    the level-80 test character.
+  - `ASSUMPTION`: mod-ale can make a creature say a creature-text group in
+    the listener's locale; if not, the script picks the text by the
+    character's locale itself. `TO BE DECIDED` at implementation: the entry
+    number and the three spell IDs (recorded here then).
+  *NOT IMPLEMENTED: decided 2026-10-20; shape decided 2026-10-21 (second
+  question pass); start, phases by steps, own creature, deDE/enUS yells and
+  the kill decided 2026-12-02 (issue #35)*
 - **FR-10.9** New server-side fixtures MUST be prototyped as server Lua
   (mod-ale) and then promoted to named, typed plan fixtures. Plans MUST NOT
   carry raw server Lua.
