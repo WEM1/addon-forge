@@ -7,7 +7,8 @@ Commands are for Windows PowerShell in the checkout folder. On Linux or macOS us
 
 ## 1. Install
 
-You need Python 3.11 or newer and Git.
+**Needs:** Python 3.11 or newer and Git, on any OS. Clone Forge first
+(`git clone https://github.com/robinschweitz/addon-forge.git`) and run everything in that folder.
 
 ```powershell
 py -3.11 -m venv .venv
@@ -16,8 +17,12 @@ py -3.11 -m venv .venv
 ```
 
 `forge` alone prints the most useful commands, the addons it found and whether live testing is set up.
+On Linux or macOS: `python3.11 -m venv .venv`, then `.venv/bin/pip install -e ".[linux]"` (the extra
+only adds the password vault; without it everything but the live setup works).
 
 ## 2. Look around
+
+**Needs:** step 1.
 
 ```powershell
 .venv\Scripts\forge test
@@ -26,31 +31,38 @@ py -3.11 -m venv .venv
 This lists every addon in `examples/` (and `projects/`, where `forge new` puts yours), with its number
 of offline spec files and live plans:
 
-- an **addon** is a folder with a `.toc` (for example `examples/ForgeExample/`, or `RaidLedger/` in a
-  [wow-addons](https://github.com/robinschweitz/wow-addons) checkout, where you run `forge` from the
-  checkout's root);
+- an **addon** is a folder with a `.toc` (for example `examples/ForgeExample/`);
 - its **offline specs** are `tests/*.spec.lua` inside that folder; they never ship with the addon;
-- its **live plans** are the `*-acceptance.json` files beside the folder, or in `forge/` there, that
-  name it (for example `forge/RaidLedger-acceptance.json` in wow-addons).
+- its **live plans** are the `.json` plan files beside the folder, or in a `forge/` folder there, whose
+  `addon` is that addon (for example `examples/forge-example-scenario.json`).
+
+Your own addons can live anywhere: run `forge` from the folder that holds them. The owner's raid addons
+(RaidLedger, RaidWishlist) live in a [wow-addons](https://github.com/robinschweitz/wow-addons) checkout
+with their plans in its `forge/` folder; they are good examples of large addons with many specs.
 
 ## 3. Test an addon
 
+**Needs:** step 1. No game, realm or Docker.
+
 ```powershell
-.venv\Scripts\forge test RaidLedger
+.venv\Scripts\forge test ForgeExample
 ```
 
 Three parts:
 
 1. **Static check**: real Lua 5.1 compile, and every API the addon uses that 3.3.5a lacks, with the
    file, the line and the 3.3.5a replacement. Ask about one API with `forge api lookup IsInGroup`.
-2. **Offline specs**: every spec file in an emulated 3.3.5a client. If one fails, `forge spec RaidLedger`
+2. **Offline specs**: every spec file in an emulated 3.3.5a client. If one fails, `forge spec ForgeExample`
    prints every test with its error and stack.
 3. **Live plans**: listed, not run (step 6).
 
 Do this after every change; it takes seconds. A new addon: `forge new MyAddon` writes
-`projects/MyAddon/` with a window, a slash command, SavedVariables, a spec and a live plan that all pass.
+`projects/MyAddon/` with a window, a slash command, SavedVariables, a spec and a live plan that all pass;
+test it with `forge test MyAddon`.
 
 ## 4. Write a spec
+
+**Needs:** an addon to test (step 3, for example `forge new MyAddon`).
 
 Reproduce a bug as a failing spec first, then fix the addon. A spec file in `tests/`:
 
@@ -96,8 +108,8 @@ with `forge.locale("deDE")` in `before_load`. What the `forge` table can drive a
 | Layout | `forge.layoutIssues(frame)`, `forge.sketch(name, frame)` |
 
 Matchers: `toBe`, `toEqual`, `toContain`, `toMatch`, `toBeNil`, `toBeTruthy`, `toBeFalsy`,
-`toBeGreaterThan`, `toBeShown`, `toBeHidden`. The RaidLedger spec files in `RaidLedger/tests/`
-of [wow-addons](https://github.com/robinschweitz/wow-addons) show nearly every call in use.
+`toBeGreaterThan`, `toBeShown`, `toBeHidden`. The specs in `examples/*/tests/` are short examples; the
+RaidLedger specs in [wow-addons](https://github.com/robinschweitz/wow-addons) show nearly every call in use.
 
 Three rules `forge check` enforces: every named window on `UIParent` needs a spec that calls
 `forge.layoutIssues` on it; addon code may use the test bridge only through `RegisterFrame`,
@@ -106,22 +118,26 @@ addon calls, the spec says so: stub it with `forge.stub(...)` and let the live p
 
 ## 5. One-time live setup (Windows)
 
+**Needs:** step 1; Docker Desktop with Linux containers, started; Git; a legally owned 3.3.5a client
+(German or English); free disk space for a copy of it and the realm images. Node is installed for you
+when missing (winget). No Go and no compiler: the realm and the fixtures come as pinned Docker images.
+Linux works the same way (FR-17.9) but has not been walked through yet.
+
 Live tests run your addon in [wotlk-client](browser-backend.md), a headless browser copy of the 3.3.5a
-client, on a local AzerothCore realm in Docker. You need: Docker Desktop, Git, Go 1.26, Node (Forge can
-install it), and a legally owned 3.3.5a client (German or English).
+client, on a local AzerothCore realm in Docker ([details](local-realm.md)).
 
 First see what it would do, then do it:
 
 ```powershell
-.venv\Scriptsorge setup
+.venv\Scripts\forge setup
 ```
 
 ```powershell
-.venv\Scriptsorge setup --approve-local-setup
+.venv\Scripts\forge setup --approve-local-setup
 ```
 
-`forge setup` finds your client (a `Wow.exe` of version 3.3.5; name it with `--wow "D:\WoW"` when
-there are several) and then, skipping every step that is already done:
+`forge setup` finds your client (a `Wow.exe` of version 3.3.5; name it with `--wow "C:\Games\WoW"`
+when there are several) and then, skipping every step that is already done:
 
 1. fetches AzerothCore and mod-ale at Forge's pinned versions, binds every port to 127.0.0.1, copies
    your client without your own settings to `<client>-Forge-Test`, and starts the realm
@@ -140,9 +156,14 @@ The single steps still exist (`forge local-realm setup`, `local-realm create-pla
 
 ## 6. Run live tests
 
+**Needs:** step 5 done (`forge` says `Live testing: ready`), and Docker running.
+
 ```powershell
-.venv\Scripts\forge test RaidLedger --live --approve-fixtures
-.venv\Scripts\forge test RaidLedger --live --approve-fixtures --plan calendar
+.venv\Scripts\forge test ForgeExample --live --approve-fixtures
+```
+
+```powershell
+.venv\Scripts\forge test ForgeExample --live --approve-fixtures --plan party
 ```
 
 `--approve-fixtures` is your OK to change the test realm: plans log in the test players and may spawn and
@@ -159,17 +180,21 @@ Each plan ends as:
   or wotlk-client lacks an API: `X is not implemented in wotlk-client`). This says nothing about your
   addon, and the rest of the plans are skipped.
 
-Evidence is in `examples/.forge-runs/` (`<run id>.json`, `<run id>.png`, and `<run id>/` with `step-*.png` and the fixture log), and
+`--plan` picks the plans whose file name contains the word. Evidence is in `examples/.forge-runs/` (`<run id>.json`, `<run id>.png`, and `<run id>/` with `step-*.png` and the fixture log), and
 every approved run is listed in `examples/.forge-runs/run-log.jsonl`.
 
-A new plan: copy one from `examples/*-acceptance.json` and change `addon`, `steps` and `checks`. The
+A new plan: copy `examples/forge-example-scenario.json` beside your addon and change `addon`, `steps`
+and `checks`. The
 step and check types are in [qa-workflow.md](qa-workflow.md). Checks observe the game, never the addon's
 own report, and a plan must never be weakened to make an addon pass.
 
 ## 7. Release
 
+**Needs:** step 6 passing for the addon, and your own git checkout of your addons (the owner's is
+wow-addons) named in `forge.local.toml`.
+
 ```powershell
-.venv\Scripts\forge release examples\RaidLedger
+.venv\Scripts\forge release MyAddon
 ```
 
 shows the version, the plans and the files. With `--approve-fixtures` it runs every live plan of the
@@ -179,8 +204,8 @@ addon on exactly these files and, only if all pass, commits the addon to a new b
 
 ```toml
 [release]
-addons_repo = "D:/wow-addons"
-website_repo = "D:/raid-website"   # optional
+addons_repo = "C:/Code/my-addons"
+website_repo = "C:/Code/my-website"   # optional: a raid-website checkout
 ```
 
 ## Working with an AI agent

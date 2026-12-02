@@ -110,13 +110,13 @@ def run_live(cfg, addon: Path, *, plan_filter: str | None = None, lanes: int | N
 def overview(config: Path) -> str:
     """What `forge` alone prints: what Forge does, the setup state and the next step."""
     addons = find_addons()
-    setup = "ready" if config.is_file() else f"not set up ({config} missing: see docs/getting-started.md)"
+    setup = "ready" if config.is_file() else "not set up (run forge setup: docs/getting-started.md, step 5)"
     names = ", ".join(a.name for a in addons) or "none yet"
     return f"""Addon Forge: build and test WoW 3.3.5a addons (Lua 5.1, Interface 30300).
 
   forge test                       list the addons and their tests
-  forge test RaidLedger            check + offline specs (seconds, any OS, no game)
-  forge test RaidLedger --live --approve-fixtures
+  forge test ForgeExample          check + offline specs (seconds, any OS, no game)
+  forge test ForgeExample --live --approve-fixtures
                                    + every live plan in the headless browser client
   forge new MyAddon                start a new addon with a spec and a live plan
   forge api lookup GetNumGroupMembers   does this API exist on 3.3.5a?
@@ -156,7 +156,7 @@ def print_result(result: dict) -> None:
             print(f"       details: forge spec {result['addon']}")
     plans = result["plans"]
     if not plans:
-        print("  3. Live plans     none (copy one from examples/*-acceptance.json)")
+        print("  3. Live plans     none (copy examples/forge-example-scenario.json beside the addon)")
         return
     print(f"  3. Live plans     {len(plans)}, not run (add --live --approve-fixtures; they change the test realm)")
     for plan in plans:

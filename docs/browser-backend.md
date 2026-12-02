@@ -32,7 +32,7 @@ source_dir`) and your test copy's `Wow.exe`, install Chromium build 1248
 automation_backend = "browser"
 
 [browser]
-client_dir = "F:/addon-forge/.forge-tools/wotlk-client"
+client_dir = "C:/Code/addon-forge/.forge-tools/wotlk-client"   # forge setup writes yours
 locale = "deDE"          # or enGB; wotlk-client runs only these
 # auth_port = 3724, world_port = 8085 (Forge's realm), chromium = "<path>" (optional)
 ```

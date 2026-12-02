@@ -132,6 +132,7 @@ def _print_specs(result: dict) -> None:
 def main(argv=None) -> int:
     from .workbench import default_config
     args = make_parser().parse_args(argv)
+    explicit_config = args.config
     args.config = args.config or default_config()
     try:
         if args.command in ("check", "spec", "release"):
@@ -271,7 +272,7 @@ def main(argv=None) -> int:
             return 0 if result["status"] in ("plan_only", "ready") else 1
         if args.command == "setup":
             from .forge_setup import run as forge_setup
-            result = forge_setup(wow=args.wow, config=args.config or Path("forge.local.toml"), test_wow=args.test_wow,
+            result = forge_setup(wow=args.wow, config=explicit_config or Path("forge.local.toml"), test_wow=args.test_wow,
                                  realm=args.realm_dir, approve=args.approve_local_setup,
                                  install_prereqs=args.install_prereqs)
             print(json.dumps(result, indent=2, default=str))
@@ -322,10 +323,13 @@ def main(argv=None) -> int:
                                       approve_port_change=args.approve_port_change,
                                       approve=args.approve_local_setup)
             return operate(args.action, realm)
-        cfg = load_config(args.config)
+        if args.command == "doctor" and not args.config.is_file():   # a fresh checkout (NFR-1.11)
+            cfg = None
+        else:
+            cfg = load_config(args.config)
         if args.command == "doctor":
             requirements = [("Python", "python" if sys.platform == "win32" else "python3"), ("Node", "node"),
-                            ("Docker", "docker"), ("Go", "go")]
+                            ("Docker", "docker"), ("Go (optional)", "go")]   # fixtures run Go in Docker (FR-10.21)
             for key, binary in requirements:
                 print(f"{key:20} {shutil.which(binary) or 'NOT FOUND'}")
             try:
@@ -336,6 +340,10 @@ def main(argv=None) -> int:
             from .wowapi import DUMP_PATH, known_globals
             dump = known_globals()
             print(f"{'3.3.5a API dump':20} {f'{len(dump)} globals' if dump else 'none in wow/api/'}")
+            if cfg is None:
+                print("Live testing: not configured (no forge.local.toml): run forge setup "
+                      "(docs/getting-started.md, step 5)")
+                return 0
             print(f"WoW directory: {cfg.wow_dir} | exists: {cfg.wow_dir.is_dir()}")
             print(f"Browser client: {cfg.browser_client_dir or 'not configured (forge browser setup)'}")
             print(f"Realm source: {cfg.realm_dir or 'not configured'}")
