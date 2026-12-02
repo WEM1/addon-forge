@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -23,7 +24,8 @@ func TestLootRollFixture(t *testing.T) {
 	if !safeName.MatchString(target) || ready == "" || release == "" {
 		t.Fatal("invalid loot fixture synchronization settings")
 	}
-	bots := e2eharness.NewScenario(t, e2eharness.ScenarioOpts{Prefix: "FLoot", Race: e2eharness.RaceHuman, Class: e2eharness.ClassWarrior, Level: 20, Count: 1})
+	lane, _ := strconv.Atoi(os.Getenv("FORGE_LANE"))
+	bots := e2eharness.NewScenario(t, e2eharness.ScenarioOpts{Prefix: lanePrefix(lane), Race: e2eharness.RaceHuman, Class: e2eharness.ClassWarrior, Level: 20, Count: 1})
 	bot := bots[0]
 	// A dead test character cannot loot (run of 2026-10-20: it had died to a
 	// leftover fixture creature, and the plan failed at "loot did not open").
@@ -35,6 +37,15 @@ func TestLootRollFixture(t *testing.T) {
 		}
 	}
 	revive()
+	// FR-16.21: a lane other than the first kills its creature on its own spot, so the corpse its
+	// client targets by name is never another lane's.
+	{
+		if x, y, moved := laneSpot(lane); moved {
+			bot.GM(t, fmt.Sprintf(".go xyz %.1f %.1f", x, y))
+			time.Sleep(2 * time.Second)
+			t.Logf("lane %d: fixture spot %.1f %.1f", lane, x, y)
+		}
+	}
 	// Start clean (FR-10.17): an earlier fixture may have left the character
 	// in a raid or an instance (session 21c0ab606090: still in Icecrown
 	// Citadel, and the party invite never arrived). Dissolve its group, then
@@ -698,4 +709,29 @@ func sweepBags(t *testing.T, bot *e2eharness.ScenarioBot, characters []uint64) {
 		t.Logf("bag sweep: removed %d item IDs from the bags of 0x%X: %v", len(commands), guid, commands)
 	}
 	_ = bot.World.SetTarget(0)
+}
+
+
+// The Northshire start, where every fixture bot logs in; lane 1 keeps it.
+const laneStartX, laneStartY = -8949.95, -132.49
+
+// laneSpot is lane k's fixture spot (FR-16.21): six per row, 30 yards apart, rows 30 yards
+// south of the start. Lane 1 and lanes outside 2-40 do not move.
+func laneSpot(lane int) (x, y float64, moved bool) {
+	if lane < 2 || lane > 40 {
+		return 0, 0, false
+	}
+	i := lane - 2
+	return laneStartX - 30*float64(i/6+1), laneStartY + 30*float64(i%6) - 75, true
+}
+
+// lanePrefix names lane k's fixture bots (FR-16.21). The harness builds a bot's account and
+// character from the prefix and the clock, which two lanes can share when they start together,
+// so lanes 2-40 differ in the first three letters: F and two letters (Faaot, Fabot, ...).
+func lanePrefix(lane int) string {
+	if lane < 2 || lane > 40 {
+		return "FLoot"
+	}
+	i := lane - 2
+	return "F" + string(rune('a'+i/26)) + string(rune('a'+i%26)) + "ot"
 }

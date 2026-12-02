@@ -82,7 +82,7 @@
     },
     {
       "type": "chat_contains",
-      "value": "gewonnen von Test ("
+      "value": "gewonnen von {character} ("
     },
     {
       "type": "global_equals",
@@ -96,7 +96,7 @@
     },
     {
       "type": "chat_contains",
-      "value": "geht an Test - Main-Spec."
+      "value": "geht an {character} - Main-Spec."
     },
     {
       "type": "chat_contains",

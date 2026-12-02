@@ -60,6 +60,12 @@ isolated test client (German `deDE`, build 12340) unless marked otherwise.
     that a later `chest_open` clicks. Set the timer after such clicks.
   - Ask the browser client only for APIs it has. It lacks `IsLoggedIn`,
     which made the first reload wait run out.
+- `--lanes N` runs on up to N browser clients at once (FR-16.21). Lane 2+
+  needs its own test account whose only character is the lane's, saved in
+  a vault slot (`forge local-realm create-player --slot lane2 --character
+  Testzwei --account-name ...`, a realm change: ask the owner) and listed in
+  `forge.local.toml`: `[browser] lanes = ["lane2:Testzwei"]`. Only plans that
+  write `{character}` (and have no `member`) move to other lanes (FR-16.20).
 
 ## Who runs live sessions
 

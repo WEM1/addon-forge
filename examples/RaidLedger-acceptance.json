@@ -112,7 +112,7 @@
     },
     {
       "type": "chat_contains",
-      "value": "gewonnen von Test ("
+      "value": "gewonnen von {character} ("
     },
     {
       "type": "global_equals",
@@ -132,17 +132,17 @@
     {
       "type": "frame_text_contains",
       "frame": "RaidLedgerHistory1Recipient",
-      "value": "Test"
+      "value": "{character}"
     },
     {
       "type": "frame_text_contains",
       "frame": "RaidLedgerExportText",
-      "value": "RS2;LOOT;42;Test;"
+      "value": "RS2;LOOT;42;{character};"
     },
     {
       "type": "frame_text_contains",
       "frame": "RaidLedgerExportText",
-      "value": ";15209;20513;Test;given;"
+      "value": ";15209;20513;{character};given;"
     },
     {
       "type": "frame_text_contains",
@@ -152,7 +152,7 @@
     {
       "type": "frame_text_contains",
       "frame": "RaidLedgerRoll1",
-      "value": "Test  - gewonnen"
+      "value": "{character}  - gewonnen"
     },
     {
       "type": "frame_text_contains",
@@ -166,7 +166,7 @@
     },
     {
       "type": "chat_contains",
-      "value": "geht an Test - Main-Spec."
+      "value": "geht an {character} - Main-Spec."
     },
     {
       "type": "no_lua_errors",

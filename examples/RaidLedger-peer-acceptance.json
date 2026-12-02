@@ -145,7 +145,7 @@
     {
       "type": "frame_text_contains",
       "frame": "RaidLedgerRoll2",
-      "value": "Test  - ignoriert: 1-1000"
+      "value": "{character}  - ignoriert: 1-1000"
     },
     {
       "type": "global_equals",

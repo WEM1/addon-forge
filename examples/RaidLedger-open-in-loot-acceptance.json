@@ -51,7 +51,7 @@
     },
     {
       "type": "chat_contains",
-      "value": "wird bis zum Auswürfeln von Test verwahrt."
+      "value": "wird bis zum Auswürfeln von {character} verwahrt."
     },
     {
       "type": "global_equals",
@@ -61,7 +61,7 @@
     {
       "type": "global_equals",
       "path": "RaidLedgerDB.history.1.recipient",
-      "value": "Test"
+      "value": "{character}"
     },
     {
       "type": "frame_text_contains",
@@ -81,7 +81,7 @@
     {
       "type": "frame_text_contains",
       "frame": "RaidLedgerItemRow2Status",
-      "value": "bei Test"
+      "value": "bei {character}"
     },
     {
       "type": "frame_visible",
@@ -95,7 +95,7 @@
     {
       "type": "frame_text_contains",
       "frame": "RaidLedgerRollDetail",
-      "value": "Offen: Test hat es."
+      "value": "Offen: {character} hat es."
     },
     {
       "type": "no_lua_errors",

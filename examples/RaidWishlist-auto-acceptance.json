@@ -30,7 +30,7 @@
       "type": "paste",
       "value": [
         "RaidWishlistImportText",
-        "WL2;Test;1792130000;20\n20513;ms;1;1;Live test crest"
+        "WL2;{character};1792130000;20\n20513;ms;1;1;Live test crest"
       ]
     },
     {
@@ -81,12 +81,12 @@
     },
     {
       "type": "global_equals",
-      "path": "RaidWishlistDB.chars.Test.items.1.itemID",
+      "path": "RaidWishlistDB.chars.{character}.items.1.itemID",
       "value": 20513
     },
     {
       "type": "global_equals",
-      "path": "RaidWishlistDB.chars.Test.items.1.received",
+      "path": "RaidWishlistDB.chars.{character}.items.1.received",
       "value": true
     },
     {
@@ -112,7 +112,7 @@
     {
       "type": "frame_text_contains",
       "frame": "RaidWishlistRaid1Recipient",
-      "value": "Test"
+      "value": "{character}"
     },
     {
       "type": "no_lua_errors",

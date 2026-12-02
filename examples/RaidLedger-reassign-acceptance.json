@@ -93,11 +93,11 @@
     },
     {
       "type": "chat_contains",
-      "value": "gewonnen von Test ("
+      "value": "gewonnen von {character} ("
     },
     {
       "type": "chat_contains",
-      "value": "RaidLedger: Test: 1 Main-Spec, 0 Second-Spec"
+      "value": "RaidLedger: {character}: 1 Main-Spec, 0 Second-Spec"
     },
     {
       "type": "chat_contains",

@@ -16,6 +16,38 @@ PASSWORD_PATTERN = re.compile(r"[!-~]{8,16}\Z")
 CHARACTER_PATTERN = re.compile(r"[A-Z][a-z]{1,11}\Z")
 
 
+def lane_character(lane: int) -> str:
+    """FR-16.22: lane k's character, `Lane` and two letters (lane 2 Laneaa, lane 3 Laneab, ...)."""
+    if not 2 <= lane <= 40:
+        raise ValueError("Lanes are 2-40")
+    i = lane - 2
+    return "Lane" + chr(97 + i // 26) + chr(97 + i % 26)
+
+
+def create_lanes(cfg, count: int, *, has=None, create=None) -> list[tuple[str, str]]:
+    """FR-16.22: accounts and characters for lanes 2 to count+1; only lanes whose vault slot is empty
+    are created. Returns every (slot, character) for the `[browser] lanes` line."""
+    if not 1 <= count <= 39:
+        raise ValueError("--count must be 1-39 extra lanes")
+    if has is None:
+        from .vault import _credentials
+
+        def has(slot: str) -> bool:
+            try:
+                _credentials(cfg.wow_dir, slot)
+                return True
+            except RuntimeError:
+                return False
+    create = create or create_member_account
+    lanes = []
+    for lane in range(2, count + 2):
+        slot, character = f"lane{lane}", lane_character(lane)
+        if not has(slot):
+            character = create(cfg, f"FORGELANE{lane}", character, slot=slot)
+        lanes.append((slot, character))
+    return lanes
+
+
 def create_member_account(cfg, account: str, character: str, *, run=None, save=None,
                           slot: str = "member") -> str:
     """Create a test player (account + character): the plans' own character (`slot="main"`) or the
@@ -27,7 +59,8 @@ def create_member_account(cfg, account: str, character: str, *, run=None, save=N
     Windows Credential Manager slot once the fixture succeeded. Returns the
     character name the realm accepted.
     """
-    if slot not in ("main", "member"):
+    from .vault import SLOTS
+    if slot not in SLOTS:
         raise ValueError("slot must be main or member")
     import json
     import secrets

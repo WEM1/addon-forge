@@ -8,6 +8,7 @@ import sys
 from . import __version__
 from .config import load_config
 from .validate import check_addon, is_valid
+from .vault import SLOTS
 
 
 def make_parser():
@@ -50,7 +51,7 @@ def make_parser():
     login = client_sub.add_parser("login", help="Store a test account in Windows Credential Manager")
     login.add_argument("mode", choices=["save"])
     login.add_argument("--account", help="Test-only realm account name")
-    login.add_argument("--slot", choices=["main", "member"], default="main",
+    login.add_argument("--slot", choices=list(SLOTS), default="main",
                        help="Credential slot: main test character, or the second player (member)")
     browser = sub.add_parser("browser", help="The browser backend: wotlk-client in a headless Chromium (FR-16)")
     browser.add_argument("action", choices=["setup"])
@@ -58,11 +59,13 @@ def make_parser():
     browser.add_argument("--install-prereqs", action="store_true", help="Opt in to winget installing Node when missing")
     local = sub.add_parser("local-realm", help="Set up a separate local AzerothCore test realm")
     local.add_argument("action", choices=["setup", "start", "status", "logs", "console", "stop", "create-account",
-                                          "create-player", "create-member"])
+                                          "create-player", "create-member", "create-lanes"])
+    local.add_argument("--count", type=int, default=1, help="create-lanes: how many extra lanes (FR-16.22)")
     local.add_argument("--account-name", help="Local realm account name (password prompted securely)")
     local.add_argument("--character", help="create-player: the character name (the plans use it)")
-    local.add_argument("--slot", choices=["main", "member"], default="main",
-                       help="create-player: the plans' own character (main) or the second player (member)")
+    local.add_argument("--slot", choices=list(SLOTS), default="main",
+                       help="create-player: the plans' own character (main), the second player (member) "
+                            "or a lane (lane2-lane40)")
     local.add_argument("--source-wow", type=Path, help="Original WoW client directory (read-only)")
     local.add_argument("--test-wow", type=Path, help="New isolated WoW test copy")
     local.add_argument("--realm-dir", type=Path, help="AzerothCore checkout directory")
@@ -78,6 +81,8 @@ def make_parser():
                                    "plans that share a login run in one client (FR-16.19)")
     session.add_argument("plan", type=Path, nargs="+")
     session.add_argument("--approve-fixtures", action="store_true")
+    session.add_argument("--lanes", type=int, default=1,
+                         help="Run on up to N browser clients at once; lanes 2+ come from [browser] lanes (FR-16.21)")
     affected_cmd = agent_sub.add_parser("affected", help="List the plans a change affects (FR-16.18); starts nothing")
     affected_cmd.add_argument("--since", help="Git ref to compare with (default: where the branch left origin/main)")
     affected_cmd.add_argument("--covers", nargs="+", default=None, help="Keep plans covering these requirement IDs")
@@ -195,15 +200,20 @@ def main(argv=None) -> int:
         if args.command == "agent":
             from .agent_realm import run_realm_smoke
             if args.action == "session":
-                if len(args.plan) == 1:
+                if len(args.plan) == 1 and args.lanes == 1:
                     from .agent_session import run_session
                     result = run_session(load_config(args.config), args.plan[0],
                                          approve=args.approve_fixtures)
                     print(json.dumps(result, indent=2))
                     return 0 if result["status"] in ("plan_only", "passed") else 1
-                from .browser_session import run_browser_batch
-                results = run_browser_batch(load_config(args.config), args.plan, approve=args.approve_fixtures)
+                from .browser_session import run_browser_batch, run_browser_lanes
+                if args.lanes == 1:
+                    results = run_browser_batch(load_config(args.config), args.plan, approve=args.approve_fixtures)
+                else:
+                    results = run_browser_lanes(load_config(args.config), args.plan, lanes=args.lanes,
+                                                approve=args.approve_fixtures)
                 summary = [{"plan": str(path), "status": r.get("status"), "run_id": r.get("run_id"),
+                            "lane": (r.get("lane") or {}).get("index"),
                             "stage": r.get("stage"), "error": r.get("error"),
                             "total": (r.get("timings") or {}).get("total")} for path, r in zip(args.plan, results)]
                 print(json.dumps({"plans": summary, "results": results}, indent=2, default=str))
@@ -239,6 +249,12 @@ def main(argv=None) -> int:
         if args.command == "local-realm":
             from .local_realm import setup, operate, start_existing
             realm = args.realm_dir or (Path.cwd().parent / "azerothcore-wotlk")
+            if args.action == "create-lanes":
+                from . import local_account
+                lanes = local_account.create_lanes(load_config(args.config), args.count)
+                print("Lanes ready (passwords only in the vault). Put this under [browser] in forge.local.toml:")
+                print("lanes = [" + ", ".join(f'"{slot}:{character}"' for slot, character in lanes) + "]")
+                return 0
             if args.action in ("create-player", "create-member"):
                 from .local_account import create_member_account
                 slot = "member" if args.action == "create-member" else args.slot

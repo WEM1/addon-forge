@@ -63,5 +63,10 @@ def offline_gate(addon: Path, *, run: Callable[[Path], dict], roots: Iterable[Pa
     result = run(addon)
     if result.get("status") == "passed" and fingerprint(addon, roots, listed) == key:
         record.parent.mkdir(parents=True, exist_ok=True)
-        record.write_text(json.dumps({"fingerprint": key, "result": result}), encoding="utf-8")
+        # Lanes may write at once (FR-16.21): a whole file or none.
+        import os
+        import threading
+        temp = record.with_name(f"{record.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+        temp.write_text(json.dumps({"fingerprint": key, "result": result}), encoding="utf-8")
+        os.replace(temp, record)
     return result

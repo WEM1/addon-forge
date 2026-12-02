@@ -1226,6 +1226,69 @@ harder (ARCHITECTURE.md DR-10).
   plans had saved: a reload keeps SavedVariables, a new client has none.
   Decided 2026-12-02 by the owner ("do
   all of them"): client start, login and logout cost about 9 s per plan*
+- **FR-16.20** A plan's step and check strings MAY name its characters as
+  `{character}` and `{member}`; Forge fills them in from the plan's
+  `character` and `member` before it validates the plan, so the filled-in
+  text obeys every limit. `{member}` in a plan without `member` is refused.
+  Forge MAY run a plan as another character (a lane, FR-16.21); then
+  `{character}` names that character. A plan whose steps or checks still
+  write its character's name literally never runs as another character.
+  *IMPLEMENTED (offline; the example plans write `{character}` and
+  `{member}` since 2026-12-02, and each converted plan loads exactly as
+  before): `scenario_plan._fill`, `load_plan(character=...)`,
+  `literal_character`; `test_lanes.py::test_placeholders_name_the_plans_characters_and_obey_every_limit`.
+  Decided 2026-12-02 by the owner ("do all of them"): the plans wrote
+  "Test" 104 times, which tied every plan to one character*
+- **FR-16.21** `forge agent session --lanes N PLAN ...` MUST run the plans
+  on up to N browser clients at once, one per lane. Lane 1 is the plans'
+  own character with the `main` credentials; lane k > 1 is the k-1st entry
+  of `[browser] lanes` in `forge.local.toml` (`"slot:Character"`: a vault
+  slot with its own test account, whose only character is that one). Only
+  plans that can move (no `member`, no literal character name, FR-16.20)
+  go to other lanes; the rest stay in lane 1. Plans are spread so the
+  lanes' summed time limits stay even; each lane runs as one batch
+  (FR-16.19). Each result names its lane; the results keep the order of
+  the plans given. `--lanes` greater than the configured lanes plus one is
+  refused before anything starts. The run log, the spec cache and the
+  server-script install are safe for lanes running at once. Each run keeps
+  its fixture log and its fixture and step screenshots in its own folder
+  `.forge-runs/<run id>/`. In the open world, lane k > 1's fixture bot first
+  moves to its own spot, 30 yards apart on a grid of six per row south of
+  the Northshire start (`.go xyz`, ground height from the map), so the
+  corpse a lane's client targets by name is never another lane's. Lane 1
+  keeps the start spot. Lane k > 1's fixture bots are named from their own
+  prefix (`F` and two letters: `Faaot`, `Fabot`, ...; lane 1 keeps
+  `FLoot`), because the harness names a bot from its prefix and the clock,
+  which two lanes share when they start together (run `4edaeaadbe54`:
+  duplicate account).
+  *IMPLEMENTED (live 2026-12-02: 13 plans on two lanes, Test and Laneaa,
+  all passed in 4 min 58 s instead of 9 min 5 s in one lane, runs
+  `14587ac5661b` to `6d452658cb52`): `browser_session.run_browser_lanes`,
+  `config._lanes`, vault slots `lane2`-`lane40` (FR-16.22); `test_lanes.py`
+  (5 more tests). The first live run on two lanes (2026-12-02, 5 min 21 s
+  for 13 plans instead of 9 min 5 s) passed 11 plans; two failed in the
+  fixture (runs `71d498015e64`, `bed0b0854796`): both lanes wrote one
+  `loot-fixture.log`, and both killed their creature at the same spot. Decided 2026-12-02 by the owner ("do all of them"):
+  plans ran one after another although the realm and the machine can run
+  two clients*
+- **FR-16.22** `forge local-realm create-lanes --count N` MUST give lanes 2
+  to N+1 each its own test account and character, so every plan that can
+  move could run as its own player (up to 39 extra lanes, slots `lane2` to
+  `lane40`). Lane k gets account `FORGELANE<k>` and a character whose name
+  follows from k (`Lane` and two letters: lane 2 is `Laneaa`, lane 3
+  `Laneab`). It MUST create only the lanes whose vault slot is empty, in
+  the same way as `create-player` (FR-10.7: a new account, a generated
+  password kept only in the vault, never an existing account changed), and
+  MUST print the `[browser] lanes` line for `forge.local.toml`. How many
+  lanes run at once is still `--lanes` (FR-16.21); a lane runs its plans
+  one after another.
+  *IMPLEMENTED (live: lane 2, FORGELANE2 with Laneaa, created 2026-12-02
+  and used in the two-lane runs of FR-16.21): `local_account.create_lanes`, `lane_character`,
+  vault `LANE_SLOTS`; `test_lanes.py::test_there_are_slots_for_39_extra_lanes_with_names_that_follow_from_the_lane`,
+  `::test_create_lanes_creates_only_the_missing_lanes_and_names_the_config_line`,
+  `::test_the_cli_creates_lanes_and_prints_the_config_line`. Decided 2026-12-02 by the owner ("leg den zweiten
+  Test-Account an ... so, dass jeder Test als eigener User laufen
+  könnte")*
 
 
 ### 17. Easy start (`forge`, `forge test`)

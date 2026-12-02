@@ -49,7 +49,7 @@ save`), handed to the gateway only through its environment.
 Same plan format, same gates, same bridge report and same judgement as the real
 client. Each session gets its own ports, browser profiles and folders under
 `.forge-runs/browser/<run id>/` (add-ons, `WTF`, process logs), so several can
-run at once. Evidence: `<run id>.json`, `<run id>.png`, `step-*.png` and the
+run at once. Evidence: `<run id>.json`, `<run id>.png`, `<run id>/step-*.png` and the
 client's Lua errors in the result. The session logs out (SavedVariables are
 written to the run's `WTF` folder) and ends only the processes it started.
 

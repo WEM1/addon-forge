@@ -118,7 +118,7 @@
     {
       "type": "global_equals",
       "path": "RaidLedgerDB.history.3.recipient",
-      "value": "Test"
+      "value": "{character}"
     },
     {
       "type": "global_equals",
@@ -131,7 +131,7 @@
     {
       "type": "global_equals",
       "path": "RaidLedgerDB.history.2.recipient",
-      "value": "Test"
+      "value": "{character}"
     },
     {
       "type": "global_equals",
@@ -144,7 +144,7 @@
     {
       "type": "global_equals",
       "path": "RaidLedgerDB.history.1.recipient",
-      "value": "Test"
+      "value": "{character}"
     },
     {
       "type": "no_lua_errors",

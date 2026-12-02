@@ -14,7 +14,7 @@
     { "type": "click", "value": "RaidWishlistReminderCancel" }
   ],
   "checks": [
-    { "type": "global_equals", "path": "RaidWishlistDB.chars.Test.balance", "value": 42 },
+    { "type": "global_equals", "path": "RaidWishlistDB.chars.{character}.balance", "value": 42 },
     { "type": "frame_visible", "value": "RaidWishlistSettingsOpen" },
     { "type": "no_lua_errors", "value": true }
   ]
