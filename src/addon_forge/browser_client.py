@@ -370,15 +370,25 @@ class BrowserClient:
             seen.append(str(self.lua(FOCUS_CHAIN_CODE, page=page))[:160])
         raise BrowserError(f"Game object {entry} is covered by the interface: {', '.join(dict.fromkeys(seen))}")
 
-    def log(self, kind: str, match: str, *, page: str = "1") -> list:
+    def log_marks(self, *, page: str = "1") -> dict:
+        """Where the client's error, event and packet logs stand now; they run on across ReloadUI, so a
+        plan's evidence starts here (FR-16.7). A client that does not say gives {} (the whole log)."""
+        state = self.command("state", page=page)
+        logs = state.get("logs") if isinstance(state, dict) else None
+        if not isinstance(logs, dict):
+            return {}
+        return {kind: int(logs[kind]) for kind in ("errors", "events", "packets")
+                if isinstance(logs.get(kind), int) and logs[kind] >= 0}
+
+    def log(self, kind: str, match: str, *, page: str = "1", since: int = 0) -> list:
         """The client's own event or packet log entries whose name matches (read-only evidence)."""
         if kind not in ("events", "packets"):
             raise ValueError(f"No client log {kind!r}")
-        result = self.command(kind, {"match": match, "limit": 200}, page=page)
+        result = self.command(kind, {"match": match, "limit": 200, "since": int(since)}, page=page)
         return list(result.get("entries", [])) if isinstance(result, dict) else []
 
-    def errors(self, *, page: str = "1") -> list:
-        result = self.command("errors", page=page)
+    def errors(self, *, page: str = "1", since: int = 0) -> list:
+        result = self.command("errors", {"since": int(since)}, page=page)
         return list(result.get("entries", [])) if isinstance(result, dict) else []
 
     def logout(self, *, page: str = "1", timeout: float = 40) -> bool:

@@ -415,6 +415,7 @@ def _live(cfg: Config, batch: list[dict], *, client_factory, time_limit: float |
         with watchdog, client:
             for n, prepared in enumerate(batch):
                 current, plan = n, prepared["plan"]
+                since: dict = {}     # the first plan sees its client's logs from the login on
                 if n == 0:
                     starts.append(0)
                     watchdog.mark("deploy")
@@ -441,6 +442,8 @@ def _live(cfg: Config, batch: list[dict], *, client_factory, time_limit: float |
                         stage_addon(addon, client.addons_dir)
                     # Each plan starts without the saved data of the one before, like a new client.
                     forget = _saved_variables((*prepared["addons"], BRIDGE_SRC))
+                    # The client's logs run on across ReloadUI: this plan's evidence starts here (FR-16.7).
+                    since = {slot: client.log_marks(page=page) for slot, page in pages.items()}
                     try:
                         for slot, page in pages.items():
                             client.reload_ui(plan["character"] if slot == "main" else plan["member"], page=page,
@@ -453,7 +456,7 @@ def _live(cfg: Config, batch: list[dict], *, client_factory, time_limit: float |
                             pass
                         raise
                 results[n].update(_run(client, cfg, plan, prepared["owners"], run_ids[n], evidence[n], pages,
-                                       BRIDGE_VERSION, mark=watchdog.mark, lane=lane))
+                                       BRIDGE_VERSION, mark=watchdog.mark, lane=lane, since=since))
             watchdog.mark("logout")
             for page in pages.values():
                 client.logout(page=page)
@@ -488,7 +491,7 @@ def _live(cfg: Config, batch: list[dict], *, client_factory, time_limit: float |
 
 def _run(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...], run_id: str,
          evidence_dir: Path, pages: dict[str, str], bridge_version: int, mark=lambda stage: None,
-         lane: int = 1) -> dict:
+         lane: int = 1, since: dict | None = None) -> dict:
     pids = {slot: int(page) for slot, page in pages.items()}
     # This run's fixture log and fixture and step screenshots (lanes run at once, FR-16.21).
     own = evidence_dir / run_id
@@ -516,16 +519,16 @@ def _run(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...]
                     boss="boss_loot" in plan["fixtures"], client=fixture_client))
             except RuntimeError as exc:
                 return {"status": "infrastructure_error", "stage": "fixture", "error": f"master_loot fixture failed: {exc}",
-                        **_evidence(client, evidence_dir, run_id, pages)}
+                        **_evidence(client, evidence_dir, run_id, pages, since)}
             peer = fixture.pop("peer", None)
             out["fixtures"] = {"master_loot": fixture}
         return _judge(client, cfg, plan, owners, run_id, evidence_dir, pages, bridge_version, rpc, pids, peer, out,
-                      mark)
+                      mark, since)
 
 
 def _judge(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...], run_id: str, evidence_dir: Path,
            pages: dict[str, str], bridge_version: int, rpc, pids: dict, peer, out: dict,
-           mark=lambda stage: None) -> dict:
+           mark=lambda stage: None, since: dict | None = None) -> dict:
     """Steps, the bridge suite on every page and the independent checks (fixtures held open by the caller)."""
     from .bridge import bridge_run, judge
     from .plan_steps import StepFailed, run_steps
@@ -540,7 +543,7 @@ def _judge(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ..
                                      screenshot=screenshot, hardware_click=browser_hardware_click(client), peer=peer)
         except StepFailed as exc:
             return {**out, "status": "failed", "stage": "steps", "steps": getattr(exc, "log", []), "error": str(exc),
-                    **_evidence(client, evidence_dir, run_id, pages)}
+                    **_evidence(client, evidence_dir, run_id, pages, since)}
     reports = {}
     mark("suite")
     for slot, page in pages.items():
@@ -549,9 +552,9 @@ def _judge(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ..
             report = bridge_run("smoke", suite_id, watch_paths(plan, slot), rpc=rpc, pid=int(page))
         except RuntimeError as exc:
             return {**out, "status": "infrastructure_error", "stage": "suite", "error": f"{slot}: {exc}",
-                    **_evidence(client, evidence_dir, run_id, pages)}
+                    **_evidence(client, evidence_dir, run_id, pages, since)}
         reports[slot] = (suite_id, report)
-    out.update(_evidence(client, evidence_dir, run_id, pages))
+    out.update(_evidence(client, evidence_dir, run_id, pages, since))
     tests, checks, status = {}, [], "passed"
     for slot, (suite_id, report) in reports.items():
         if report.get("bridgeVersion") != bridge_version or report.get("schemaVersion") != bridge_version:
@@ -581,9 +584,10 @@ def _judge(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ..
     return result
 
 
-def _evidence(client: BrowserClient, evidence_dir: Path, run_id: str, pages: dict[str, str]) -> dict:
-    """End screenshots, the client's Lua errors, its UI messages and its loot packets (FR-16.7);
-    evidence never decides the outcome."""
+def _evidence(client: BrowserClient, evidence_dir: Path, run_id: str, pages: dict[str, str],
+              since: dict | None = None) -> dict:
+    """End screenshots, the client's Lua errors, its UI messages and its loot packets (FR-16.7), each log
+    only from `since` on (per slot: where it stood before this plan's ReloadUI)."""
     found: dict = {"screenshots": [], "client_errors": {}, "client_messages": {}, "loot_packets": {}}
     for slot, page in pages.items():
         suffix = "" if slot == "main" else "-" + slot
@@ -591,15 +595,17 @@ def _evidence(client: BrowserClient, evidence_dir: Path, run_id: str, pages: dic
             found["screenshots"].append(str(client.screenshot(evidence_dir / f"{run_id}{suffix}.png", page=page)))
         except BrowserError:
             pass
+        marks = (since or {}).get(slot, {})
         try:
-            found["client_errors"][slot] = client.errors(page=page)
+            found["client_errors"][slot] = client.errors(page=page, since=marks.get("errors", 0))
         except BrowserError:
             pass
         try:
             # The client's log filter matches plain text: one call per message kind.
-            found["client_messages"][slot] = [*client.log("events", "UI_ERROR_MESSAGE", page=page),
-                                              *client.log("events", "UI_INFO_MESSAGE", page=page)]
-            found["loot_packets"][slot] = client.log("packets", "LOOT", page=page)
+            events = marks.get("events", 0)
+            found["client_messages"][slot] = [*client.log("events", "UI_ERROR_MESSAGE", page=page, since=events),
+                                              *client.log("events", "UI_INFO_MESSAGE", page=page, since=events)]
+            found["loot_packets"][slot] = client.log("packets", "LOOT", page=page, since=marks.get("packets", 0))
         except (BrowserError, AttributeError):
             pass
     return found

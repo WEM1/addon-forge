@@ -80,8 +80,11 @@ class FakeClient:
         path.write_bytes(b"png")
         return path
 
-    def errors(self, *, page="1"):
+    def errors(self, *, page="1", since=0):
         return []
+
+    def log_marks(self, *, page="1"):
+        return {}
 
     def logout(self, *, page="1"):
         self.logged_out.append(page)
@@ -363,7 +366,7 @@ def test_a_client_gap_only_in_the_client_log_still_ends_as_infrastructure_error(
     cfg, plan = _plan(tmp_path)
 
     class LogOnly(FakeClient):
-        def errors(self, *, page="1"):
+        def errors(self, *, page="1", since=0):
             return [{"source": "lua", "message": r"Interface\AddOns\ForgeExample\Core.lua:9: SendAddonMessage is not implemented in wotlk-client"},
                     {"source": "lua", "message": r"Interface\AddOns\Other\x.lua:1: GetFoo is not implemented in wotlk-client"}]
     result = run_browser_session(cfg, plan, approve=True, client_factory=lambda **kw: LogOnly(**kw),
@@ -377,7 +380,7 @@ def test_evidence_keeps_the_clients_ui_messages_and_loot_packets(tmp_path):
     asked = []
 
     class Logging(FakeClient):
-        def log(self, kind, match, *, page="1"):
+        def log(self, kind, match, *, page="1", since=0):
             asked.append((kind, match))
             return [{"event": match, "args": ["Ihr habt keinen Platz"]}] if kind == "events" else [{"name": "SMSG_LOOT_RESPONSE"}]
     client = Logging(run_dir=tmp_path)
