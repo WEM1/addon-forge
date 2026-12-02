@@ -1124,6 +1124,23 @@ harder (ARCHITECTURE.md DR-10).
   `test_browser_backend.py::test_session_time_limit_follows_the_plan`, `::test_a_hung_session_ends_at_its_time_limit_with_the_running_stage`. Not triggered live. Decided 2026-12-01 by the owner, after a
   debate between Claude Opus and Fable; replaces the removed FR-7.7*
 
+- **FR-16.16** Before a live session, the offline gate (FR-6.3) MAY reuse
+  an earlier passing `forge spec` result instead of running the specs again,
+  but only when a SHA-256 fingerprint of everything that can change the
+  result is the same: every file of the addon including its specs (not
+  `.forge-runs/`), Forge's own package sources, the `wow/api` data, and the
+  file list (path, size, change time) of the local 12340 decompilation. A
+  failed result is never reused, and `forge spec` itself always runs. The
+  session result names the addons whose gate was reused (`offline_cached`).
+  The record is `.forge-runs/spec-cache/<Addon>.json` beside the addon.
+  *IMPLEMENTED (offline; no live session yet): `spec_cache.py`,
+  `agent_workflow._offline`;
+  `test_spec_cache.py::test_a_passing_run_is_reused_only_for_identical_inputs`,
+  `::test_a_failed_run_is_never_reused`, `::test_a_tampered_or_broken_record_is_ignored`.
+  Decided 2026-12-02 by the owner (speed-ups for live tests): the gate ran
+  RaidLedger's specs, about 25 s, before every session even when nothing had
+  changed*
+
 ### 17. Easy start (`forge`, `forge test`)
 
 Decided 2026-12-01: the owner's friend changed RaidLedger in PR #87 without
