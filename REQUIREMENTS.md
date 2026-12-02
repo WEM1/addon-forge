@@ -1167,7 +1167,10 @@ harder (ARCHITECTURE.md DR-10).
   step budget (FR-5.3). The text follows the check rules (one line, up to 120
   characters). The bridge counts every chat line it records (`chatTotal`), so
   a line that was already in its buffer before the step never ends it.
-  *IMPLEMENTED (offline; no live run yet): `scenario_plan._step`,
+  *IMPLEMENTED (live 2026-12-02 on the browser backend: 13 roll plans,
+  each roll seen after 2-4 s instead of a fixed 12 s, for example runs
+  `fa98ae74286a`, `cece15ff332d`, `0dafd7ae9431`, tally `f0d59594ddc1`,
+  chests `c71b519a55e9`): `scenario_plan._step`,
   `plan_steps._wait_until`, bridge `chatTotal`;
   `test_wait_until.py` (4 tests, the step's Lua run in Lua 5.1),
   `wow/ForgeTestBridge/tests/bridge.spec.lua` (chat count),

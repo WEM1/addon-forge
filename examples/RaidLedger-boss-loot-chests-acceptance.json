@@ -13,16 +13,16 @@
       "value": "/ledger newraid confirm"
     },
     {
-      "type": "slash",
-      "value": "/ledger timer 3"
-    },
-    {
       "type": "boss_target",
       "value": "deathbringer_saurfang"
     },
     {
       "type": "chest_open",
       "value": "deathbringers_cache"
+    },
+    {
+      "type": "slash",
+      "value": "/ledger timer 3"
     },
     {
       "type": "slash",

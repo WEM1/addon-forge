@@ -372,7 +372,7 @@ them here is open work (REQUIREMENTS.md FR-14.5).
 - **Verification:** `corrections_export.spec.lua`, `reassign_tally.spec.lua`
 
 ### FR-RL-052 - The roll time is set by the raid
-- **Status:** Implemented (offline)
+- **Status:** Implemented (live: a 3 s roll named the winner in every RaidLedger and RaidWishlist plan on 2026-12-02, for example runs `f0d59594ddc1`, `c71b519a55e9`)
 - **Source:** User decision, 2026-10-17 (the core loot rules, listed here on 2026-12-02 for Addon Forge FR-14.5).
 - **Statement:** The roll and tie-break lengths MUST be configurable (`/ledger timer <s> [tie s]`, default 30 and 15 seconds, saved; roll 3-300 seconds, tie-break 5-120), and reminders come at half and a quarter of the time.
 - **Verification:** `roll_timer.spec.lua`
