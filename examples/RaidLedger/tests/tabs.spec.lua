@@ -166,9 +166,9 @@ test("EINSTELLUNGEN: roll lengths, minimap button, window and sync without chat 
     forge.click("RaidLedgerApplyTimers")
     expect(db().rollSeconds).toBe(45)
     expect(db().tieSeconds).toBe(20)
-    forge.type("RaidLedgerRollSeconds", "5")
+    forge.type("RaidLedgerRollSeconds", "2")
     forge.click("RaidLedgerApplyTimers")
-    expect(db().rollSeconds).toBe(45)                            -- outside 10-300: refused
+    expect(db().rollSeconds).toBe(45)                            -- outside 3-300: refused
     expect(forge.text("RaidLedgerRollSeconds")).toBe("45")
     forge.click("RaidLedgerMinimapToggle")
     expect(db().minimapHidden).toBe(true)

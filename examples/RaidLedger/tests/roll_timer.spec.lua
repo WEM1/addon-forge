@@ -90,6 +90,17 @@ test("FR-RL-052 a short timer reminds at half and a quarter of its time", functi
     forge.closeLoot()
 end)
 
+test("FR-RL-052 a 3 second roll is the shortest, and still names the winner", function()
+    forge.slash("/ledger timer 3 5")
+    expect(forge.english(forge.lastChat())).toBe("RaidLedger: roll timer: 3 seconds, tie-break: 5 seconds.")
+    startRoll()
+    forge.roll("Alice", 47)
+    forge.advance(4, 0.25)
+    expect(said("won by Alice (47)")).toBe(1)
+    forge.closeLoot()
+    forge.slash("/ledger timer 10 5")
+end)
+
 test("FR-RL-052 the timer survives /reload and a new raid", function()
     forge.reload()
     forge.slash("/ledger newraid confirm")
@@ -98,9 +109,9 @@ test("FR-RL-052 the timer survives /reload and a new raid", function()
 end)
 
 test("FR-RL-052 invalid lengths are refused and keep the setting", function()
-    for _, bad in ipairs({ "5", "301", "abc", "30 2", "30 200", "12.5", "tie", "tie x", "1 2 3" }) do
+    for _, bad in ipairs({ "2", "301", "abc", "30 2", "30 200", "12.5", "tie", "tie x", "1 2 3" }) do
         forge.slash("/ledger timer " .. bad)
-        expect(forge.english(forge.lastChat())).toBe("RaidLedger: usage: /ledger timer [seconds] [tie-break seconds] (roll 10-300, tie-break 5-120), or /ledger timer reset")
+        expect(forge.english(forge.lastChat())).toBe("RaidLedger: usage: /ledger timer [seconds] [tie-break seconds] (roll 3-300, tie-break 5-120), or /ledger timer reset")
     end
     expect(db().rollSeconds).toBe(10)
     expect(db().tieSeconds).toBe(5)

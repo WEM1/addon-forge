@@ -113,7 +113,7 @@ off. `/ledger lootbutton show` shows it whatever the method, until the next
 Opening a loot window lists every item at or above the group's loot threshold.
 Select an item and press **ROLL** (or `/ledger start`) to start a 30-second
 roll. Change the length in EINSTELLUNGEN or with
-`/ledger timer <seconds> [tie-break seconds]` (roll 10-300 s, tie-break
+`/ledger timer <seconds> [tie-break seconds]` (roll 3-300 s, tie-break
 5-120 s, default 30/15; `/ledger timer reset`), saved across `/reload` and new
 raids. A running roll keeps its time. The raid is reminded when half and
 a quarter of the time are left (30 s: at 15 and 8 seconds). The raid's rules:

@@ -525,3 +525,17 @@ def test_a_session_reports_how_long_each_stage_and_step_took(tmp_path):
     hung = run_browser_session(cfg, plan, approve=True, client_factory=lambda **kw: HangingClient(**kw),
                                credentials=CREDS.get, checkout=lambda _: "c0ffee", time_limit=2)
     assert hung["status"] == "infrastructure_error" and "login" in hung["timings"]
+
+
+def test_wait_until_runs_on_the_browser_backend(tmp_path):
+    """FR-16.17 on the browser backend: the shared step runner polls the client page."""
+    step = {"type": "wait_until", "value": ["frame", "ForgeExampleFrame", "Ready", 5]}
+    cfg, plan = _plan(tmp_path, steps=[step])
+    assert unsupported(json.loads(plan.read_text())) == []
+    FakeClient.instances.clear()
+    result = run_browser_session(cfg, plan, approve=True, client_factory=_factory(),
+                                 credentials=CREDS.get, checkout=lambda _: "c0ffee")
+    assert result["status"] == "passed", result
+    assert result["steps"][0]["result"] == "ok"
+    assert any("ForgeTestBridge.frames" in sent[1] and "Ready" in sent[1]
+               for sent in FakeClient.instances[0].sent if len(sent) == 2)

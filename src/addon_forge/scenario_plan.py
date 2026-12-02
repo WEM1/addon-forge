@@ -54,7 +54,7 @@ MAX_COMPANIONS = 3
 # Steps act in the real client between fixtures and the bridge suite. They are
 # data, not code: each type maps to one fixed, validated SDK action.
 SLASH = re.compile(r"/[a-z][a-z0-9]{1,19}(?: [A-Za-z0-9 _-]{1,60})?\Z")
-MAX_STEPS, MAX_WAIT_TOTAL = 20, 180
+MAX_STEPS, MAX_WAIT_TOTAL = 30, 180   # 30 steps since 2026-12-02 (FR-5.3)
 PEER_STEPS = {"peer_roll", "peer_trade", "peer_say"}
 # The boss_loot fixture's steps (FR-10.19): each names one of the fixture's own
 # bosses or chests; the fixture maps the name to its creature or chest IDs.

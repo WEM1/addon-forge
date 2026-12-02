@@ -16,7 +16,7 @@
     },
     {
       "type": "slash",
-      "value": "/ledger timer 10"
+      "value": "/ledger timer 6"
     },
     {
       "type": "slash",
@@ -62,8 +62,8 @@
       "value": "RaidWishlistRoll"
     },
     {
-      "type": "wait",
-      "value": 12
+      "type": "wait_until",
+      "value": ["chat", "gewonnen von", 10]
     },
     {
       "type": "click",
