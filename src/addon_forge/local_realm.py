@@ -808,10 +808,8 @@ def setup(source: Path | None, target: Path, realm: Path, locale: str | None,
     _run(["docker", "compose", "up", "-d", "--no-build"], cwd=realm)
     print("Docker Compose started. Database/client-data imports may still be running.")
     _run(["docker", "compose", "ps"], cwd=realm)
-    print("Next: forge local-realm status; when ac-worldserver is running, "
-          "forge local-realm console; type 'account create FORGETEST YOUR_PASSWORD'.")
-    print("Detach without stopping the server: Ctrl+P, then Ctrl+Q.")
-    print(f"Use local WoW through: forge --config {config_path} client start")
+    print("Next: forge local-realm status (ac-worldserver must be running); forge setup creates the "
+          "test players and the browser client (docs/getting-started.md, step 5).")
 
 
 def operate(action: str, realm: Path) -> int:

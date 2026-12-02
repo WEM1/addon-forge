@@ -23,7 +23,7 @@ def test_forge_alone_explains_what_it_does_and_what_is_set_up(workspace, capsys)
     """FR-17.1"""
     assert cli.main([]) == 0
     out = capsys.readouterr().out
-    for command in ("forge test", "forge test RaidLedger --live --approve-fixtures", "forge new", "forge doctor"):
+    for command in ("forge test", "forge test ForgeExample --live --approve-fixtures", "forge new", "forge doctor"):
         assert command in out
     assert "Addons found: ForgeExample" in out and "not set up" in out and "getting-started" in out
     (workspace / "forge.local.toml").write_text("[client]\nwow_dir = 'x'\n", encoding="utf-8")
@@ -108,3 +108,29 @@ def test_check_and_spec_take_an_addon_name_too(workspace, capsys):
     assert cli.main(["check", "Nope"]) != 0
     captured = capsys.readouterr()
     assert "Known addons: ForgeExample" in captured.out + captured.err
+
+
+def test_doctor_and_setup_work_on_a_fresh_checkout(workspace, capsys, monkeypatch):
+    """NFR-1.11 (issue #53): no configuration yet. doctor reports instead of failing, and setup writes
+    forge.local.toml, the file every later command reads first (FR-17.4)."""
+    assert cli.main(["doctor"]) == 0
+    out = capsys.readouterr().out
+    assert "not configured" in out and "forge setup" in out
+    seen = {}
+
+    def setup(**kwargs):
+        seen.update(kwargs)
+        return {"status": "plan_only"}
+    import addon_forge.forge_setup as forge_setup
+    monkeypatch.setattr(forge_setup, "run", setup)
+    assert cli.main(["setup"]) == 0
+    assert seen["config"] == Path("forge.local.toml")
+    assert cli.main(["--config", "mine.toml", "setup"]) == 0
+    assert seen["config"] == Path("mine.toml")
+
+
+def test_new_addon_points_to_forge_test(workspace, capsys):
+    """The next steps `forge new` prints are commands that exist and work on the browser backend."""
+    assert cli.main(["new", "MyAddon"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["next"] == ["forge test MyAddon", "forge test MyAddon --live --approve-fixtures"]

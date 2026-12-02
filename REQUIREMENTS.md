@@ -1710,11 +1710,19 @@ commands and test an addon without reading the specs.
   (Do's and Don'ts)*
 - **NFR-1.11** Setup MUST work for a few friends on their own PCs, not only
   the owner's machines: no hard-coded paths, and guides that start from a
-  fresh checkout.
-  *PARTIAL: decided 2026-10-20; `docs/getting-started.md` starts from a fresh
-  checkout (FR-17.6), not yet walked on a friend's machine.
-  `docs/agent-playbook.md` names the owner's test-client path
-  (`F:\Wow\wow_second`)*
+  fresh checkout. The guides (`README.md` and `docs/*.md`; the agent
+  playbook's run history may name the owner's folders when it says so) name
+  no folder of the owner's machines; example paths are neutral
+  (`C:\Games\WoW`). Each step of `docs/getting-started.md` says what it needs
+  before it starts. On a fresh checkout without any configuration, `forge`,
+  `forge test`, `forge new`, `forge doctor` and the `forge setup` preview
+  work, and `forge setup` writes `forge.local.toml`. Commands the guide shows
+  name only addons a fresh checkout has (`ForgeExample`, or `MyAddon` after
+  `forge new`).
+  *PARTIAL: decided 2026-10-20; issue #53. Walked on 2026-12-03 in a fresh
+  clone on the owner's PC (steps 1-4 and the setup preview, no live setup):
+  `tests/test_docs.py`, `test_workbench.py::test_doctor_and_setup_work_on_a_fresh_checkout`.
+  Not yet walked on a friend's machine or a clean Windows user account*
 - **NFR-1.12** The local realm MUST be built from pinned AzerothCore image
   versions and a pinned mod-ale build, so every user gets the same server.
   Updating a pin MUST be an explicit change. The pins are the versions of the

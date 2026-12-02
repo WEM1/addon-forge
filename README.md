@@ -25,12 +25,12 @@ checkout to changing an addon, writing a spec, running it live and releasing it.
 | You want to | Command | Needs |
 |---|---|---|
 | See your addons and their tests | `forge test` | nothing |
-| Check and spec-test an addon | `forge test RaidLedger` | nothing (any OS) |
+| Check and spec-test an addon | `forge test ForgeExample` | nothing (any OS) |
 | Start a new addon | `forge new MyAddon` | nothing |
 | Ask whether an API exists on 3.3.5a | `forge api lookup GetNumGroupMembers` | nothing |
-| Run an addon's live tests | `forge test RaidLedger --live --approve-fixtures` | one-time live setup |
-| Run one live plan | `forge agent session forge/RaidLedger-acceptance.json --approve-fixtures` | one-time live setup |
-| Release an addon (tag it in `wow-addons`) | `forge release RaidLedger --approve-fixtures` | live setup + `[release]` |
+| Run an addon's live tests | `forge test ForgeExample --live --approve-fixtures` | one-time live setup (`forge setup`) |
+| Run one live plan | `forge agent session examples/forge-example-scenario.json --approve-fixtures` | one-time live setup |
+| Release an addon (commit it to your addons repository) | `forge release MyAddon --approve-fixtures` | live setup + `[release]` |
 | Let an AI agent do all this | `forge mcp` (already in `.mcp.json`, `opencode.json`) | nothing |
 | See what is installed | `forge doctor` | nothing |
 
@@ -45,7 +45,7 @@ your local test realm. Without it, Forge only shows what it would do.
 2. **Offline specs** (`forge spec`): `tests/*.spec.lua` in the addon folder run in an emulated 3.3.5a
    client: real load order, SavedVariables, events, time, slash commands, clicks, chat, groups, loot,
    `/reload`. Seconds, any OS, no game. [How to write specs](docs/getting-started.md#4-write-a-spec).
-3. **Live plans** (`*-acceptance.json` beside the addon folder): the addon runs in
+3. **Live plans** (`.json` plan files beside the addon folder): the addon runs in
    [wotlk-client](docs/browser-backend.md), a browser reimplementation of the 3.3.5a client that uses
    your installed client's files, on your local AzerothCore realm. Fixtures can kill a creature and open
    a master-loot window, bring a bot that rolls, trades or talks, or log in a second player. Forge judges

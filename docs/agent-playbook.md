@@ -127,7 +127,7 @@ guild (README "Releasing an addon", REQUIREMENTS.md FR-15):
 5. Merge both PRs of one release before releasing the other addon: the
    website's `sync-addons` rewrites every bundled addon, and the release
    refuses a sync that would change another addon's bundle.
-6. Line endings are not a change. `F:/wow-addons` has `core.autocrlf=true`,
+6. Line endings are not a change. The owner's `F:/wow-addons` has `core.autocrlf=true`,
    and the RaidWishlist 2.3.0 release (2026-10-26) passed all 9 plans, then
    stopped at the website sync: its worktree was checked out with CRLF, so
    `sync-addons` made the RaidLedger bundle look changed (released by hand:

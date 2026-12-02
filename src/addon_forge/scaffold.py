@@ -177,5 +177,4 @@ def new_addon(name: str, *, root: Path = Path("projects"), character: str = "Tes
     plan.write_text(json.dumps(acceptance, indent=2) + "\n", encoding="utf-8")
     requirements.write_text(REQUIREMENTS_FILE.format(**fill), encoding="utf-8")
     return {"addon": str(addon), "plan": str(plan), "requirements": str(requirements),
-            "next": [f"forge check {addon}", f"forge spec {addon}",
-                     f"forge --config forge.local.toml agent run-plan {plan}"]}
+            "next": [f"forge test {name}", f"forge test {name} --live --approve-fixtures"]}
