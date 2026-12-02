@@ -569,8 +569,18 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   AI and no script can act on them in the open world. Not covered: the
   chest's location in the instance (the open world has none) and a real
   boss fight (targeting is what RaidLedger reads).
-  *NOT IMPLEMENTED: decided 2026-12-01 (the owner: "the chests also need to
-  work"); needs wotlk-client `e3cf5d0` (chest opening)*
+  *PARTIAL (live: session `bb3589938035`, 2026-12-02, wotlk-client `0c568a0`:
+  `RaidLedger-boss-loot-acceptance.json` passed 7/7: `boss_kill
+  blood_prince_council` opened Prince Valanar's loot, `boss_target
+  gunship_battle` targeted Muradin, `chest_open gunship_armory` opened the
+  unlocked chest as master looter, and RaidLedger saved the awards under
+  "Blutprinzenrat" and "Kanonenschiffsschlacht"): `agent_scenarios/boss_loot_test.go`,
+  `loot_scenario.FixturePeer`, `realm/lua_scripts/forge_boss_chests.lua`;
+  `test_loot_scenario.py`, `test_realm_scripts.py`,
+  `agent_scenarios/boss_check_test.go`. The other bosses and chests
+  (Deathbringer's Cache, Cache of the Dreamwalker) and a Horde character are
+  not run live. Decided 2026-12-01 (the owner: "the chests also need to
+  work")*
 - **FR-10.2** `master_loot` MUST revive the graphical and member characters
   before and after the kill, and confirm that the corpse is gone from the
   world.
@@ -674,9 +684,11 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `infrastructure_error` when mod-ale is not set up that way. Another
   project's script in the folder (today raid-guide's `raidguide_szenen.lua`)
   stays as it is.
-  *NOT IMPLEMENTED: decided 2026-10-21 (SECURITY.md OD-010, THREAT_MODEL.md
-  T-018); the first script is `forge_boss_chests.lua` (FR-10.19, decided
-  2026-12-02)*
+  *IMPLEMENTED (live: session `bb3589938035`, 2026-12-02: `forge_boss_chests.lua`
+  installed into the owner's realm and answered the bot's unlock):
+  `realm_scripts.install`; `test_realm_scripts.py`. Decided 2026-10-21
+  (SECURITY.md OD-010, THREAT_MODEL.md T-018); the first script is
+  `forge_boss_chests.lua` (FR-10.19, decided 2026-12-02)*
 
 ### 11. Local realm and test client setup
 
