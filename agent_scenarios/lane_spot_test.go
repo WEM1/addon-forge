@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -53,5 +54,18 @@ func TestEveryLaneHasItsOwnBotPrefix(t *testing.T) {
 	}
 	if lanePrefix(1) != "FLoot" || lanePrefix(0) != "FLoot" {
 		t.Fatal("lane 1 and plans without a lane keep FLoot")
+	}
+}
+
+// FR-16.20: Forge fills {bot} with the first three letters of the lane's bot name; the same table
+// is in tests/test_lanes.py (scenario_plan.bot_name_start).
+func TestBotNameStartMatchesForge(t *testing.T) {
+	want := map[int]string{0: "Flo", 1: "Flo", 2: "Faa", 3: "Fab", 27: "Faz", 28: "Fba", 40: "Fbm"}
+	for lane, start := range want {
+		p := lanePrefix(lane)
+		got := strings.ToUpper(p[:1]) + strings.ToLower(p[1:3])
+		if got != start {
+			t.Fatalf("lane %d: bot names start %q, Forge expects %q", lane, got, start)
+		}
 	}
 }

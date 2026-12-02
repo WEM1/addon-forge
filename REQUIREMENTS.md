@@ -1259,6 +1259,11 @@ harder (ARCHITECTURE.md DR-10).
   Forge MAY run a plan as another character (a lane, FR-16.21); then
   `{character}` names that character. A plan whose steps or checks still
   write its character's name literally never runs as another character.
+  `{bot}` names the first three letters of the fixture bot's name in the
+  plan's lane: `Flo` in lane 1, `Faa`, `Fab`, ... in lanes 2 and up (the
+  lane's bot prefix, FR-16.21); only a plan with `master_loot` may use it.
+  Found 2026-12-02 (run `5e058a420ae6`): plans that wrote `Flo` failed in
+  lane 2, where the bot is `Faa...`.
   *IMPLEMENTED (offline; the example plans write `{character}` and
   `{member}` since 2026-12-02, and each converted plan loads exactly as
   before): `scenario_plan._fill`, `load_plan(character=...)`,
