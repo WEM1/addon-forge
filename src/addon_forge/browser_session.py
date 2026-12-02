@@ -150,18 +150,29 @@ class _Watchdog:
     def __init__(self, seconds: float, kill):
         self.seconds, self._kill = seconds, kill
         self.stage, self.fired = "client", False
+        self.marks: list[tuple[str, float]] = []   # FR-16.15: when each stage began
         self._timer = threading.Timer(seconds, self._expire)
         self._timer.daemon = True
 
     def mark(self, stage: str) -> None:
         if not self.fired:
             self.stage = stage
+            self.marks.append((stage, time.monotonic()))
+
+    def timings(self, end: float) -> dict[str, float]:
+        """Seconds per stage from the marks (FR-16.15); a stage marked twice adds up."""
+        out: dict[str, float] = {}
+        ends = [at for _, at in self.marks[1:]] + [end]
+        for (stage, at), until in zip(self.marks, ends):
+            out[stage] = out.get(stage, 0.0) + max(0.0, until - at)
+        return {stage: round(seconds, 1) for stage, seconds in out.items()}
 
     def _expire(self) -> None:
         self.fired = True
         self._kill()
 
     def __enter__(self):
+        self.marks.append(("client", time.monotonic()))
         self._timer.start()
         return self
 
@@ -224,17 +235,26 @@ def _run_browser_session(cfg: Config, plan_path: Path, *, approve: bool, client_
     if missing:
         return {"status": "infrastructure_error", "stage": "plan", **preview,
                 "error": "The browser backend cannot run " + ", ".join(missing) + " yet"}
+    started = time.monotonic()
+    timings: dict[str, float] = {}     # FR-16.15
+
+    def took(since: float) -> float:
+        return round(time.monotonic() - since, 1)
     for checked in addons:
         errors = check_addon(checked)
         if not is_valid(errors):
             return {"status": "failed", "stage": "static", **preview, "error": f"Static validation failed for {checked.name}",
-                    "diagnostics": [asdict(x) for x in errors]}
+                    "diagnostics": [asdict(x) for x in errors], "timings": {"static": took(started), "total": took(started)}}
+    timings["static"] = took(started)
     from .agent_workflow import BRIDGE_SRC, BRIDGE_VERSION, _offline
+    offline_started = time.monotonic()
     for checked in addons:
         offline = _offline(checked)
         if offline["status"] != "passed":
             return {"status": "failed", "stage": "offline", **preview, "offline": {**offline, "addon": checked.name},
-                    "error": "Offline specs failed; fix them before spending a live run"}
+                    "error": "Offline specs failed; fix them before spending a live run",
+                    "timings": {**timings, "offline": took(offline_started), "total": took(started)}}
+    timings["offline"] = took(offline_started)
     if cfg.browser_client_dir is None:
         raise ValueError("Set [browser] client_dir in forge.toml to a wotlk-client checkout (forge browser setup)")
     try:
@@ -289,6 +309,7 @@ def _run_browser_session(cfg: Config, plan_path: Path, *, approve: bool, client_
             for key in ("test", "independent", "steps", "fixtures"):
                 result.pop(key, None)
             result.update(watchdog.result())
+        result["timings"] = {**timings, **watchdog.timings(time.monotonic()), "total": took(started)}
         (evidence_dir / f"{run_id}.json").write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
     return result
 
