@@ -30,10 +30,21 @@ from pathlib import Path
 
 # The wotlk-client commit Forge drives (FR-16.1). Changing it is an explicit
 # change, like the WoWControlSDK pin.
-PINNED_COMMIT = "d706513d0fd410e6360745c44bb77f55a82c50ed"
+PINNED_COMMIT = "0c568a0b3741f8031cc3c05032d6a8b2f9efb68d"
 # The automation commands Forge sends (SC-027); `lua` carries only fixed templates.
 COMMANDS = frozenset({"state", "lua", "click", "wait", "errors", "events", "packets", "screenshot", "key", "camera",
-                      "click-unit"})
+                      "click-unit", "hover-unit"})
+# The frame under the mouse: none (or WorldFrame) means the pointer is over the 3D world.
+FOCUS_CODE = "local f = GetMouseFocus() return f and (f:GetName() or '?') or ''"
+# On a covered click: the frame holding the mouse and its parents, each with + (visible) or - (not),
+# so a failure names what really covered the object (live run 389e2a12d5e4).
+FOCUS_CHAIN_CODE = ("local f, t = GetMouseFocus(), {} while f and #t < 6 do "
+                    "t[#t + 1] = (f:GetName() or '?') .. (f:IsVisible() and '+' or '-') f = f:GetParent() end "
+                    "return table.concat(t, '<')")
+# Camera views that move an object out from under the interface: the turn (radians) and the zoom
+# (yards, None: as it is). The object stands a few yards from the character (the boss_loot fixture);
+# turning the camera around the character, or coming closer, moves it aside on the screen.
+OBJECT_VIEWS = ((0.0, None), (0.5, None), (-0.5, None), (0.9, 2.0), (-0.9, 2.0), (1.4, 2.0), (-1.4, 2.0))
 LOOPBACK = "127.0.0.1"
 NOT_IMPLEMENTED = "is not implemented in wotlk-client"
 
@@ -286,6 +297,45 @@ class BrowserClient:
         unit = format(int(guid, 16), "x")
         self.command("camera", {"at": unit, "face": True}, page=page)
         self.command("click-unit", {"target": unit, "button": "RightButton"}, page=page)
+
+    def select_unit(self, entry: int, *, page: str = "1") -> None:
+        """A real left click on the nearest unit with this entry: the player targets it (FR-10.19)."""
+        self._click_entry(entry, "LeftButton", page=page)
+
+    def use_object(self, entry: int, *, page: str = "1") -> None:
+        """A real right click on the nearest game object with this entry (a chest, FR-10.19): the camera
+        turns to it, then the click goes through the client's input path (wotlk-client opens it)."""
+        self._click_entry(entry, "RightButton", page=page)
+
+    def _click_entry(self, entry: int, button: str, *, page: str = "1") -> None:
+        if type(entry) is not int or not 1 <= entry <= 999999:
+            raise BrowserError("Bad game object entry")
+        # A press on a frame (an addon's window over the object) never reaches the world, as in the
+        # native client (live run 3bd0bea5f371): put the pointer on the object first, and while a frame
+        # holds the mouse there, turn the camera so the object stands beside the interface.
+        target = str(entry)
+        aimed = self.command("camera", {"at": target, "face": True}, page=page)
+        yaw = aimed.get("yaw") if isinstance(aimed, dict) else None
+        seen = []
+        for offset, distance in OBJECT_VIEWS:
+            if offset or distance:
+                if not isinstance(yaw, (int, float)):
+                    break
+                view = {"yaw": yaw + offset}
+                if distance:
+                    view["distance"] = distance
+                self.command("camera", view, page=page)
+            try:
+                self.command("hover-unit", {"target": target}, page=page)
+            except BrowserError:
+                seen.append("off-screen")
+                continue
+            focus = self.lua(FOCUS_CODE, page=page)
+            if focus in ("", "WorldFrame"):
+                self.command("click-unit", {"target": target, "button": button}, page=page)
+                return
+            seen.append(str(self.lua(FOCUS_CHAIN_CODE, page=page))[:160])
+        raise BrowserError(f"Game object {entry} is covered by the interface: {', '.join(dict.fromkeys(seen))}")
 
     def log(self, kind: str, match: str, *, page: str = "1") -> list:
         """The client's own event or packet log entries whose name matches (read-only evidence)."""

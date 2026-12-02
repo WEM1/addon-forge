@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 from .agent_realm import _go_environment, _preflight
-from .scenario_plan import SAY_TEXT
+from .scenario_plan import BOSS_STEPS, SAY_TEXT
 
 CHARACTER = re.compile(r"[A-Za-z]{2,12}\Z")
 
@@ -40,6 +40,8 @@ def _fixture_env(password: str, port: int, target: str, folder: Path, peers: int
 LOOT_OPEN_CODE = "return (LootFrame and LootFrame:IsShown() and GetNumLootItems()) or 0"
 # LeaveParty is not protected. Scripting the chat edit box instead (the old
 # workaround) left ChatFrame1EditBox broken and raised an error every frame.
+TARGET_ALIVE_CODE = "return (UnitExists('target') and not UnitIsDead('target')) and 1 or 0"
+CLOSE_LOOT_CODE = "if LootFrame and LootFrame:IsShown() then CloseLoot() end return true"
 LEAVE_PARTY_CODE = "if GetNumPartyMembers() > 0 or GetNumRaidMembers() > 0 then LeaveParty() end return true"
 
 
@@ -186,14 +188,15 @@ class FixturePeer:
     ``cmd-NNN.done.json``; actions are fixed (roll, open_trade, accept_trade, say).
     """
 
-    ACTIONS = {"roll", "open_trade", "accept_trade", "say"}
+    ACTIONS = {"roll", "open_trade", "accept_trade", "say", "boss_kill", "boss_spawn", "boss_remove", "chest_spawn"}
 
-    def __init__(self, folder: Path, proc, name: str, *, clock=time.monotonic, sleep=time.sleep):
+    def __init__(self, folder: Path, proc, name: str, *, clock=time.monotonic, sleep=time.sleep, client=None):
         if not CHARACTER.fullmatch(name or ""):
             raise RuntimeError("Loot fixture reported an invalid bot name")
         self.folder, self.proc, self.name = folder, proc, name
         self.count = 0
         self._clock, self._sleep = clock, sleep
+        self.client = client   # the FixtureClient: the boss_loot steps act on the graphical client too
 
     def send(self, action: str, **args) -> int:
         if action not in self.ACTIONS:
@@ -206,17 +209,21 @@ class FixturePeer:
         return self.count
 
     def wait(self, number: int, timeout: float) -> str:
+        return self.answer(number, timeout)["result"]
+
+    def answer(self, number: int, timeout: float) -> dict:
+        """The bot's answer to a command: its result, and what the client needs (boss_loot)."""
         done = self.folder / f"cmd-{number:03d}.done.json"
         deadline = self._clock() + timeout
         while True:
             state = _read_state(done)
             if state is not None:
                 result = state.get("result")
-                return result if isinstance(result, str) else "bad_result"
+                return {**state, "result": result if isinstance(result, str) else "bad_result"}
             if self.proc.poll() is not None:
-                return "fixture_exited"
+                return {"result": "fixture_exited"}
             if self._clock() >= deadline:
-                return "timeout"
+                return {"result": "timeout"}
             self._sleep(0.1)
 
     def wait_armed(self, number: int, timeout: float) -> str:
@@ -242,6 +249,110 @@ class FixturePeer:
             raise ValueError("peer_say text is not allowed")
         args = {"text": text} if item is None else {"text": text, "item": int(item)}
         return self.wait(self.send("say", **args), timeout=10)
+
+
+    # The boss_loot steps (FR-10.19): the bot spawns, kills or removes; the graphical client
+    # opens the corpse, targets the boss or right-clicks the chest. Each answers "ok" or a reason.
+
+    def _lua(self, code: str):
+        reply = self.client.rpc("lua.evaluate", {"code": code}, expected_pid=self.client.pid)
+        return reply.get("result") if reply.get("ok") is True else None
+
+    def _close_loot(self) -> bool:
+        """Close a loot window still open (a corpse with items left) and confirm it is shut, so the
+        window a step then sees is the new corpse's or chest's (live run b9fc8ac2331b)."""
+        self._lua(CLOSE_LOOT_CODE)
+        deadline = self._clock() + 5
+        while True:
+            if self._lua(LOOT_OPEN_CODE) == 0:
+                return True
+            if self._clock() >= deadline:
+                return False
+            self._sleep(0.2)
+
+    def _faction(self) -> str | None:
+        faction = self._lua("return (UnitFactionGroup('player'))")
+        return faction if faction in ("Alliance", "Horde") else None
+
+    def boss_kill(self, name: str) -> str:
+        if name not in BOSS_STEPS["boss_kill"]:
+            raise ValueError("Unknown boss")
+        answer = self.answer(self.send("boss_kill", name=name), timeout=120)
+        if answer["result"] != "ok":
+            return answer["result"]
+        if not self._close_loot():
+            return "old_loot_open"
+        try:
+            _open_corpse(_corpse_names(answer, name), self.client.pid, rpc=self.client.rpc,
+                         interact=self.client.interact)
+        except RuntimeError:
+            return "loot_not_opened"
+        return "ok"
+
+    def boss_target(self, name: str) -> str:
+        if name not in BOSS_STEPS["boss_target"]:
+            raise ValueError("Unknown boss")
+        faction = self._faction()
+        if faction is None:
+            return "no_faction"
+        answer = self.answer(self.send("boss_spawn", name=name, faction=faction), timeout=60)
+        if answer["result"] != "ok":
+            return answer["result"]
+        targeted = None
+        for each in _corpse_names(answer, name):
+            code = (f"TargetUnit({json.dumps(each, ensure_ascii=False)}) "
+                    "return (UnitExists('target') and not UnitIsDead('target')) and 1 or 0")
+            if _poll_lua(code, self.client.pid, lambda n: n == 1, timeout=5, rpc=self.client.rpc) == 1:
+                targeted = each
+                break
+        # By name the client may not know the boss yet (live run 0a0e61d4ae39): click it, as a player would.
+        entry = answer.get("entry")
+        select = getattr(self.client, "select_unit", None)
+        if targeted is None and select is not None and type(entry) is int and 1 <= entry <= 999999:
+            try:
+                select(entry)
+            except Exception:   # BrowserError: covered or off the screen; the step says not_targeted
+                pass
+            deadline = self._clock() + 3
+            while targeted is None:
+                if self._lua(TARGET_ALIVE_CODE) == 1:
+                    targeted = "click"
+                elif self._clock() >= deadline:
+                    break
+                else:
+                    self._sleep(0.2)
+        # The addon notes the boss on PLAYER_TARGET_CHANGED; hold the target a moment all the same.
+        self._sleep(2)
+        removed = self.wait(self.send("boss_remove", name=name, faction=faction), timeout=60)
+        if targeted is None:
+            return "not_targeted"
+        return removed
+
+    def chest_open(self, name: str) -> str:
+        if name not in BOSS_STEPS["chest_open"]:
+            raise ValueError("Unknown chest")
+        faction = self._faction()
+        if faction is None:
+            return "no_faction"
+        answer = self.answer(self.send("chest_spawn", name=name, faction=faction), timeout=60)
+        if answer["result"] != "ok":
+            return answer["result"]
+        entry = answer.get("entry")
+        if type(entry) is not int or not 1 <= entry <= 999999:
+            return "bad_entry"
+        if self.client.use_object is None:
+            return "no_object_click"
+        if not self._close_loot():
+            return "old_loot_open"
+        try:
+            self.client.use_object(entry)
+        except Exception as exc:   # BrowserError: the step fails with what covered it, the run keeps its evidence
+            text = str(exc)
+            return "object_covered:" + text.split(": ", 1)[-1][:400] if "covered" in text else "object_click_failed"
+        # The opening spell takes a cast time before the server answers with the loot.
+        opened = lambda n: isinstance(n, (int, float)) and not isinstance(n, bool) and n > 0
+        items = _poll_lua(LOOT_OPEN_CODE, self.client.pid, opened, timeout=15, rpc=self.client.rpc)
+        return "ok" if opened(items) else "loot_not_opened"
 
 
 def _stop(proc, release: Path) -> None:
@@ -280,8 +391,26 @@ BOE_LIMITATIONS = ["The Rake's stock world-loot reference may add a random grey 
                    "extra item beside Lionfur Armor"]
 
 
-def fixture_plan(*, boe: bool = False) -> dict:
+BOSS_PLAN_CHANGES = [
+    "Kills no creature at the start (boss_loot): the plan's boss_kill steps spawn and kill Icecrown "
+    "Citadel bosses next to the character, boss_target steps spawn a living boss for the client to "
+    "target and remove it, and chest_open steps spawn a boss chest for the client to open",
+    "Revives the graphical character after each boss kill and target (a level-83 boss can hit it)",
+    "Copies Forge's reviewed server script forge_boss_chests.lua into the realm's mod-ale lua_scripts "
+    "(only Forge's own files) and unlocks each spawned chest with it: it clears the chest's "
+    "not-selectable flag, as the instance script does when the boss dies",
+    "Removes every boss and chest it spawned when the fixture ends"]
+BOSS_LIMITATIONS = ["Open world, not the instance: no chest location, no real boss fight",
+                    "10-player normal loot, the realm's own"]
+
+
+def fixture_plan(*, boe: bool = False, boss: bool = False) -> dict:
     """What the fixture changes, for the plan preview and the result."""
+    if boss:
+        changes = [c for c in PLAN["changes"] if "Crimson Templar" not in c and "Abyssal Crest" not in c
+                   and "(at most 8 kills)" not in c]
+        return {**PLAN, "fixture": "boss_loot", "changes": changes[:1] + BOSS_PLAN_CHANGES + changes[1:],
+                "limitations": PLAN["limitations"] + BOSS_LIMITATIONS}
     if not boe:
         return PLAN
     changes = [c for c in PLAN["changes"] if "Crimson Templar" not in c and "Abyssal Crest" not in c]
@@ -300,11 +429,13 @@ class FixtureClient:
     member_pid: int | None
     screenshot: object                      # (path, role) -> path
     interact: object = None
+    use_object: object = None               # (entry) -> None: a real right click on a game object
+    select_unit: object = None              # (entry) -> None: a real left click on a unit, to target it
 
 
 @contextmanager
 def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None = None, lead: bool = False,
-                        boe: bool = False, client: FixtureClient):
+                        boe: bool = False, boss: bool = False, client: FixtureClient):
     """Hold a real master-loot window open on the graphical client for the duration.
 
     `client` is the backend's FixtureClient (the browser session builds it).
@@ -319,6 +450,12 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
     output.mkdir(parents=True, exist_ok=True)
     realm = cfg.realm_dir.resolve()
     password, port = _preflight(realm)
+    # boss_loot unlocks its chests with Forge's reviewed server script (FR-10.13, FR-10.19);
+    # mod-ale reloads a changed script by itself.
+    scripts = []
+    if boss:
+        from .realm_scripts import install
+        scripts = install(realm)
     if member_pid:
         rpc("lua.evaluate", {"code": LEAVE_PARTY_CODE}, expected_pid=member_pid)
     left = rpc("lua.evaluate", {"code": LEAVE_PARTY_CODE}, expected_pid=pid)
@@ -338,9 +475,10 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
                     "FORGE_MEMBER_CHARACTER": member or "",
                     "FORGE_LEAD_TO_TARGET": "1" if lead else "",
                     "FORGE_LOOT_BOE": "1" if boe else "",
+                    "FORGE_LOOT_BOSS": "1" if boss else "",
                     "FORGE_CLIENT_LOCALE": locale if isinstance(locale, str) and locale.isalpha() else "enUS"})
         with (output / "loot-fixture.log").open("wb+") as log:
-            proc = subprocess.Popen(["go", "test", "-tags=e2e", "-run", "^TestLootRollFixture$", "-count=1", "-v", "-timeout", "420s", "-p", "1", "-parallel", "1"], cwd=Path(__file__).resolve().parents[2] / "agent_scenarios", env=env, stdout=log, stderr=subprocess.STDOUT)
+            proc = subprocess.Popen(["go", "test", "-tags=e2e", "-run", "^TestLootRollFixture$", "-count=1", "-v", "-timeout", "600s" if boss else "420s", "-p", "1", "-parallel", "1"], cwd=Path(__file__).resolve().parents[2] / "agent_scenarios", env=env, stdout=log, stderr=subprocess.STDOUT)
             try:
                 try:
                     invited = _wait_for_status(ready, "invite_sent", proc, timeout=55)
@@ -352,10 +490,12 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
                         _accept_invite(member_pid, rpc=rpc, screenshot=lambda: client.screenshot(
                             output / "loot-invite-member.png", "member"))
                     state = _wait_for_status(ready, "master_loot_ready", proc, timeout=80)
+                    corpse, items = None, 0
                     try:
-                        corpse, items = _open_corpse(
-                            _corpse_names(state, "The Rake" if boe else "Crimson Templar"), pid, rpc=rpc,
-                            interact=client.interact)
+                        if not boss:   # boss_loot: the plan's steps bring the corpses and chests
+                            corpse, items = _open_corpse(
+                                _corpse_names(state, "The Rake" if boe else "Crimson Templar"), pid, rpc=rpc,
+                                interact=client.interact)
                     finally:
                         image = client.screenshot(output / "loot-open.png", "main")
                 except Exception as exc:
@@ -363,9 +503,10 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
                     log.seek(0)
                     tail = log.read()[-4000:].decode("utf-8", "replace")
                     raise RuntimeError(str(exc) + "\nFixture log:\n" + tail) from exc
-                yield {**fixture_plan(boe=boe), "item": state.get("item"), "corpse_name": corpse, "loot_items": items,
-                       "screenshot": str(image), "invite_screenshot": str(invite_image),
-                       "peer": FixturePeer(folder, proc, invited.get("bot"))}
+                yield {**fixture_plan(boe=boe, boss=boss), **({"server_scripts_written": scripts} if boss else {}),
+                       "item": state.get("item"), "corpse_name": corpse,
+                       "loot_items": items, "screenshot": str(image), "invite_screenshot": str(invite_image),
+                       "peer": FixturePeer(folder, proc, invited.get("bot"), client=client)}
             finally:
                 _stop(proc, release)
                 _leave_party(pid, rpc=rpc)

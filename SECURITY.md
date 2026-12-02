@@ -271,6 +271,15 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   item link is built by the bot, never taken from the plan.
   The fixture's item cleanup (FR-10.18) sends only `.additem <id> -<count>`
   for its own fixed item IDs, never an ID from a plan.
+  The `boss_loot` actions (`boss_kill`, `boss_spawn`, `boss_remove`,
+  `chest_spawn`, FR-10.19) take a name from a fixed list; the bot maps it to
+  its own creature and chest IDs and spawns only those, never an ID or a GM
+  command from a plan, and removes every spawn when the fixture ends.
+  To unlock a chest it sends only the fixed `.forgechest unlock`; Forge's
+  server script `forge_boss_chests.lua` (FR-10.13) answers it only for a GM
+  character, and only clears `GO_FLAG_NOT_SELECTABLE` on Forge's four chest
+  entries within 30 yards of that character; it creates, deletes and writes
+  nothing else, and touches no database.
   Fixture logs MUST redact passwords; soft passes MUST be disabled.
   Fixtures use the MySQL `root` account of the loopback realm (accepted risk,
   OD-003). Plans MUST
@@ -466,7 +475,8 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   It MUST send the page only the fixed step templates of SC-004 and the
   automation commands Forge names (`state`, `lua` with a fixed template,
   `click`, `wait`, `errors`, `screenshot`, `key`, and `camera` plus
-  `click-unit` to right-click the fixture's corpse), never plan or agent
+  `click-unit` to right-click the fixture's corpse or chest, with `hover-unit`
+  to see first that no interface frame covers it), never plan or agent
   text as code. Test passwords reach the gateway only through its child
   environment (SC-011), never its `.env`, argv or the page URL. Chromium runs
   with a fresh profile in a Forge folder, never the user's own profile. The

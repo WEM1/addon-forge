@@ -181,6 +181,9 @@ def run_steps(steps: list[dict], pid: int, *, rpc, sleep=time.sleep, peer=None,
                     result = f"screenshot_failed:{type(exc).__name__}"
         elif kind == "hardware_click":
             result = hardware_click(value, lua, client) if hardware_click is not None else "no_hardware_input"
+        elif kind in ("boss_kill", "boss_target", "chest_open"):
+            # The boss_loot fixture (FR-10.19): its bot and the graphical client together.
+            result = getattr(peer, kind)(value) if peer is not None else "no_fixture_peer"
         elif kind in ("peer_roll", "peer_trade", "peer_say"):
             if peer is None:
                 result = "no_fixture_peer"
