@@ -74,9 +74,10 @@ def record(client_dir: Path, wow_dir: Path, locale: str, out: Path = FONTS_PATH,
     if checkout is None:
         from .browser_client import check_checkout as checkout
     checkout(client_dir)
-    reply = run(["node", "--experimental-strip-types", "--input-type=module", "-e", _READER,
+    from . import node_runtime
+    reply = run([node_runtime.node_command(), "--experimental-strip-types", "--input-type=module", "-e", _READER,
                  str(client_dir), str(wow_dir), locale, *FONT_FILES],
-                cwd=client_dir, capture_output=True, text=True, timeout=120)
+                cwd=client_dir, env=node_runtime.with_path(), capture_output=True, text=True, timeout=120)
     if reply.returncode != 0:
         raise RuntimeError(f"Could not read the client's font files: {reply.stderr.strip()[-400:]}")
     if MARKER not in reply.stdout:

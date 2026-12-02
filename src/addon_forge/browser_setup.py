@@ -3,7 +3,8 @@
 Without --approve-local-setup it only reports what it would do. With it:
   1. a wotlk-client checkout at the pinned commit (cloned into .forge-tools/wotlk-client
      unless [browser] client_dir names one), never over local changes;
-  2. Node >= 22.18 (installed with winget only with --install-prereqs);
+  2. Node >= 22.18 (with --install-prereqs: winget on Windows, the pinned official build into
+     .forge-tools/node on Linux, FR-17.9);
   3. the checkout's npm dependencies from its lock file (npm ci);
   4. its generated tables: the protocol from the realm's own AzerothCore source and the game
      messages from the test copy's Wow.exe (both stay git-ignored there; they are GPL-derived or
@@ -21,24 +22,20 @@ import subprocess
 import sys
 from pathlib import Path
 
+from . import node_runtime
 from .browser_client import PINNED_COMMIT
 from .config import Config
+from .node_runtime import NODE_MINIMUM
 
 REPOSITORY = "https://github.com/robinschweitz/wotlk-client.git"
 # Playwright 1.64.1 installs Chromium build 1248 (Chromium 156.0.8078.4; its browsers.json).
 PLAYWRIGHT_VERSION = "1.64.1"
 CHROMIUM_REVISION = 1248
-NODE_MINIMUM = (22, 18)
 DEFAULT_CHECKOUT = Path(__file__).resolve().parents[2] / ".forge-tools" / "wotlk-client"
 
 
 def _node_version(run) -> tuple[int, int] | None:
-    try:
-        out = run(["node", "--version"], capture_output=True, text=True)
-    except OSError:
-        return None
-    match = re.match(r"v(\d+)\.(\d+)", out.stdout.strip()) if out.returncode == 0 else None
-    return (int(match[1]), int(match[2])) if match else None
+    return node_runtime.version(run)
 
 
 def _port_open(port: int) -> bool:
@@ -49,12 +46,15 @@ def _port_open(port: int) -> bool:
         return False
 
 
-def setup(cfg: Config, *, approve: bool = False, install_prereqs: bool = False, run=subprocess.run) -> dict:
+def setup(cfg: Config, *, approve: bool = False, install_prereqs: bool = False, run=subprocess.run,
+          install_node=node_runtime.install) -> dict:
     checkout = cfg.browser_client_dir or DEFAULT_CHECKOUT
     locale_dir = cfg.wow_dir / "Data" / cfg.browser_locale
     steps = [
         f"wotlk-client {PINNED_COMMIT[:12]} in {checkout}" + ("" if (checkout / ".git").exists() else f" (clone {REPOSITORY})"),
-        f"Node >= {NODE_MINIMUM[0]}.{NODE_MINIMUM[1]}" + (" (winget OpenJS.NodeJS.LTS if missing)" if install_prereqs else ""),
+        f"Node >= {NODE_MINIMUM[0]}.{NODE_MINIMUM[1]}" + ((" (winget OpenJS.NodeJS.LTS if missing)" if sys.platform == "win32"
+                                                            else f" (Node {node_runtime.NODE_VERSION} into {node_runtime.LOCAL_NODE} if missing)")
+                                                           if install_prereqs else ""),
         "npm ci in the checkout",
         f"generated tables from {cfg.realm_dir or '(no [realm] source_dir)'} and {cfg.wow_dir / 'Wow.exe'}",
         f"Chromium build {CHROMIUM_REVISION} (npx playwright@{PLAYWRIGHT_VERSION} install chromium)",
@@ -67,7 +67,7 @@ def setup(cfg: Config, *, approve: bool = False, install_prereqs: bool = False, 
     done = []
 
     def step(argv, cwd=None, env=None, what=""):
-        result = run(argv, cwd=str(cwd) if cwd else None, env=env, capture_output=True, text=True,
+        result = run(argv, cwd=str(cwd) if cwd else None, env=node_runtime.with_path(env), capture_output=True, text=True,
                      encoding="utf-8", errors="replace")
         if result.returncode != 0:
             raise RuntimeError(f"{what or argv[0]} failed: {(result.stderr or result.stdout).strip()[-800:]}")
@@ -86,19 +86,24 @@ def setup(cfg: Config, *, approve: bool = False, install_prereqs: bool = False, 
     # 2. Node.
     version = _node_version(run)
     if version is None or version < NODE_MINIMUM:
-        if not install_prereqs or sys.platform != "win32":
+        if not install_prereqs or (sys.platform != "win32" and node_runtime.target() is None):
             raise RuntimeError(f"Node >= {NODE_MINIMUM[0]}.{NODE_MINIMUM[1]} is needed (found {version}); install it, "
-                               "or on Windows rerun with --install-prereqs (winget)")
-        step(["winget", "install", "--id", "OpenJS.NodeJS.LTS", "-e", "--accept-package-agreements"], what="winget Node")
-    npm = shutil.which("npm") or "npm"
-    npx = shutil.which("npx") or "npx"
+                               "or rerun with --install-prereqs (winget on Windows, the official build on Linux)")
+        if sys.platform == "win32":
+            step(["winget", "install", "--id", "OpenJS.NodeJS.LTS", "-e", "--accept-package-agreements"], what="winget Node")
+        else:
+            install_node()
+            done.append(f"Node {node_runtime.NODE_VERSION} into {node_runtime.LOCAL_NODE}")
+    path = node_runtime.with_path()["PATH"]
+    npm = shutil.which("npm", path=path) or "npm"
+    npx = shutil.which("npx", path=path) or "npx"
     # 3. Dependencies from the lock file.
     step([npm, "ci", "--no-audit", "--no-fund"], cwd=checkout, what="npm ci")
     # 4. Generated tables, from the user's own realm source and client.
     if cfg.realm_dir is None or not (cfg.realm_dir / "src" / "server").is_dir():
         raise RuntimeError("Set [realm] source_dir to the realm's AzerothCore checkout (the protocol tables come from it)")
     import os
-    step(["node", "tools/generate-protocol.ts"], cwd=checkout, env={**os.environ, "AZEROTHCORE_DIR": str(cfg.realm_dir)},
+    step([node_runtime.node_command(), "tools/generate-protocol.ts"], cwd=checkout, env={**os.environ, "AZEROTHCORE_DIR": str(cfg.realm_dir)},
          what="generate the protocol tables")
     step([sys.executable, "-I", "tools/re/messages.py", str(cfg.wow_dir / "Wow.exe")], cwd=checkout,
          what="generate the game message table")

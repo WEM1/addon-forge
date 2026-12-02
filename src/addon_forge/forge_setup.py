@@ -143,9 +143,8 @@ def _has_slot(cfg, slot: str) -> bool:
 
 
 def _node_ok() -> bool:
-    from .browser_setup import NODE_MINIMUM, _node_version
-    version = _node_version(subprocess.run)
-    return version is not None and version >= NODE_MINIMUM
+    from .node_runtime import ok
+    return ok()
 
 
 def _browser_current(cfg) -> bool:
@@ -264,7 +263,8 @@ def run(*, wow: Path | None = None, config: Path = Path("forge.local.toml"), tes
     def do_browser():
         install = install_prereqs
         if not ops["node_ok"]() and not install:
-            install = ops["ask"]("Node is missing or too old. May winget install Node LTS?")
+            install = ops["ask"]("Node is missing or too old. May Forge install it (winget on Windows, the "
+                                 "official build into .forge-tools/node on Linux)?")
             if not install:
                 raise RuntimeError("Live tests need Node; install it, or rerun with --install-prereqs")
         from .browser_setup import DEFAULT_CHECKOUT
