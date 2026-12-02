@@ -1167,7 +1167,10 @@ harder (ARCHITECTURE.md DR-10).
   *IMPLEMENTED (offline; no live run yet): `scenario_plan._step`,
   `plan_steps._wait_until`, bridge `chatTotal`;
   `test_wait_until.py` (4 tests, the step's Lua run in Lua 5.1),
-  `wow/ForgeTestBridge/tests/bridge.spec.lua` (chat count).
+  `wow/ForgeTestBridge/tests/bridge.spec.lua` (chat count),
+  `test_browser_backend.py::test_wait_until_runs_on_the_browser_backend`
+  (found 2026-12-02: the browser backend's step list lacked `wait_until`,
+  so the first live batch refused every plan before any client started).
   Decided 2026-12-02 by the owner (speed-ups for live tests): the plans'
   fixed waits add up to 1235 s, mostly waiting for roll
   timers and loot lines that often arrive much sooner*
