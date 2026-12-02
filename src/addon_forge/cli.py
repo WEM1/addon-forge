@@ -210,6 +210,8 @@ def main(argv=None) -> int:
                     result = run_session(load_config(args.config), args.plan[0],
                                          approve=args.approve_fixtures)
                     print(json.dumps(result, indent=2))
+                    if result.get("summary"):   # FR-6.15: on standard error, so standard output stays JSON
+                        print("\n" + result["summary"], file=sys.stderr)
                     return 0 if result["status"] in ("plan_only", "passed") else 1
                 from .browser_session import run_browser_batch, run_browser_lanes
                 if args.lanes == 1:
@@ -221,7 +223,16 @@ def main(argv=None) -> int:
                             "lane": (r.get("lane") or {}).get("index"),
                             "stage": r.get("stage"), "error": r.get("error"),
                             "total": (r.get("timings") or {}).get("total")} for path, r in zip(args.plan, results)]
-                print(json.dumps({"plans": summary, "results": results}, indent=2, default=str))
+                from .run_report import overview
+                page = overview(results, "Forge live run: " + ", ".join(p.name for p in args.plan[:3])
+                                + (f" and {len(args.plan) - 3} more" if len(args.plan) > 3 else ""))
+                print(json.dumps({"plans": summary, "overview": str(page) if page else None, "results": results},
+                                 indent=2, default=str))
+                lines = [r["summary"] for r in results if r.get("summary")]   # FR-6.15
+                if page:
+                    lines.append(f"overview: {page}")
+                if lines:
+                    print("\n" + "\n".join(lines), file=sys.stderr)
                 return 0 if all(r["status"] in ("plan_only", "passed") for r in results) else 1
             if args.action == "affected":
                 import subprocess

@@ -245,7 +245,8 @@ def release(cfg: Config, addon: Path, *, approve: bool = False, session=None, sy
             outcome = session(cfg, plan, approve=True)
         except Exception as exc:   # a session that cannot even start is not a pass
             outcome = {"status": "infrastructure_error", "error": str(exc)}
-        plan_results.append({"plan": plan.name, "status": outcome.get("status"), **_summary(outcome)})
+        plan_results.append({"plan": plan.name, "status": outcome.get("status"), **_summary(outcome),
+                             **{k: outcome[k] for k in ("summary", "report") if outcome.get(k)}})
         if outcome.get("status") != PASSED:
             failed.append(plan.name)
         if outcome.get("status") == "infrastructure_error":
@@ -253,6 +254,11 @@ def release(cfg: Config, addon: Path, *, approve: bool = False, session=None, sy
             result["not_run"] = [p.name for p in plans[plans.index(plan) + 1:]]
             break
     result["plan_results"] = plan_results
+    from .run_report import overview
+    page = overview([{**p, "plan_file": p["plan"], "evidence_dir": str(plans[0].parent / ".forge-runs")}
+                     for p in plan_results], f"forge release {name} {version}")   # FR-6.16
+    if page:
+        result["overview"] = str(page)
     if failed:
         return {"status": "failed", **result, "failed_plans": failed}
     if (content_hash(addon, files) != before or _not_committed(addons_repo, in_repo)

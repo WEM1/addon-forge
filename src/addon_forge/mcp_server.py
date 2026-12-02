@@ -23,7 +23,10 @@ Loop: forge_new or edit files under projects/<Addon>/ -> forge_test (static chec
 headless specs in projects/<Addon>/tests/*.spec.lua, and the addon's live plans) ->
 forge_plan_preview -> forge_session (or forge_run_plan). forge_check and forge_spec are the two halves.
 Use forge_api_lookup before relying on an API you are unsure exists in 3.3.5a. Never weaken an
-acceptance plan's checks to make an addon pass; fix the addon instead."""
+acceptance plan's checks to make an addon pass; fix the addon instead.
+After a live run (forge_session, forge_run_plan), show the human the result's `summary` unchanged,
+word for word, and the path in `report` (a local page with every step, check and screenshot). Add
+your own reading after it, never instead of it: the summary is Forge's account of the run, not yours."""
 
 TOOLS = [
     {"name": "forge_new", "description": "Create projects/<name>/ (toc, Core.lua, offline spec) and "

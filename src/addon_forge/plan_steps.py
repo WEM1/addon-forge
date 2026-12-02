@@ -197,7 +197,8 @@ def _wait_until(value: list, lua, sleep, clock) -> str:
 
 
 def run_steps(steps: list[dict], pid: int, *, rpc, sleep=time.sleep, peer=None,
-              screenshot=None, pids: dict | None = None, hardware_click=None, clock=time.monotonic) -> list[dict]:
+              screenshot=None, pids: dict | None = None, hardware_click=None, clock=time.monotonic,
+              progress=None) -> list[dict]:
     """Run steps in order; stop at the first one the client did not perform.
 
     `rpc` is the client's Lua channel, SDK-shaped (`rpc("lua.evaluate", {"code": ...},
@@ -205,7 +206,8 @@ def run_steps(steps: list[dict], pid: int, *, rpc, sleep=time.sleep, peer=None,
     peer_say); `screenshot` saves a client page under a name and returns the file
     path. In a two-player plan `pids` maps "member" to the second client, and a step
     with "client": "member" runs there. `hardware_click(name, lua, client)` is the
-    backend's real click on a registered frame (the browser backend, FR-16.6).
+    backend's real click on a registered frame (the browser backend, FR-16.6). `progress(index,
+    count, step)` is called before each step (FR-6.14).
     """
     pids = {"main": pid, **(pids or {})}
     current = {"pid": pid}
@@ -223,6 +225,8 @@ def run_steps(steps: list[dict], pid: int, *, rpc, sleep=time.sleep, peer=None,
             error.log = log
             raise error
         current["pid"] = pids[client]
+        if progress is not None:
+            progress(index, len(steps), step)
         entry = {**step}
         began = clock()
         if kind == "wait":

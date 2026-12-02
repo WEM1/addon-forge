@@ -446,6 +446,46 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `scenario_plan.split_errors`; wotlk-client `d706513` runs the handler before
   the stack unwinds, and the offline emulator does too; `test_agent_workflow.py::test_errors_are_attributed_by_where_they_were_raised`, `test_offline.py::test_an_addons_error_handler_runs_before_the_stack_unwinds`, `test_reports.py::test_the_bridge_passes_its_own_offline_spec` (runs `wow/ForgeTestBridge/tests/bridge.spec.lua`). Decided
   2026-10-21 (SECURITY.md OD-009, THREAT_MODEL.md T-013)*
+- **FR-6.14** While a live run goes on, Forge itself MUST print one progress
+  line per stage (deploy, login, fixture, steps, suite, logout) and per plan
+  step, with the plan's name and the step's number, to standard error, so the
+  JSON result on standard output stays parseable.
+  *IMPLEMENTED (offline): `browser_session._live` (`progress`),
+  `plan_steps.run_steps` (`progress`);
+  `test_run_report.py::test_progress_names_the_plan_its_stages_and_each_step`.
+  User feedback 2026-12-02: "es wäre schön wenn man richtiges feedback bei oder nach den tests
+  bekommen könnte. gerade dann wenn man ai nutzt. es ist manchmal schwer nachzuvollziehen was
+  gemacht wurde und ob es funktioniert." The user chose Forge-written progress, a short summary and
+  a page ("Ja, so bauen").*
+- **FR-6.15** Every live result MUST carry a short `summary` that Forge writes
+  from the result alone (never an agent): the plan, the outcome, the run ID,
+  each failed check with what it expected and what the client showed, the
+  stage and error of an unfinished run, the covered requirements with pass or
+  fail (FR-14.4), the addon's requirements that no live plan covers (they are
+  offline only), and the path of the report page (FR-6.16). The CLI prints it
+  to standard error; `forge test --live` prints it per plan. Over MCP the
+  result carries it, and the server's instructions tell the agent to show it
+  to the human unchanged.
+  *IMPLEMENTED (offline): `run_report.summary`;
+  `test_run_report.py::test_a_passed_run_says_so_with_its_covered_requirements`,
+  `::test_a_failed_check_shows_what_was_expected_and_what_was_seen`,
+  `::test_an_unfinished_run_names_its_stage_and_error`,
+  `::test_requirements_no_plan_covers_are_named_offline_only`,
+  `test_suite_tools.py::test_mcp_instructions_ask_to_show_the_summary_unchanged`*
+- **FR-6.16** Every live run MUST also write a page `<run_id>.html` beside its
+  result JSON in `.forge-runs/`: the summary, every step in order with its
+  result and time, every check with expected and seen values, the step,
+  fixture and end screenshots, the client's Lua errors, the timings, and what
+  the run does not cover. The page is plain HTML with no script and no
+  network access, shows client text escaped, and links screenshots by
+  relative path. A run of several plans (a batch, lanes, `forge test --live`,
+  `forge release`) MUST also write an overview page that links each plan's
+  page. The pages hold screenshots of the user's client: they stay local and
+  MUST NOT be published (SECURITY.md SC-018).
+  *IMPLEMENTED (offline): `run_report.write_page`, `run_report.write_overview`;
+  `test_run_report.py::test_the_page_shows_steps_checks_screenshots_and_errors`,
+  `::test_client_text_on_the_page_is_escaped`,
+  `::test_an_overview_links_each_plans_page`. No live run has written one yet*
 - **FR-7.1** `agent session PLAN --approve-fixtures` MUST check the plan's
   addons, deploy them before starting the client, start the marked test
   client, log in through the SDK with vault credentials, enter the plan's

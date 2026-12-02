@@ -71,9 +71,11 @@ def spec_titles(addon_dir: Path) -> dict[str, list[str]]:
 
 
 def plan_covers(addon_dir: Path) -> dict[str, set[str]]:
-    """The requirement IDs each plan beside the addon names in its checks' `covers`."""
+    """The requirement IDs each plan beside the addon or in forge/ there (FR-14.7) names in its
+    checks' `covers`."""
+    from .layout import plan_folders
     found = {}
-    for plan in sorted(addon_dir.parent.glob("*.json")):
+    for plan in [p for folder in plan_folders(addon_dir) for p in sorted(folder.glob("*.json"))]:
         try:
             data = json.loads(plan.read_text(encoding="utf-8"))
         except (OSError, ValueError, UnicodeError):
