@@ -14,7 +14,8 @@ class ReloadingClient(FakeClient):
         super().__init__(**kwargs)
         self.reloads, self.fail_reload = [], fail_reload
 
-    def reload_ui(self, character, *, page="1"):
+    def reload_ui(self, character, *, page="1", forget=()):
+        self.forgotten = tuple(forget)
         if self.fail_reload:
             raise BrowserError(f"Page {page} did not come back from ReloadUI within 60 s")
         self.reloads.append((page, character))
@@ -150,3 +151,29 @@ def test_reload_condition_holds_in_a_client_without_is_logged_in():
     lua.execute("FORGE_RELOAD_PENDING = true")
     assert check() is False, "the old Lua state, before the reload took effect"
     assert "IsLoggedIn" not in BrowserClient.RELOADED
+
+
+def test_each_plan_in_a_batch_starts_without_the_saved_data_of_the_one_before(tmp_path):
+    """Found live 2026-12-02 (run d493ee22186a): a reload keeps SavedVariables, a new client has none."""
+    cfg, first = _plan(tmp_path)
+    toc = next((tmp_path / "ForgeExample").glob("*.toc"))
+    toc.write_text("## SavedVariablesPerCharacter: ForgeExampleCharDB\n" + toc.read_text(encoding="utf-8"),
+                   encoding="utf-8")
+    second = _second(tmp_path, "ForgeExample-second-acceptance.json")
+    results = _run(cfg, [first, second])
+    assert [r["status"] for r in results] == ["passed", "passed"]
+    forgotten = FakeClient.instances[0].forgotten
+    assert {"ForgeExampleCharDB", "ForgeTestReport"} <= set(forgotten)
+
+
+def test_reload_ui_empties_only_valid_saved_variable_names_before_reloading(tmp_path):
+    from addon_forge.browser_client import BrowserClient
+    client = BrowserClient(client_dir=tmp_path, client_files=tmp_path, run_dir=tmp_path, realm=(1, 2), logins={})
+    sent = []
+    client.lua = lambda code, page="1": sent.append(code) or "Forgechar"
+    client.wait_lua = lambda condition, page="1", timeout=60: True
+    client.reload_ui("Forgechar", forget=("RaidLedgerDB", "ForgeTestReport"), sleep=lambda s: None)
+    assert sent[0] == ('for _, n in ipairs({"RaidLedgerDB", "ForgeTestReport"}) do _G[n] = nil end '
+                       "FORGE_RELOAD_PENDING = true ReloadUI() return 'ok'")
+    with pytest.raises(ValueError):
+        client.reload_ui("Forgechar", forget=('x") os.exit() --',), sleep=lambda s: None)

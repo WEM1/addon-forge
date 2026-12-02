@@ -236,6 +236,18 @@ def run_browser_batch(cfg: Config, plan_paths: list[Path], *, approve: bool = Fa
     return results
 
 
+def _saved_variables(addons) -> tuple[str, ...]:
+    """The SavedVariables and SavedVariablesPerCharacter the addons' .toc files declare (FR-16.19)."""
+    from .validate import read_toc
+    names: list[str] = []
+    for addon in addons:
+        toc = read_toc(Path(addon))
+        for name in (toc.saved_variables if toc else []):
+            if name not in names:
+                names.append(name)
+    return tuple(names)
+
+
 def _groups(ready: list[tuple[int, dict]]) -> list[list[tuple[int, dict]]]:
     """Plans share a login when they log in the same characters and load the same add-ons (FR-16.19)."""
     groups: dict[tuple, list] = {}
@@ -366,9 +378,12 @@ def _live(cfg: Config, batch: list[dict], *, client_factory, time_limit: float |
                     watchdog.mark("reload")
                     for addon in (*prepared["addons"], BRIDGE_SRC):
                         stage_addon(addon, client.addons_dir)
+                    # Each plan starts without the saved data of the one before, like a new client.
+                    forget = _saved_variables((*prepared["addons"], BRIDGE_SRC))
                     try:
                         for slot, page in pages.items():
-                            client.reload_ui(plan["character"] if slot == "main" else plan["member"], page=page)
+                            client.reload_ui(plan["character"] if slot == "main" else plan["member"], page=page,
+                                             forget=forget)
                     except BrowserError as exc:
                         results[n].update(stage="reload", error=str(exc))
                         try:   # what the page showed when the reload did not come back

@@ -1190,7 +1190,10 @@ harder (ARCHITECTURE.md DR-10).
   in one login: plans with the same character, the same `member` and
   `member_addons`, and the same addons and companions share one browser
   client. The first plan runs right after login; before each further plan
-  the session stages its addons and calls `ReloadUI` on every page, and
+  the session stages its addons, sets the SavedVariables of the plan's
+  addons and of the bridge to `nil` (so the reload saves them empty and
+  each plan starts with no saved data, like a new client), calls
+  `ReloadUI` on every page, and
   waits until the world interface is back and the new bridge has counted
   `PLAYER_LOGIN` (60 s, else
   `infrastructure_error` for that plan and the rest), so every plan starts
@@ -1205,7 +1208,11 @@ harder (ARCHITECTURE.md DR-10).
   `BrowserClient.reload_ui`, `forge agent session PLAN PLAN ...`;
   `test_browser_batch.py` (8 tests). The first live batch (2026-12-02, runs
   `9caa5b7b0523`, `f936f8eca8d8`) timed out after `ReloadUI`: the wait asked
-  `IsLoggedIn`, which the browser client lacks. Decided 2026-12-02 by the owner ("do
+  `IsLoggedIn`, which the browser client lacks. The second (runs
+  `0a6f487a78a7`, `355c386bbd33`, `d493ee22186a`, `e4c79b51b0ad`) reloaded
+  in 2.2-2.6 s, but plans 5-8 failed on RaidLedger history the earlier
+  plans had saved: a reload keeps SavedVariables, a new client has none.
+  Decided 2026-12-02 by the owner ("do
   all of them"): client start, login and logout cost about 9 s per plan*
 
 

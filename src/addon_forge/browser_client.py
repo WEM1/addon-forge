@@ -286,10 +286,17 @@ class BrowserClient:
                 "and ForgeTestBridge ~= nil and ForgeTestBridge.eventCounts "
                 "and (ForgeTestBridge.eventCounts.PLAYER_LOGIN or 0) >= 1")
 
-    def reload_ui(self, character: str, *, page: str = "1", timeout: float = 60, sleep=time.sleep) -> None:
+    def reload_ui(self, character: str, *, page: str = "1", forget=(), timeout: float = 60,
+                  sleep=time.sleep) -> None:
         """ReloadUI on a page in the world (FR-16.19): a fresh Lua state and add-ons without a new login.
+        The SavedVariables named in `forget` are set to nil first, so the reload saves them empty.
         Returns once the world interface, the bridge and PLAYER_LOGIN are back as `character`."""
-        self.lua("FORGE_RELOAD_PENDING = true ReloadUI() return 'ok'", page=page)
+        names = list(forget)
+        if any(not isinstance(n, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", n) for n in names):
+            raise ValueError("SavedVariables names must be Lua identifiers")
+        clear = ("for _, n in ipairs({" + ", ".join(json.dumps(n) for n in names) + "}) do _G[n] = nil end "
+                 if names else "")
+        self.lua(clear + "FORGE_RELOAD_PENDING = true ReloadUI() return 'ok'", page=page)
         until = time.monotonic() + timeout
         while time.monotonic() < until:
             self._check_alive()
