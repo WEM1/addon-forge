@@ -88,6 +88,8 @@ local MAX_CHAT, MAX_EVENTS, eventKinds = 40, 400, 0
 local function recordChat(_, text)
     if type(text) ~= "string" then return end
     table.insert(Bridge.chat, string.sub(text, 1, 240))
+    -- A running count, so a wait_until step sees only lines newer than its start (FR-16.17).
+    Bridge.chatTotal = (Bridge.chatTotal or 0) + 1
     if #Bridge.chat > MAX_CHAT then table.remove(Bridge.chat, 1) end
 end
 
