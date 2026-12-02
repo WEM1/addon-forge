@@ -61,18 +61,24 @@ def _target_code(name: str) -> str:
 
 
 def _open_corpse(names: list[str], pid: int, *, rpc, interact=None,
-                 loot_timeout: float = 5) -> tuple[str | None, int]:
+                 loot_timeout: float = 5, target_timeout: float = 10) -> tuple[str | None, int]:
     """Target the corpse by each candidate name, then open its loot. Returns (name, items).
 
-    Lua InteractUnit is tried first; it needs a hardware event, so the fallback is
-    the backend's real right click on the targeted unit (`interact`).
+    A slow client learns of the corpse later than the bot kills it, so targeting is retried for
+    `target_timeout` seconds (FR-10.1). Lua InteractUnit is tried first; it needs a hardware event,
+    so the fallback is the backend's real right click on the targeted unit (`interact`).
     """
     targeted = None
-    for name in names:
-        reply = rpc("lua.evaluate", {"code": _target_code(name)}, expected_pid=pid)
-        if reply.get("ok") is True and reply.get("result") == 1:
-            targeted = name
+    until = time.monotonic() + target_timeout
+    while targeted is None:
+        for name in names:
+            reply = rpc("lua.evaluate", {"code": _target_code(name)}, expected_pid=pid)
+            if reply.get("ok") is True and reply.get("result") == 1:
+                targeted = name
+                break
+        if targeted is not None or time.monotonic() >= until:
             break
+        time.sleep(0.5)
     if targeted is None:
         raise RuntimeError(f"Could not target the fixture corpse by any of {names} "
                            "(TargetUnit blocked as protected, wrong localized name, or out of range)")
