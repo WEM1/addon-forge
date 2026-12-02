@@ -495,9 +495,9 @@ def test_a_hung_session_ends_at_its_time_limit_with_the_running_stage(tmp_path):
     """FR-16.14, NFR-1.5: the time limit wins over the killed call's own error, and is logged."""
     cfg, plan = _plan(tmp_path)
     result = run_browser_session(cfg, plan, approve=True, client_factory=lambda **kw: HangingClient(**kw),
-                                 credentials=CREDS.get, checkout=lambda _: "c0ffee", time_limit=0.2)
+                                 credentials=CREDS.get, checkout=lambda _: "c0ffee", time_limit=2)
     assert result["status"] == "infrastructure_error" and result["stage"] == "login"
-    assert result["error"] == "session time limit (0.2 s) exceeded"
+    assert result["error"] == "session time limit (2 s) exceeded"
     saved = json.loads((tmp_path / ".forge-runs" / f"{result['run_id']}.json").read_text(encoding="utf-8"))
     assert saved["error"] == result["error"]
     log = (tmp_path / ".forge-runs" / "run-log.jsonl").read_text(encoding="utf-8").splitlines()
@@ -523,5 +523,5 @@ def test_a_session_reports_how_long_each_stage_and_step_took(tmp_path):
     assert saved["timings"] == timings
     # A run that stops early still says where its time went.
     hung = run_browser_session(cfg, plan, approve=True, client_factory=lambda **kw: HangingClient(**kw),
-                               credentials=CREDS.get, checkout=lambda _: "c0ffee", time_limit=0.2)
+                               credentials=CREDS.get, checkout=lambda _: "c0ffee", time_limit=2)
     assert hung["status"] == "infrastructure_error" and "login" in hung["timings"]
