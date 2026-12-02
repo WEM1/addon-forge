@@ -1261,7 +1261,9 @@ harder (ARCHITECTURE.md DR-10).
   `FLoot`), because the harness names a bot from its prefix and the clock,
   which two lanes share when they start together (run `4edaeaadbe54`:
   duplicate account).
-  *IMPLEMENTED (offline; no live lanes yet): `browser_session.run_browser_lanes`,
+  *IMPLEMENTED (live 2026-12-02: 13 plans on two lanes, Test and Laneaa,
+  all passed in 4 min 58 s instead of 9 min 5 s in one lane, runs
+  `14587ac5661b` to `6d452658cb52`): `browser_session.run_browser_lanes`,
   `config._lanes`, vault slots `lane2`-`lane40` (FR-16.22); `test_lanes.py`
   (5 more tests). The first live run on two lanes (2026-12-02, 5 min 21 s
   for 13 plans instead of 9 min 5 s) passed 11 plans; two failed in the
@@ -1280,7 +1282,8 @@ harder (ARCHITECTURE.md DR-10).
   MUST print the `[browser] lanes` line for `forge.local.toml`. How many
   lanes run at once is still `--lanes` (FR-16.21); a lane runs its plans
   one after another.
-  *IMPLEMENTED (offline): `local_account.create_lanes`, `lane_character`,
+  *IMPLEMENTED (live: lane 2, FORGELANE2 with Laneaa, created 2026-12-02
+  and used in the two-lane runs of FR-16.21): `local_account.create_lanes`, `lane_character`,
   vault `LANE_SLOTS`; `test_lanes.py::test_there_are_slots_for_39_extra_lanes_with_names_that_follow_from_the_lane`,
   `::test_create_lanes_creates_only_the_missing_lanes_and_names_the_config_line`,
   `::test_the_cli_creates_lanes_and_prints_the_config_line`. Decided 2026-12-02 by the owner ("leg den zweiten
