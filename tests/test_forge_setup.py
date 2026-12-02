@@ -221,3 +221,14 @@ def test_an_adopted_test_copy_needs_no_source_client(tmp_path):
     assert result["status"] == "plan_only"
     assert result["client"] is None and result["test_copy"] == str(copy.resolve())
     assert result["locale"] == "enGB"   # the configured one, not the first folder in Data
+
+
+def test_on_linux_setup_searches_home_games_and_opt(tmp_path, monkeypatch):
+    """FR-17.9: without --wow, Linux looks in the home folder, its Games folder and /opt."""
+    home = tmp_path / "home"
+    in_games = fake_exe(home / "Games" / "WoW335")
+    monkeypatch.setattr(forge_setup.sys, "platform", "linux")
+    monkeypatch.setattr(forge_setup.Path, "home", classmethod(lambda cls: home))
+    roots = forge_setup.search_roots()
+    assert roots[0] == home and all(r in (home, Path("/opt")) for r in roots)
+    assert forge_setup.find_clients([home]) == [in_games.resolve()]

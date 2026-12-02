@@ -1570,6 +1570,8 @@ commands and test an addon without reading the specs.
     is the one manual step on Linux that FR-17.7 allows.
   - **Finding the client:** without `--wow`, setup looks in the home folder,
     its `Games` folder and `/opt`.
+    *IMPLEMENTED (offline, 2026-12-02): `forge_setup.search_roots`;
+    `test_forge_setup.py::test_on_linux_setup_searches_home_games_and_opt`*
   Windows keeps winget for Node for now; the pinned download is meant to
   become the single path on every system once macOS follows (NFR-1.13).
   *NOT IMPLEMENTED: decided 2026-12-02 (issue #142; user: plan Linux support; Node path
