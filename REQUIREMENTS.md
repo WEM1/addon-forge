@@ -924,7 +924,9 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   (`--pull-images`), and MAY turn off Warden for fixtures only with
   `--disable-warden-for-fixtures`. Test credentials MUST go to the Secret
   Service, and plaintext keyrings MUST be refused.
-  *NOT IMPLEMENTED on `main`: the rootless Docker realm, prebuilt images, the Warden opt-in and the Secret Service vault were built in PR #14, closed unmerged on 2026-12-01 (OQ-13; the branch `linux-rootless-realm` keeps the code). Before: IMPLEMENTED (live, PR #14):
+  *SUPERSEDED (2026-12-02): rootless Docker and the vault are FR-17.9, prebuilt
+  images are FR-11.14; the Warden opt-in was not carried over (TO BE DECIDED
+  if the Linux run needs it). Before: NOT IMPLEMENTED on `main`: the rootless Docker realm, prebuilt images, the Warden opt-in and the Secret Service vault were built in PR #14, closed unmerged on 2026-12-01 (OQ-13; the branch `linux-rootless-realm` keeps the code). Before: IMPLEMENTED (live, PR #14):
   `test_local_realm.py::test_rootless_socket_of_this_user_counts_as_local`,
   `::test_setup_can_pull_prebuilt_images_instead_of_building`,
   `::test_compose_override_for_rootless_docker_and_opt_in_warden`,
@@ -1608,7 +1610,8 @@ commands and test an addon without reading the specs.
     `test_forge_setup.py::test_on_linux_setup_searches_home_games_and_opt`*
   Windows keeps winget for Node for now; the pinned download is meant to
   become the single path on every system once macOS follows (NFR-1.13).
-  *NOT IMPLEMENTED: decided 2026-12-02 (issue #142; user: plan Linux support; Node path
+  *PARTIAL (offline, 2026-12-02: all five points built, PRs #145 to #149; not run
+  on Linux yet). Decided 2026-12-02 (issue #142; user: plan Linux support; Node path
   worked out with Fable, "wir koennen nicht davon ausgehen das jeder nix
   nutzt"). Risk: the pinned Node gets no security updates by itself; a
   version bump is needed for each relevant Node release*
