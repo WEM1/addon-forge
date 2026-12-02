@@ -136,9 +136,10 @@ that an addon uses for it:
 | `body-small` | `GameFontNormalSmall` | Lists, buttons, dense tables |
 | `input` | `ChatFontNormal` | Edit boxes for import and export |
 
-`ASSUMPTION`: the sizes (16, 12, 10, 14) are the stock enUS and deDE client
-defaults. `forge api dump` will record the real font object sizes, and the
-offline layout will use them (DQ-2, REQUIREMENTS.md FR-3.6). Offline layout
+The sizes (16, 12, 10, 14) are the client's own: `Fonts.xml` and
+`FontStyles.xml` in the owner's test copy give them, the same in deDE and enGB
+(read 2026-12-02). `forge api fonts` records every font object's size, and the
+offline layout uses them (DQ-2, REQUIREMENTS.md FR-3.6). Offline layout
 estimates text widths (0.6 em per character, FR-4.7), so text that is close
 to its limit needs a live screenshot.
 
