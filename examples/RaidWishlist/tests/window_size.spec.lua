@@ -89,7 +89,7 @@ test("- / + and /wish scale change the scale; out of range is refused", function
     expect(math.floor(forge.rect("RaidWishlistFrame").width + 0.5)).toBe(350)
     forge.slash("/wish scale 200")
     expect(scale()).toBe(0.7)
-    expect(forge.lastChat()).toContain("/wish scale")
+    expect(forge.english(forge.lastChat())).toContain("/wish scale")
     expect(forge.layoutIssues("RaidWishlistFrame")).toEqual({})
 end)
 

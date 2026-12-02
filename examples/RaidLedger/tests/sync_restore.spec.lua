@@ -13,7 +13,7 @@ test("restored awards keep their numbers and new awards continue after them", fu
     forge.fire("CHAT_MSG_ADDON", "FLLedger",
         "A;Tester-77;Tester;7;2;1281052900;20513;;Bob;given;1;ms;61;1;100;Bob;1;;21:00", "RAID", "Alice")
     expect(forge.saved("RaidLedgerDB").history[1].id).toBe(7)
-    expect(forge.saved("RaidLedgerDB").session).toBe("Tester-77")
+    expect(forge.english(forge.saved("RaidLedgerDB").session)).toBe("Tester-77")
     forge.openLoot({ { id = 20513 } })
     forge.type("RaidLedgerRecipient", "Alice")
     forge.click("RaidLedgerAward")

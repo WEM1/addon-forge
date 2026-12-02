@@ -91,7 +91,7 @@ def make_parser():
 
 def _print_specs(result: dict) -> None:
     for run in result["runs"]:
-        label = run["spec"] or "load smoke"
+        label = (run["spec"] or "load smoke") + (f" [{run['locale']}]" if run.get("locale") else "")
         print(f"{run['status'].upper():7} {label}")
         for error in run["load_errors"] + run["errors"]:
             print("        " + error.replace("\n", "\n        "))

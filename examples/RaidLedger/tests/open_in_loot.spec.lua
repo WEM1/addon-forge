@@ -29,7 +29,7 @@ local function laterTo(name)
     for g = 1, 5 do
         for r = 1, 5 do
             local cell = forge.frame("RaidLedgerMasterLootMember" .. g .. "_" .. r)
-            if cell and cell:IsShown() and cell.fullName == name then return forge.click(cell) end
+            if cell and cell:IsShown() and forge.english(cell.fullName) == name then return forge.click(cell) end
         end
     end
     error("no raid list entry for " .. name)
@@ -50,29 +50,29 @@ test("parked and kept items stay in the loot list as OPEN; DE and bank items do 
     forge.click("RaidLedgerDisenchant")                 -- boots disenchanted by Tester
     forge.advance(0.1)
     forge.closeLoot()
-    expect(db().history[1].state).toBe("disenchanted")
-    expect(db().history[2].state).toBe("bank")
-    expect(db().history[3].state).toBe("parked")
+    expect(forge.english(db().history[1].state)).toBe("disenchanted")
+    expect(forge.english(db().history[2].state)).toBe("bank")
+    expect(forge.english(db().history[3].state)).toBe("parked")
     -- The open items have their own section under the loot.
-    expect(forge.text("RaidLedgerItemRow1")).toBe("OPEN ITEMS (1)")
+    expect(forge.english(forge.text("RaidLedgerItemRow1"))).toBe("OPEN ITEMS (1)")
     expect(forge.text("RaidLedgerItemRow2")).toBe(CREST)
-    expect(status(2)).toBe("with Bob")
+    expect(forge.english(status(2))).toBe("with Bob")
     expect(row(3):IsShown()).toBe(false)               -- not the bank or DE items
-    expect(heading()).toBe("LOOT (0)  |  1 OPEN")
-    expect(forge.findText("Open the master loot window", true)).toBeFalsy()
+    expect(forge.english(heading())).toBe("LOOT (0)  |  1 OPEN")
+    expect(forge.findText(forge.L("Open the master loot window"), true)).toBeFalsy()
 end)
 
 test("an item kept by the master looter without a roll is open too, after the loot items", function()
     forge.openLoot({ { id = 20515 } })
     GiveMasterLoot(1, 1)                                -- from the default menu, no roll
     forge.advance(0.1)
-    expect(db().history[1].state).toBe("held")
+    expect(forge.english(db().history[1].state)).toBe("held")
     forge.openLoot({ { id = 20514 } })                 -- new loot comes first
     expect(forge.text("RaidLedgerItemRow1")).toBe(BOOTS)
-    expect(forge.text("RaidLedgerItemRow2")).toBe("OPEN ITEMS (2)")
+    expect(forge.english(forge.text("RaidLedgerItemRow2"))).toBe("OPEN ITEMS (2)")
     expect(forge.text("RaidLedgerItemRow3")).toBe(CREST)
     expect(forge.text("RaidLedgerItemRow4")).toBe(RING)
-    expect(status(4)).toBe("with Tester")
+    expect(forge.english(status(4))).toBe("with Tester")
     forge.click("RaidLedgerItemRow1")
     forge.click("RaidLedgerDisenchant")
     forge.advance(0.1)
@@ -83,23 +83,23 @@ end)
 test("clicking an open item selects it: ROLL starts its roll, the list stays", function()
     forge.click("RaidLedgerItemRow2")
     expect(forge.text("RaidLedgerItem")).toBe(CREST)
-    expect(forge.text("RaidLedgerRollDetail")).toContain("Bob holds it")
+    expect(forge.english(forge.text("RaidLedgerRollDetail"))).toContain("Bob holds it")
     expect(forge.frame("RaidLedgerStart"):IsEnabled()).toBeTruthy()
     expect(forge.frame("RaidLedgerAward"):IsEnabled()).toBeFalsy()   -- an open item is rolled first
-    expect(heading()).toBe("LOOT (0)  |  2 OPEN")
+    expect(forge.english(heading())).toBe("LOOT (0)  |  2 OPEN")
 end)
 
 test("a later roll lists the item once, as a roll; the award ends its OPEN row", function()
     forge.click("RaidLedgerStart")
     expect(forge.text("RaidLedgerItemRow1")).toBe(CREST)
-    expect(status(1)).toBe("30s LEFT")
-    expect(forge.text("RaidLedgerItemRow2")).toBe("OPEN ITEMS (1)")
+    expect(forge.english(status(1))).toBe("30s LEFT")
+    expect(forge.english(forge.text("RaidLedgerItemRow2"))).toBe("OPEN ITEMS (1)")
     expect(forge.text("RaidLedgerItemRow3")).toBe(RING)
     expect(row(4):IsShown()).toBe(false)
     forge.roll("Alice", 80)
     forge.advance(31, 0.25)
     expect(forge.text("RaidLedgerItemRow2")).toBe(RING)
-    expect(heading()).toBe("LOOT (0)  |  1 OPEN")
+    expect(forge.english(heading())).toBe("LOOT (0)  |  1 OPEN")
     expect(#forge.errors()).toBe(0)
 end)
 
@@ -113,7 +113,7 @@ test("many open items and a long roll both stay readable", function()
         forge.advance(0.1)
     end
     forge.closeLoot()
-    expect(heading()).toBe("LOOT (0)  |  8 OPEN")
+    expect(forge.english(heading())).toBe("LOOT (0)  |  8 OPEN")
     expect(row(9):IsShown()).toBe(true)                -- the heading and all eight open items
     forge.openLoot({ { id = 20514 } })
     forge.click("RaidLedgerItemRow1")

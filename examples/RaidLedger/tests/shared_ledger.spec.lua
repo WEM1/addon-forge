@@ -48,9 +48,9 @@ test("after login the addon asks its group for the shared ledger and the wishlis
     forge.advance(9, 0.25)
     local sent = sentSince(0)
     expect(#sent).toBe(2)
-    expect(sent[1].message).toBe("Q;-;Tester")
-    expect(sent[1].chatType).toBe("RAID")
-    expect(sent[2].message).toBe("WQ;Tester")
+    expect(forge.english(sent[1].message)).toBe("Q;-;Tester")
+    expect(forge.english(sent[1].chatType)).toBe("RAID")
+    expect(forge.english(sent[2].message)).toBe("WQ;Tester")
 end)
 
 test("an award goes to the group as an A line plus its roll log, four messages a second", function()
@@ -62,12 +62,12 @@ test("an award goes to the group as an A line plus its roll log, four messages a
     forge.advance(1, 0.25)
     sent = sentSince(before)
     expect(#sent).toBe(2)
-    expect(sent[1].prefix).toBe("FLLedger")
-    expect(sent[1].chatType).toBe("RAID")
+    expect(forge.english(sent[1].prefix)).toBe("FLLedger")
+    expect(forge.english(sent[1].chatType)).toBe("RAID")
     local session = db().session
-    expect(sent[1].message).toBe(string.format("A;%s;Tester;%d;1;%d;20513;;Bob;manual;1;ms;70;1;100;Bob;2;;%s",
+    expect(forge.english(sent[1].message)).toBe(string.format("A;%s;Tester;%d;1;%d;20513;;Bob;manual;1;ms;70;1;100;Bob;2;;%s",
         session, record.id, record.at, record.time))
-    expect(sent[2].message).toBe(string.format("L;%s;Tester;%d;1;1;Bob,70,1,100,1,,0/Alice,30,1,99,1,,0/Bob,99,1,100,1,r,",
+    expect(forge.english(sent[2].message)).toBe(string.format("L;%s;Tester;%d;1;1;Bob,70,1,100,1,,0/Alice,30,1,99,1,,0/Bob,99,1,100,1,r,",
         session, record.id))
     for _, m in ipairs(sent) do table.insert(captured, m.message) end
 end)
@@ -78,41 +78,41 @@ test("a correction is shared with a higher revision", function()
     forge.advance(0.5, 0.25)
     local sent = sentSince(before)
     expect(#sent).toBe(1)
-    expect(sent[1].message).toContain(";Tester;1;2;")
-    expect(sent[1].message).toContain(";Cara;manual;")
+    expect(forge.english(sent[1].message)).toContain(";Tester;1;2;")
+    expect(forge.english(sent[1].message)).toContain(";Cara;manual;")
     table.insert(captured, sent[1].message)
 end)
 
 test("another raid's ledger is not merged into one with its own awards", function()
     receive("A;Cara-98;Cara;1;1;1281052900;21281;;Bob;given;1;os;12;1;99;Bob;1;;12:01", "Cara")
     expect(#db().history).toBe(1)
-    expect(forge.chat()).toContain("RaidLedger: Cara's ledger holds another raid; it is kept under HISTORY. Yours stays the current raid.")
+    expect(forge.english(forge.chat())).toContain("RaidLedger: Cara's ledger holds another raid; it is kept under HISTORY. Yours stays the current raid.")
 end)
 
 test("an empty ledger follows the master looter's raid and shows its awards", function()
     forge.slash("/ledger newraid confirm")
     receive("A;Alice-99;Alice;5;1;1281052900;21281;15209;Bob;given;1;os;12;1;99;Bob;2;;12:01")
     receive("L;Alice-99;Alice;5;1;1;Bob,12,1,99,1,,0/Dora,80,1,1000,1,x,")
-    expect(db().session).toBe("Alice-99")
+    expect(forge.english(db().session)).toBe("Alice-99")
     local record = db().history[1]
-    expect(record.origin).toBe("Alice")
+    expect(forge.english(record.origin)).toBe("Alice")
     expect(record.item).toBe(TOME)
-    expect(record.recipient).toBe("Bob")
-    expect(record.spec).toBe("os")
+    expect(forge.english(record.recipient)).toBe("Bob")
+    expect(forge.english(record.spec)).toBe("os")
     expect(record.npc).toBe(15209)
-    expect(record.rollLog[1].kind).toBe("os")
+    expect(forge.english(record.rollLog[1].kind)).toBe("os")
     expect(record.rollLog[2].note).toBe("1-1000")
     forge.click("RaidLedgerTabButtonAwards")
     expect(forge.findText("#5  12:01  " .. TOME)).toBeTruthy()
-    expect(forge.text(forge.frame("RaidLedgerAwardLine1").columns[2])).toBe("Bob")
+    expect(forge.english(forge.text(forge.frame("RaidLedgerAwardLine1").columns[2]))).toBe("Bob")
     forge.click("RaidLedgerTabButtonLoot")
 end)
 
 test("older revisions are ignored, newer ones update", function()
     receive("A;Alice-99;Alice;5;1;1281052900;21281;15209;Eve;given;1;os;12;1;99;Bob;2;;12:01")
-    expect(db().history[1].recipient).toBe("Bob")
+    expect(forge.english(db().history[1].recipient)).toBe("Bob")
     receive("A;Alice-99;Alice;5;3;1281052900;21281;15209;Dora;manual;1;os;12;1;99;Bob;2;;12:01")
-    expect(db().history[1].recipient).toBe("Dora")
+    expect(forge.english(db().history[1].recipient)).toBe("Dora")
     expect(db().history[1].rev).toBe(3)
 end)
 
@@ -130,8 +130,8 @@ test("an officer's correction of the master looter's award goes back with the sa
     forge.slash("/ledger set 5 Bob")
     forge.advance(0.5, 0.25)
     local sent = sentSince(before)
-    expect(sent[1].message).toContain("A;Alice-99;Alice;5;4;")
-    expect(sent[1].message).toContain(";Bob;manual;")
+    expect(forge.english(sent[1].message)).toContain("A;Alice-99;Alice;5;4;")
+    expect(forge.english(sent[1].message)).toContain(";Bob;manual;")
 end)
 
 test("a sync request is answered with our own awards and the asker's", function()
@@ -149,7 +149,7 @@ test("a sync request is answered with our own awards and the asker's", function(
         if string.sub(m.message, 1, 2) == "A;" then table.insert(origins, string.match(m.message, "^A;[^;]*;([^;]*)")) end
     end
     table.sort(origins)
-    expect(origins).toEqual({ "Alice", "Tester" })
+    expect(forge.english(origins)).toEqual({ "Alice", "Tester" })
 end)
 
 test("a master looter who lost the ledger gets it back from the group", function()
@@ -157,11 +157,11 @@ test("a master looter who lost the ledger gets it back from the group", function
     expect(#db().history).toBe(0)
     forge.slash("/ledger sync")
     forge.advance(0.5, 0.25)
-    expect(forge.addonMessages()[#forge.addonMessages()].message).toBe("Q;-;Tester")
+    expect(forge.english(forge.addonMessages()[#forge.addonMessages()].message)).toBe("Q;-;Tester")
     for _, message in ipairs(captured) do receive(message, "Alice") end
     local record = db().history[1]
-    expect(record.origin).toBe("Tester")
-    expect(record.recipient).toBe("Cara")
+    expect(forge.english(record.origin)).toBe("Tester")
+    expect(forge.english(record.recipient)).toBe("Cara")
     expect(#record.rollLog).toBe(3)
     expect(db().nextID >= record.id).toBe(true)
     local again = award(21281, { { "Bob", 10 } })
@@ -189,7 +189,7 @@ test("a roll start goes to the group first, and a tie-break names the tied playe
         if string.sub(m.message, 1, 2) == "S;" and string.find(m.message, ";15;2;", 1, true) then tie = m.message end
     end
     expect(tie).toBeTruthy()
-    expect(string.match(tie, ";2;(.*)$")).toBe("Alice,Cara")
+    expect(forge.english(string.match(tie, ";2;(.*)$"))).toBe("Alice,Cara")
     forge.closeLoot()
 end)
 
@@ -199,7 +199,7 @@ end)
 local function warnings()
     local n = 0
     for _, line in ipairs(forge.chat()) do
-        if string.find(line, "Alice's ledger holds another raid", 1, true) then n = n + 1 end
+        if string.find(forge.english(line), "Alice's ledger holds another raid", 1, true) then n = n + 1 end
     end
     return n
 end
@@ -228,8 +228,8 @@ test("FR-RL-022 a sync explains another raid every time and offers to switch", f
     receive(MONDAY)                                  -- one question per sync and raid
     expect(warnings()).toBe(base + 2)
     expect(#forge.popups()).toBe(popups + 1)
-    expect(lastPopup().which).toBe("RAIDLEDGER_FOLLOW_RAID")
-    expect(lastPopup().text1).toBe("Alice")
+    expect(forge.english(lastPopup().which)).toBe("RAIDLEDGER_FOLLOW_RAID")
+    expect(forge.english(lastPopup().text1)).toBe("Alice")
     expect(#db().history).toBe(1)                    -- NO (or no answer) keeps our raid current
 
     if not RaidLedgerFrame:IsShown() then forge.slash("/ledger") end
@@ -242,7 +242,7 @@ test("FR-RL-022 a sync explains another raid every time and offers to switch", f
     local before = #forge.addonMessages()
     local ours = db().session
     StaticPopupDialogs["RAIDLEDGER_FOLLOW_RAID"].OnAccept(nil, lastPopup().data)
-    expect(db().session).toBe("Alice-77")
+    expect(forge.english(db().session)).toBe("Alice-77")
     expect(db().raids[1].session).toBe(ours)          -- ours is kept under HISTORY
     expect(#db().raids[1].history).toBe(1)
     forge.advance(0.5, 0.25)
@@ -253,6 +253,6 @@ test("FR-RL-022 a sync explains another raid every time and offers to switch", f
     expect(asked).toBe(true)
     receive(MONDAY)
     expect(#db().history).toBe(1)
-    expect(db().history[1].origin).toBe("Alice")
-    expect(db().history[1].recipient).toBe("Bob")
+    expect(forge.english(db().history[1].origin)).toBe("Alice")
+    expect(forge.english(db().history[1].recipient)).toBe("Bob")
 end)

@@ -189,7 +189,8 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   through the `forge` table (events, time, slash commands, clicks, hardware
   clicks, typing, units, party, raid, items, loot, rolls, combat, chat, addon
   messages, bags, guild, calendar, trade, tooltips, popups, SavedVariables,
-  `/reload`, stubs) and assert with `expect()` matchers.
+  `/reload`, stubs, the addon's translations: `forge.L`, `forge.english`,
+  `forge.ns`) and assert with `expect()` matchers.
   *IMPLEMENTED: `headless/wow.lua`; `README.md` (harness API);
   `test_offline.py::test_forge_loot_ledger_reference_addon_passes_all_specs`*
 - **FR-4.4** The emulation MUST follow the audited 12340 client behaviour:
@@ -264,9 +265,27 @@ handling, sandbox limits, loopback-only binding, input validation) are in
 - **FR-4.12** `forge spec` MUST run every spec file once in a deDE and once in
   an enUS world, and a spec passes only when it passes in both. Specs MUST NOT
   assert exact locale-specific words; they compare against the addon's own
-  text keys or the client's GlobalStrings.
-  *NOT IMPLEMENTED: decided 2026-10-21 (second question pass); existing RaidLedger and RaidWishlist specs that
-  assert German words need rewriting*
+  text keys or the client's GlobalStrings. A spec file that pins its locale
+  with `forge.locale("deDE")` (or `"enUS"`) tests that translation and runs
+  once, in that world. The German world answers `GetLocale()` with `deDE` and
+  gives the emulation's own client texts (roll results, group and trade
+  errors, ...) as the deDE client's GlobalStrings. Specs compare through
+  `forge.english(shown)` (what the addon showed, read back in English through
+  its own `ns.L` table, also for parts of a message) and `forge.L(text)` (an
+  English text in this world's language); `forge.findText`/`clickText` also
+  find a text by its English wording.
+  *IMPLEMENTED (2026-12-01): `headless.run_specs`, `spec_locales`,
+  `CLIENT_STRINGS` (read once from the test copy's `locale-deDE.MPQ`;
+  `CALENDAR_ERROR_PLAYER_NOT_FOUND` has no deDE entry there and stays
+  English); `headless/wow.lua` `forge.L`, `forge.english`, `forge.ns`;
+  `test_offline.py::test_every_spec_runs_in_english_and_german_and_compares_through_the_addons_texts`;
+  `tests/emulation/ClientFidelity/tests/locale_deDE.spec.lua`. RaidLedger
+  (678 runs) and RaidWishlist (195) pass in both worlds after rewriting their
+  specs to compare in English; where one German word stands for two English
+  ones ("SPIELER": TALLY and PLAYER; "zählt nicht"), a spec compares forward
+  with `forge.L`. `boss_names.spec.lua` and RaidWishlist's
+  `catalogue.spec.lua` pin enUS: their deDE twins test the German names.
+  Decided 2026-10-21 (second question pass)*
 - **FR-4.11** The offline emulator MUST refuse to load addon or spec files
   that hold precompiled Lua bytecode, and report a load error.
   *IMPLEMENTED (2026-12-01): `headless/wow.lua` (`loadSource` for addon and spec
@@ -1117,8 +1136,9 @@ commands and test an addon without reading the specs.
   *IMPLEMENTED: `tests/`; user's git habit (verified in a clean worktree)*
 - **NFR-1.9** Forge's checks and specs MUST keep addons working in German
   (deDE) and English (enUS) clients (FR-4.12).
-  *PARTIAL: decided 2026-10-20. deDE is verified live on Windows, enUS live on
-  Linux (PR #14); FR-4.12 is NOT IMPLEMENTED*
+  *IMPLEMENTED offline (2026-12-01): every spec runs in both worlds (FR-4.12).
+  Live: deDE is the browser backend's locale on the owner's machine; enUS was
+  verified live only on the removed Linux client (PR #14)*
 - **NFR-1.10** Each addon MAY choose its own look. Forge enforces only
   readability: no overlapping or overflowing UI, full 25-raider data, and long
   German names that fit.

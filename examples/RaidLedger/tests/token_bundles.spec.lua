@@ -14,7 +14,7 @@ local function db() return forge.saved("RaidLedgerDB") end
 
 local function raidSaid(text)
     for _, m in ipairs(forge.sent()) do
-        if m.message == text then return true end
+        if forge.english(m.message) == text then return true end
     end
     return false
 end
@@ -53,36 +53,36 @@ test("one roll: the best three win a token each, announced together", function()
     tokenRoll(3, { { "Alice", 90 }, { "Bob", 80 }, { "Cara", 70 }, { "Dora", 60 } })
     expect(raidSaid("[Loot] 3x " .. TOKEN .. " - /rnd now! 30 seconds. /rnd 100 main spec (enhanced: 1+X to 100+X, X up to 50), /rnd 99 off spec.")).toBe(true)
     expect(raidSaid("[Loot] 3x " .. TOKEN .. " won by Alice (90), Bob (80), Cara (70).")).toBe(true)
-    expect(forge.text(forge.frame("RaidLedgerRecipient"))).toBe("Alice")
-    expect(forge.findText("WINNERS: Alice, Bob, Cara", true)).toBeTruthy()
+    expect(forge.english(forge.text(forge.frame("RaidLedgerRecipient")))).toBe("Alice")
+    expect(forge.findText(forge.L("WINNERS: Alice, Bob, Cara"), true)).toBeTruthy()
     -- Every winner's roll is marked in the roll list, not only the first.
-    expect(forge.findText("Bob  MS  - won")).toBeTruthy()
-    expect(forge.findText("Cara  MS  - won")).toBeTruthy()
-    expect(forge.findText("Dora  MS")).toBeTruthy()
+    expect(forge.findText(forge.L("Bob  MS  - won"))).toBeTruthy()
+    expect(forge.findText(forge.L("Cara  MS  - won"))).toBeTruthy()
+    expect(forge.findText(forge.L("Dora  MS"))).toBeTruthy()
 end)
 
 test("each handout gives one copy; the next winner is picked for the next", function()
     forge.click("RaidLedgerAward")
     forge.advance(0.5, 0.25)
-    expect(db().history[1].recipient).toBe("Alice")
-    expect(db().history[1].spec).toBe("ms")
+    expect(forge.english(db().history[1].recipient)).toBe("Alice")
+    expect(forge.english(db().history[1].spec)).toBe("ms")
     expect(db().history[1].token).toBe(true)
     expect(forge.findText("2x " .. TOKEN)).toBeTruthy()
-    expect(forge.text(forge.frame("RaidLedgerRecipient"))).toBe("Bob")
+    expect(forge.english(forge.text(forge.frame("RaidLedgerRecipient")))).toBe("Bob")
     forge.click("RaidLedgerAward")
     forge.advance(0.5, 0.25)
-    expect(db().history[1].recipient).toBe("Bob")
-    expect(forge.text(forge.frame("RaidLedgerRecipient"))).toBe("Cara")
+    expect(forge.english(db().history[1].recipient)).toBe("Bob")
+    expect(forge.english(forge.text(forge.frame("RaidLedgerRecipient")))).toBe("Cara")
     forge.click("RaidLedgerAward")
     forge.advance(0.5, 0.25)
-    expect(db().history[1].recipient).toBe("Cara")
+    expect(forge.english(db().history[1].recipient)).toBe("Cara")
     expect(db().history[1].roll).toBe(70)
     for i = 1, 10 do                                     -- all three handed out
         local row = forge.frame("RaidLedgerItemRow" .. i)
         if row and row:IsShown() then expect(string.find(forge.text(row) or "", TOKEN, 1, true)).toBeNil() end
     end
-    expect(db().history[1].rollLog[1].name).toBe("Alice")   -- the log of the decision
-    expect(db().history[1].rollLog[3].name).toBe("Cara")
+    expect(forge.english(db().history[1].rollLog[1].name)).toBe("Alice")   -- the log of the decision
+    expect(forge.english(db().history[1].rollLog[3].name)).toBe("Cara")
     local given = {}
     for _, award in ipairs(forge.awards()) do table.insert(given, award.slot) end
     expect(given).toEqual({ 1, 2, 3 })
@@ -92,8 +92,8 @@ end)
 test("the token tally counts each winner once", function()
     forge.slash("/ledger tally")
     local text = table.concat(forge.chat(), "\n")
-    expect(text).toContain("Alice: 1 main spec, 0 off spec (tokens)")
-    expect(text).toContain("Cara: 1 main spec, 0 off spec (tokens)")
+    expect(forge.english(text)).toContain("Alice: 1 main spec, 0 off spec (tokens)")
+    expect(forge.english(text)).toContain("Cara: 1 main spec, 0 off spec (tokens)")
 end)
 
 test("a tie for the last copy is broken; ties above it do not matter", function()

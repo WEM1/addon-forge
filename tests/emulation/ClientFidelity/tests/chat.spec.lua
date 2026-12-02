@@ -1,3 +1,5 @@
+-- The English client texts on purpose (FR-4.12); locale_deDE.spec.lua checks the German ones.
+before_load(function() forge.locale("enUS") end)
 -- Chat (client SendChatEvent, Script_SendChatMessage, ChatParserParseText,
 -- Script_RandomRoll).
 local function listen(event)

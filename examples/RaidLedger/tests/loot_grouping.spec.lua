@@ -39,7 +39,7 @@ local function rows()
 end
 
 local function indexOf(list, text)
-    for i, value in ipairs(list) do if value == text then return i end end
+    for i, value in ipairs(list) do if forge.english(value) == text then return i end end
 end
 
 local function loot(guid, name, items)
@@ -60,7 +60,7 @@ test("FR-RL-043 BEUTE is not grouped by default", function()
     local texts = rows()
     expect(indexOf(texts, "Lord Marrowgar (2)")).toBeNil()
     expect(indexOf(texts, "OPEN ITEMS (3)")).toBeTruthy()
-    expect(indexOf(texts, "2x " .. TOKEN)).toBe(indexOf(texts, "OPEN ITEMS (3)") + 1)
+    expect(forge.english(indexOf(texts, "2x " .. TOKEN))).toBe(indexOf(texts, "OPEN ITEMS (3)") + 1)
 end)
 
 test("FR-RL-043 with the grouping on, drops and open items are listed per boss", function()
@@ -77,11 +77,11 @@ test("FR-RL-043 with the grouping on, drops and open items are listed per boss",
     expect(math.max(crest, tome)).toBe(marrowgar + 2)
     expect(boots).toBe(rotface + 1)
     -- Open items: the token bundle stays whole, under the boss of its first copy.
-    expect(t[openHead + 1]).toBe("Lord Marrowgar (1)")
+    expect(forge.english(t[openHead + 1])).toBe("Lord Marrowgar (1)")
     expect(t[openHead + 2]).toBe("2x " .. TOKEN)
-    expect(t[openHead + 3]).toBe("Rotface (1)")
+    expect(forge.english(t[openHead + 3])).toBe("Rotface (1)")
     expect(t[openHead + 4]).toBe(RING)
-    expect(forge.findText("LOOT (3)  |  3 OPEN")).toBeTruthy()   -- the heading still counts items
+    expect(forge.findText(forge.L("LOOT (3)  |  3 OPEN"))).toBeTruthy()   -- the heading still counts items
 end)
 
 test("FR-RL-043 a boss heading is no item; items under it still work", function()

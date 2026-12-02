@@ -31,6 +31,40 @@ HARNESS = Path(__file__).with_name("wow.lua")
 FONTS_PATH = Path(__file__).resolve().parents[3] / "wow" / "api" / "fonts.json"
 MEMORY_LIMIT = 256 * 1024 * 1024
 
+# FR-4.12: every spec file runs in an English and a German world, unless it pins its own locale with
+# forge.locale(...). The German world gets the deDE client's own text for the GlobalStrings the
+# emulation itself produces (read once from the test copy's locale-deDE archives,
+# Interface\FrameXML\GlobalStrings.lua, 2026-12-01). CALENDAR_ERROR_PLAYER_NOT_FOUND has no deDE
+# entry there and keeps its English text.
+LOCALES = ("enUS", "deDE")
+PINNED_LOCALE = re.compile(rb"forge\.locale\s*\(\s*[\"']([a-z]{2}[A-Z]{2})[\"']")
+CLIENT_STRINGS = {"deDE": {
+    "RANDOM_ROLL_RESULT": "%1$s w\u00fcrfelt. Ergebnis: %2$d (%3$d-%4$d)",
+    "OKAY": "OK", "CANCEL": "Abbrechen", "YES": "Ja", "NO": "Nein", "ACCEPT": "Annehmen",
+    "DECLINE": "Ablehnen", "CLOSE": "Schlie\u00dfen", "NONE": "Nichts",
+    "LOOT_ITEM": "%s bekommt Beute: %s.", "LOOT_ITEM_SELF": "Ihr erhaltet Beute: %s.",
+    "ERR_TRADE_COMPLETE": "Handel abgeschlossen.", "ERR_TRADE_CANCELLED": "Handel abgebrochen.",
+    "ITEM_BIND_ON_EQUIP": "Wird beim Anlegen gebunden", "ITEM_BIND_ON_PICKUP": "Wird beim Aufheben gebunden",
+    "ITEM_SOULBOUND": "Seelengebunden", "PLAYER_OFFLINE": "Offline",
+    "RETRIEVING_ITEM_INFO": "Frage Gegenstandsinformationen ab",
+    "ERR_NOT_IN_GROUP": "Ihr seid in keiner Gruppe.",
+    "ERR_NOT_IN_RAID": "Ihr befindet Euch nicht in einem Schlachtzug.",
+    "ERR_INVITE_PLAYER_S": "Ihr habt %s eingeladen, sich Eurer Gruppe anzuschlie\u00dfen.",
+    "ERR_JOINED_GROUP_S": "%s schlie\u00dft sich der Gruppe an.",
+    "ERR_RAID_MEMBER_ADDED_S": "%s hat sich dem Schlachtzug angeschlossen.",
+    "ERR_DECLINE_GROUP_S": "%s lehnt Eure Einladung in die Gruppe ab.",
+    "ERR_ALREADY_IN_GROUP_S": "%s geh\u00f6rt bereits zu einer Gruppe.",
+    "LOOT_ROLL_WON": "%s gewinnt: %s", "LOOT_ROLL_YOU_WON": "Ihr gewinnt: %s",
+    "TARGET_TOKEN_NOT_FOUND": "<kein Ziel>", "FOCUS_TOKEN_NOT_FOUND": "<kein Fokus>",
+    "CALENDAR_ERROR_INVITE_THROTTLED": "Die Anzahl der Einladungen, die Ihr verschicken k\u00f6nnt, ist beschr\u00e4nkt. "
+                                       "Bitte wartet, bevor Ihr eine weitere Einladung verschicken.",
+    "CALENDAR_ERROR_EVENT_THROTTLED": "Die Geschwindigkeit, mit der Ereignisse erstellt werden k\u00f6nnen, ist begrenzt. "
+                                      "Bitte wartet, bevor Ihr ein weiteres Ereignis erstellt.",
+    "CALENDAR_ERROR_INVITES_EXCEEDED": "Ihr k\u00f6nnt f\u00fcr dieses Ereignis nicht mehr als %d Spieler einladen.",
+    "CALENDAR_ERROR_ALREADY_INVITED_TO_EVENT_S": "%s wurde bereits eingeladen.",
+    "CALENDAR_ERROR_INTERNAL": "Interner Kalenderfehler.",
+}}
+
 
 def _b(value):
     if isinstance(value, str):
@@ -184,7 +218,8 @@ def _save_sketches(raw: dict, addon_dir: Path) -> list[str]:
     return paths
 
 
-def run_addon(addon_dir: Path, spec: Path | None = None, *, budget: int = 20_000_000) -> dict:
+def run_addon(addon_dir: Path, spec: Path | None = None, *, budget: int = 20_000_000,
+              locale: str = "enUS") -> dict:
     """Load the addon (and optionally one spec file) in a fresh headless world."""
     import lupa.lua51 as lua51
 
@@ -201,7 +236,8 @@ def run_addon(addon_dir: Path, spec: Path | None = None, *, budget: int = 20_000
         raise RuntimeError(f"Harness failed to compile: {loader[1]!r}")
     harness = loader()
     harness.budget = budget
-    config = {"addonName": addon_dir.name, "metadata": _metadata(toc.path),
+    config = {"addonName": addon_dir.name, "metadata": _metadata(toc.path), "locale": locale,
+              "strings": CLIENT_STRINGS.get(locale, {}),
                "savedVariables": toc.saved_variables,
                "modernEvents": {name: True for name in wowapi.MODERN_EVENTS}}
     from ..client_fonts import load as load_fonts
@@ -239,7 +275,7 @@ def run_addon(addon_dir: Path, spec: Path | None = None, *, budget: int = 20_000
     failed = (load_errors or errors or any(t.get("status") != "passed" for t in tests)
               or any(n["severity"] == "error" for n in notes))
     return {"status": "failed" if failed else "passed",
-            "spec": spec_name.decode() if spec_name else None,
+            "spec": spec_name.decode() if spec_name else None, "locale": locale,
             "load_errors": load_errors, "errors": errors, "tests": tests, "diagnostics": notes,
             "chat": _listify(raw.get("chat"))[-30:], "sent": _listify(raw.get("sent"))[-30:],
             "sketches": _save_sketches(raw, addon_dir)}
@@ -249,14 +285,23 @@ def spec_files(addon_dir: Path) -> list[Path]:
     return sorted((addon_dir / "tests").glob("*.spec.lua")) if (addon_dir / "tests").is_dir() else []
 
 
+def spec_locales(spec: Path) -> tuple[str, ...]:
+    """The worlds a spec file runs in (FR-4.12): the one its forge.locale(...) names, else English and
+    German."""
+    pinned = PINNED_LOCALE.search(spec.read_bytes())
+    return (pinned.group(1).decode(),) if pinned else LOCALES
+
+
 def run_specs(addon_dir: Path) -> dict:
-    """Load smoke plus every spec file. Each spec runs in its own fresh world."""
+    """Load smoke plus every spec file, in an English and a German world (FR-4.12). Each run gets a
+    fresh world; a spec passes only when it passes in every world it runs in."""
     addon_dir = addon_dir.resolve()
-    runs = [run_addon(addon_dir)]
-    runs += [run_addon(addon_dir, spec) for spec in spec_files(addon_dir)]
+    runs = [run_addon(addon_dir, locale=locale) for locale in LOCALES]
+    runs += [run_addon(addon_dir, spec, locale=locale)
+             for spec in spec_files(addon_dir) for locale in spec_locales(spec)]
     tests = sum(len(r["tests"]) for r in runs)
     passed = sum(1 for r in runs for t in r["tests"] if t.get("status") == "passed")
     return {"status": "passed" if all(r["status"] == "passed" for r in runs) else "failed",
-            "addon": addon_dir.name, "specs": len(runs) - 1, "tests": tests, "passed": passed,
+            "addon": addon_dir.name, "specs": len(spec_files(addon_dir)), "tests": tests, "passed": passed,
             "runs": runs,
             "note": "Offline emulation: fast feedback, not proof of in-client behaviour."}

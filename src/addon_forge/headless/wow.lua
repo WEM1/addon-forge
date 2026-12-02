@@ -1819,14 +1819,26 @@ end
 function forge.blocked() return W.blocked end
 function forge.protectedCalls() return W.protectedCalls end
 -- Find a visible region whose text equals `text` (or contains it with plain=true).
+-- In a world that is not English a text is also found by its English wording: what it shows, read
+-- back through the addon's translations (forge.english, FR-4.12).
 function forge.findText(text, contains)
-    for _, obj in ipairs(W.objects) do
-        local s = state[obj]
-        local value = (s.type == "FontString" or s.type == "EditBox") and s.text
-            or (s.fontString and state[s.fontString].text)
-        if type(value) == "string" and (value == text or (contains and sfind(value, text, 1, true)))
-            and obj:IsVisible() then
-            return obj
+    local function match(value, wanted)
+        return value == wanted or (contains and sfind(value, wanted, 1, true))
+    end
+    local english = W.locale == "enUS" or W.locale == "enGB"
+    -- 1: as given; 2: translated forward (one German text can stand for two English ones, so this
+    -- comes first); 3: what is shown, read back in English (finds parts of a message too).
+    local local_text = not english and type(text) == "string" and forge.L(text) or nil
+    for pass = 1, english and 1 or 3 do
+        for _, obj in ipairs(W.objects) do
+            local s = state[obj]
+            local value = (s.type == "FontString" or s.type == "EditBox") and s.text
+                or (s.fontString and state[s.fontString].text)
+            if type(value) == "string" and obj:IsVisible()
+                and (pass == 1 and match(value, text) or pass == 2 and local_text ~= text and match(value, local_text)
+                     or pass == 3 and match(forge.english(value), text)) then
+                return obj
+            end
         end
     end
     return nil
@@ -2174,6 +2186,122 @@ function forge.locale(locale, strings)
     W.locale = locale
     for k, v in pairs(strings or {}) do W.strings[k] = v; rawset(W.env, k, v) end
 end
+-- The addon's private table: what each of its files receives as `local name, ns = ...`.
+function forge.ns() return W.ns end
+
+-- forge.L(text): an English text as the addon shows it in this world's locale (FR-4.12). It reads
+-- the addon's own translations, `ns.L`, keyed by the English wording (the usual addon pattern:
+-- a missing key shows the key). Whole texts, formatted ones ("roll timer: %d seconds") and texts
+-- inside a longer message ("RaidLedger: " .. L[...]) are translated; anything else stays as it is.
+local function magic(s) return (sgsub(s, "[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")) end
+local function keyPattern(key)
+    local out, i = {}, 1
+    while i <= #key do
+        local c = ssub(key, i, i)
+        if c == "%" then
+            local spec = smatch(key, "^%%[%-%d%.]*[sdif%%]", i)
+            -- A %s at the very end takes the rest (a lazy one there would take nothing).
+            local last = spec and i + #spec > #key
+            if spec == "%%" then tinsert(out, "%%") elseif spec and smatch(spec, "s$") then
+                tinsert(out, last and "(.*)" or "(.-)")
+            elseif spec then tinsert(out, "(%-?[%d%.]+)") else tinsert(out, "%%") end
+            i = i + (spec and #spec or 1)
+        else
+            tinsert(out, magic(c)); i = i + 1
+        end
+    end
+    local p = tconcat(out)
+    -- Word boundaries only around literal letters, never around a %s or %d at either end.
+    if smatch(key, "^%w") then p = "%f[%w_]" .. p end
+    if smatch(key, "%w$") and not smatch(key, "%%[%-%d%.]*[sdif]$") then p = p .. "%f[^%w_]" end
+    return p
+end
+-- The addon's translations as (from, to, pattern) entries, longest first: "L" goes from the English
+-- key to this world's text, "english" back.
+local function translations(direction)
+    local L = W.ns and W.ns.L
+    if type(L) ~= "table" then return nil end
+    W.translations = W.translations or {}
+    if not W.translations[direction] then
+        local list = {}
+        for key, value in pairs(L) do
+            if type(key) == "string" and type(value) == "string" and key ~= value and #key > 1 and #value > 1 then
+                local from, to = key, value
+                if direction == "english" then from, to = value, key end
+                -- The longest fixed piece: a plain search for it skips most entries cheaply.
+                local anchor = ""
+                for piece in string.gmatch(sgsub(from, "%%[%-%d%.]*[sdif%%]", "\0"), "[^%z]+") do
+                    if #piece > #anchor then anchor = piece end
+                end
+                if #anchor >= 2 then
+                    tinsert(list, { from = from, to = to, pattern = keyPattern(from), anchor = anchor })
+                end
+            end
+        end
+        table.sort(list, function(a, b) return #a.from > #b.from end)
+        W.translations[direction] = list
+    end
+    return W.translations[direction]
+end
+
+local function translate(text, direction, depth)
+    depth = depth or 0
+    local list = translations(direction)
+    if type(text) == "table" then
+        local out = {}
+        for k, v in pairs(text) do out[k] = translate(v, direction) end
+        return out
+    end
+    if type(text) ~= "string" or not list or #list == 0 then return text end
+    -- Translate the longest texts first; finished parts become placeholders so a shorter one never
+    -- translates inside an already translated text. Escape codes (colors, links) are kept as they
+    -- are and count as word boundaries.
+    local done = {}
+    local function keep(code) tinsert(done, code); return "\1" .. #done .. "\2" end
+    text = sgsub(text, "|c%x%x%x%x%x%x%x%x", keep)
+    text = sgsub(text, "|H[^|]*|h", keep)
+    text = sgsub(text, "|[hr]", keep)
+    -- A translated part can hold kept escape codes, so restore until none is left.
+    local function restore(s)
+        local n = 1
+        while n > 0 do   -- stops too when a capture cut a placeholder in half
+            s, n = sgsub(s, "\1(%d+)\2", function(i) return done[tonumber(i)] end)
+        end
+        return s
+    end
+    for _, t in ipairs(list) do
+        if sfind(text, t.anchor, 1, true) and sfind(text, t.pattern) then
+            text = sgsub(text, t.pattern, function(...)
+                -- The filled-in parts (%s) are texts of their own: translate them too.
+                local parts = { ... }
+                for i, part in ipairs(parts) do
+                    if type(part) == "string" and part ~= "" then
+                        parts[i] = depth < 4 and translate(restore(part), direction, depth + 1) or restore(part)
+                    end
+                end
+                local ok, out = pcall(string.format, t.to, unpack(parts))
+                tinsert(done, ok and out or t.to)
+                return "\1" .. #done .. "\2"
+            end)
+        end
+    end
+    return restore(text)
+end
+
+local function cached(text, direction)
+    if type(text) ~= "string" then return translate(text, direction) end
+    W.translated = W.translated or { L = {}, english = {} }
+    local seen = W.translated[direction][text]
+    if seen == nil then
+        seen = translate(text, direction)
+        W.translated[direction][text] = seen
+    end
+    return seen
+end
+function forge.L(text) return cached(text, "L") end
+-- forge.english(shown): what the addon showed, back in English (strings, or tables of strings), so a
+-- spec can compare in English in every world, also with toContain on a part of a message.
+function forge.english(shown) return cached(shown, "english") end
 function forge.saved(name)
     if name then return rawget(W.env, name) end
     local out = {}
@@ -2234,6 +2362,7 @@ local function loadAddon(saved, reloaded)
     local E = newWorld(config, saved)
     W.reloaded = reloaded
     local ns = {}
+    W.ns = ns   -- the addon's private table (the `...` of each file), for forge.ns() and forge.L()
     for _, hook in ipairs(hooks) do
         local ok, err = budgeted(hook)
         if not ok then tinsert(report.load_errors, "before_load: " .. tostring(err)) end
