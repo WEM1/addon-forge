@@ -49,8 +49,26 @@ MOD_ALE_REPO = "https://github.com/azerothcore/mod-ale.git"
 MOD_ALE_COMMIT = "84b85cc55980dbf67d596f3d5cb34ded10c59102"
 # mod-ale falls back to Lua 5.2 without this; fixtures are written for server Lua 5.1.
 LUA51_OPTION = "-DLUA_VERSION=lua51"
-# The only image pulled from a registry; the AzerothCore images are built locally from the pinned commit.
 DATABASE_IMAGE = "mysql@sha256:d2c60b1b225c6d7845f0abdb596fc35c2d4122bcad6ec219588035a118f75d93"
+# The realm images GitHub's CI built from the pins above (FR-11.14, run 46925835614 on 2026-12-02).
+# New pins need new digests: test_realm_images checks that this tag is the pins' tag.
+REALM_IMAGE_REGISTRY = "ghcr.io/robinschweitz"
+REALM_IMAGE_TAG = "ac-ac4be30faa98-ale-84b85cc55980"
+REALM_IMAGE_DIGESTS = {
+    "worldserver": "sha256:25476ee7327205a4a0d8b49c269f1d885fd1209418c797644c02b95ffddd7eeb",
+    "authserver": "sha256:6f44d9d98d8af56e77d609edfa37704045b7c308cd9f1f8009eac1e80ef5de94",
+    "db-import": "sha256:da55f8e2961912f8c3e2ce010890239b2e7b78ffd5b2b50eb18fc7ca4534e2bd",
+    "client-data": "sha256:170ddaba6d83cb25d6afc8e8de8744ea79f506930d66474dd857f6f60a06586b",
+}
+# The compose services that run these images (ac-tools and ac-dev-server are not started by Forge).
+REALM_SERVICES = {"ac-worldserver": "worldserver", "ac-authserver": "authserver",
+                  "ac-db-import": "db-import", "ac-client-data-init": "client-data"}
+
+
+def realm_image(target: str) -> str:
+    """A prebuilt realm image by its recorded digest."""
+    return f"{REALM_IMAGE_REGISTRY}/forge-realm-{target}@{REALM_IMAGE_DIGESTS[target]}"
+
 
 LUA51_MARK = "# Addon Forge: mod-ale on Lua 5.1 (REQUIREMENTS.md NFR-1.12)"
 DATABASE_MARK = "# Addon Forge: database image pinned by digest (SECURITY.md SC-023)"
@@ -76,6 +94,11 @@ PIN_BLOCKS = (
     ("ac-database", DATABASE_MARK, f"    {DATABASE_MARK}\n    image: {DATABASE_IMAGE}\n",
      ("image:",), f"image {DATABASE_IMAGE}"),
 )
+PREBUILT_MARK = "# Addon Forge: prebuilt realm image pinned by digest (FR-11.14)"
+PREBUILT_BLOCKS = tuple(
+    (service, PREBUILT_MARK, f"    {PREBUILT_MARK}\n    image: {realm_image(target)}\n", ("image:",),
+     f"{service} image {realm_image(target)}")
+    for service, target in REALM_SERVICES.items())
 
 
 def _read_override(realm: Path) -> tuple[str, str, list[str]]:
@@ -167,6 +190,12 @@ def pin_realm(realm: Path) -> None:
     """Write Forge's pins into the realm's compose override: no SOAP port, the database image by digest,
     and the worldserver with mod-ale on Lua 5.1 (NFR-1.12, SC-023, SC-024)."""
     for what in _apply(realm, PIN_BLOCKS):
+        print(f"Added to {OVERRIDE}: {what}")
+
+
+def use_prebuilt_images(realm: Path) -> None:
+    """Point the realm's services at the CI-built images by digest, so setup pulls instead of building."""
+    for what in _apply(realm, PREBUILT_BLOCKS):
         print(f"Added to {OVERRIDE}: {what}")
 
 
@@ -533,6 +562,11 @@ def check_compose(realm: Path) -> None:
         raise RuntimeError("Docker environment overrides configured database password")
     for name, service in services.items():
         image = str(service.get("image", ""))
+        target = REALM_SERVICES.get(name)
+        if target and image.startswith(f"{REALM_IMAGE_REGISTRY}/forge-realm-") and image != realm_image(target):
+            raise RuntimeError(
+                f"{name} uses {image}, not the realm image Forge pins ({realm_image(target)}). Fix "
+                f"{OVERRIDE} by hand (SECURITY.md SC-023).")
         if image and "build" not in service and "@sha256:" not in image:
             raise RuntimeError(
                 f"{name} uses the registry image {image}, which is not pinned by digest. Run 'forge "
@@ -664,7 +698,7 @@ def local_config_file(config_path: Path, target: Path, realm: Path) -> None:
 
 def setup(source: Path | None, target: Path, realm: Path, locale: str | None,
           config_path: Path, *, approve: bool = False,
-          adopt_existing: bool = False) -> None:
+          adopt_existing: bool = False, build_realm: bool = False) -> None:
     source, target, realm = paths(source, target, realm)
     config_path = config_path.expanduser().resolve()
     print(f"Original WoW (untouched): {source if source else 'not supplied'}")
@@ -692,6 +726,11 @@ def setup(source: Path | None, target: Path, realm: Path, locale: str | None,
     else:
         print(f"Official AzerothCore will be fetched at commit {AZEROTHCORE_COMMIT}, with mod-ale at "
               f"{MOD_ALE_COMMIT} on Lua 5.1 (REQUIREMENTS.md NFR-1.12).")
+    if build_realm:
+        print("The realm images will be built on this PC (--build-realm; this takes an hour or more).")
+    else:
+        print(f"The realm images built by Addon Forge's CI will be pulled by digest from "
+              f"{REALM_IMAGE_REGISTRY} (tag {REALM_IMAGE_TAG}); nothing is compiled here.")
     if not approve:
         print("Plan only. Run 'forge local-realm setup ... --approve-local-setup' "
               "to clone/copy files, download/build Docker images and start local containers.")
@@ -712,6 +751,8 @@ def setup(source: Path | None, target: Path, realm: Path, locale: str | None,
     install_mod_ale(realm)
     ensure_local_env(realm)
     pin_realm(realm)
+    if not build_realm:
+        use_prebuilt_images(realm)
     check_compose(realm)
     if not target.exists():
         if source is None:
@@ -723,7 +764,10 @@ def setup(source: Path | None, target: Path, realm: Path, locale: str | None,
     print("Building and starting the local AzerothCore containers...")
     # Build the images without starting dependent services. Validate the
     # persisted database credentials before allowing importer/worldserver startup.
-    _run(["docker", "compose", "build"], cwd=realm)
+    if build_realm:
+        _run(["docker", "compose", "build"], cwd=realm)
+    else:
+        _run(["docker", "compose", "pull", "ac-database", *REALM_SERVICES], cwd=realm)
     from .db_guard import verify_database_healthy
     verify_database_healthy(realm)
     _run(["docker", "compose", "up", "-d", "--no-build"], cwd=realm)

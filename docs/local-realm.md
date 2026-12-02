@@ -11,8 +11,11 @@ The plan command does not clone, copy, build or start anything. No Hetzner charg
 
 - Windows 10/11 with **Docker Desktop using Linux containers** and Git
   (or Linux with locally running Docker Engine), plus Python >= 3.11.
-- Adequate free disk space and RAM: WoW will be copied and Docker may
-  download/build large AzerothCore images. Verify capacity before approving.
+- Adequate free disk space and RAM: WoW will be copied and Docker
+  downloads the AzerothCore realm images that Addon Forge's CI built at the
+  pinned commits (pulled by digest from `ghcr.io/robinschweitz`, FR-11.14);
+  nothing is compiled on your PC. `--build-realm` builds them locally instead
+  (an hour or more). Verify capacity before approving.
 - An authorized **WoW 3.3.5a build 12340** folder containing `Wow.exe`.
   Close WoW before copying. Do not use a launcher to enter Rising Gods
   when testing Forge. Any custom launcher/client modifications may be incompatible.

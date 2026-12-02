@@ -77,6 +77,8 @@ def make_parser():
     local.add_argument("--approve-port-change", action="store_true")
     local.add_argument("--adopt-existing-test-wow", action="store_true",
                        help="Explicitly reuse an existing separate WoW copy")
+    local.add_argument("--build-realm", action="store_true",
+                       help="setup: build the realm images here instead of pulling the CI-built ones (FR-11.14)")
     agent = sub.add_parser("agent", help="Live acceptance runs and realm fixtures for agents")
     agent_sub = agent.add_subparsers(dest="action", required=True)
     session = agent_sub.add_parser("session", help="Run bounded addon plans live in the browser client; "
@@ -285,7 +287,7 @@ def main(argv=None) -> int:
                     raise ValueError("Supply --test-wow for local-realm setup")
                 setup(args.source_wow, args.test_wow, realm, args.locale,
                       Path("forge.local.toml"), approve=args.approve_local_setup,
-                      adopt_existing=args.adopt_existing_test_wow)
+                      adopt_existing=args.adopt_existing_test_wow, build_realm=args.build_realm)
                 return 0
             if args.action == "start":
                 return start_existing(realm, db_port=args.db_port,
