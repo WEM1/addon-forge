@@ -329,7 +329,7 @@ def main(argv=None) -> int:
             cfg = load_config(args.config)
         if args.command == "doctor":
             requirements = [("Python", "python" if sys.platform == "win32" else "python3"), ("Node", "node"),
-                            ("Docker", "docker"), ("Go", "go")]
+                            ("Docker", "docker"), ("Go (optional)", "go")]   # fixtures run Go in Docker (FR-10.21)
             for key, binary in requirements:
                 print(f"{key:20} {shutil.which(binary) or 'NOT FOUND'}")
             try:
@@ -341,7 +341,7 @@ def main(argv=None) -> int:
             dump = known_globals()
             print(f"{'3.3.5a API dump':20} {f'{len(dump)} globals' if dump else 'none in wow/api/'}")
             if cfg is None:
-                print(f"Live testing: not configured ({args.config} missing): run forge setup "
+                print("Live testing: not configured (no forge.local.toml): run forge setup "
                       "(docs/getting-started.md, step 5)")
                 return 0
             print(f"WoW directory: {cfg.wow_dir} | exists: {cfg.wow_dir.is_dir()}")
