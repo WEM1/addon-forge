@@ -1487,10 +1487,36 @@ commands and test an addon without reading the specs.
   can. It previews without `--approve-local-setup` (SC-001), resumes after an
   interruption without redoing finished steps, and ends with the `forge doctor`
   check and one live plan.
-  *NOT IMPLEMENTED: decided 2026-12-02 ("die Einrichtung fuer die Live-Tests
-  sollte innerhalb von Minuten gehen ohne manuellen Aufwand"). Today it takes
-  five commands and a hand edit of `forge.local.toml` (`docs/getting-started.md`
-  step 5). Decisions: OQ-14 to OQ-16*
+  How (2026-12-02):
+  - **Finding the client:** `--wow` names the client; without it, setup looks
+    in each drive's root, `Games` and `Program Files` folders for a folder whose
+    `Wow.exe` carries file version 3.3.5.12340 (read from its version
+    resource), and refuses when it finds none or more than one (it lists them).
+    A Forge test copy (marked) is never a source.
+  - **Defaults:** the test copy goes to `<client>-Forge-Test` beside the
+    client, the realm to `azerothcore-wotlk` beside the Forge checkout, and the
+    locale is the one the client's `Data` folder holds (deDE or enGB, the
+    locales wotlk-client runs).
+  - **Steps, each skipped when already done:** realm and test copy
+    (`local-realm setup`, the ready-built images); waiting until the realm
+    answers on 127.0.0.1; the `main` (`FORGETEST`/`Test`) and `member`
+    (`FORGEMEMBER`/`Raidmember`) players; one lane player (FR-16.22); the
+    browser client (`browser setup`); the client's font sizes (FR-3.6, a
+    failure there only warns); and the lines `[client] automation_backend`,
+    `[browser] client_dir`, `locale` and `lanes` written into
+    `forge.local.toml`.
+  - **Node:** when Node is missing, setup asks once whether winget may install
+    it (`--install-prereqs` answers yes ahead).
+  - **Check:** the `forge doctor` checks and the live plan
+    `examples/forge-example-scenario.json`. With `--approve-local-setup` the
+    human approves that one plan too (SC-001).
+  - **Timing:** setup prints the time of each step and the total, the
+    measure for NFR-1.14.
+  *PARTIAL (offline only, 2026-12-02; no live run yet): `forge_setup.run`, `forge_setup.find_clients`,
+  `forge_setup.set_toml`; `test_forge_setup.py`. Not yet run on a fresh PC:
+  FR-17.6 and NFR-1.14 stay open until it is. Decided 2026-12-02 ("die
+  Einrichtung fuer die Live-Tests sollte innerhalb von Minuten gehen ohne
+  manuellen Aufwand"); decisions OQ-14 to OQ-16*
 - **FR-17.8** `forge test <Addon> --live` MUST run the plans as batches over
   the configured lanes (FR-16.19, FR-16.21), like `agent session --lanes`.
   `--lanes N` picks the number; without it Forge uses two lanes when
