@@ -119,10 +119,19 @@ end
 table.insert(ns.help, L["/ledger test [on|off|rolls] - test mode: try rolls without a raid"])
 
 local events = CreateFrame("Frame")
+events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_LOGOUT")
 events:RegisterEvent("PARTY_MEMBERS_CHANGED")
 events:RegisterEvent("RAID_ROSTER_UPDATE")
 events:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_LOGIN" then
+        -- Addon Forge's test bridge (test client only) may observe the header and click the button.
+        if ForgeTestBridge and ForgeTestBridge.RegisterFrame then
+            ForgeTestBridge:RegisterFrame("RaidLedgerTestMode", label)
+            ForgeTestBridge:RegisterFrame("RaidLedgerTestRolls", rollsButton)
+        end
+        return
+    end
     if not ns.testMode then return end
     if event == "PLAYER_LOGOUT" then
         testMode.stop(true)   -- the real raid is saved, never the test

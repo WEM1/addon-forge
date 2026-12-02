@@ -321,6 +321,21 @@ ns.tip(nameBox, L["Who gets it"])
 ns.tip(targetButton, L["Use your target's name"])
 ns.tip(addButton, L["Add the rule (an item has one rule; a new one replaces it)"])
 
+-- Addon Forge's test bridge (test client only) may observe and click the window.
+local bridgeEvents = CreateFrame("Frame")
+bridgeEvents:RegisterEvent("PLAYER_LOGIN")
+bridgeEvents:SetScript("OnEvent", function()
+    if not (ForgeTestBridge and ForgeTestBridge.RegisterFrame) then return end
+    ForgeTestBridge:RegisterFrame("RaidLedgerRulesWindow", window)
+    ForgeTestBridge:RegisterFrame("RaidLedgerRulesToggle", onButton)
+    ForgeTestBridge:RegisterFrame("RaidLedgerRulesAnnounce", announceButton)
+    ForgeTestBridge:RegisterFrame("RaidLedgerRuleItem", itemBox)
+    ForgeTestBridge:RegisterFrame("RaidLedgerRuleName", nameBox)
+    ForgeTestBridge:RegisterFrame("RaidLedgerRuleAdd", addButton)
+    ForgeTestBridge:RegisterFrame("RaidLedgerRule1Text", rows[1].text)
+    ForgeTestBridge:RegisterFrame("RaidLedgerRule1Remove", rows[1].remove)
+end)
+
 ---------------------------------------------------------------------------
 -- Commands
 ---------------------------------------------------------------------------
