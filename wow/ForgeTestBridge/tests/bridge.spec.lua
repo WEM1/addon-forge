@@ -33,6 +33,14 @@ test("RunJSON returns a complete v4 report with frames, chat, events and watched
     expect(encoded).toContain('"ProbeDB.history":"<table>"')
 end)
 
+test("FR-16.17 the bridge counts every chat line, also after its buffer drops old ones", function()
+    local before = ForgeTestBridge.chatTotal
+    for i = 1, 45 do DEFAULT_CHAT_FRAME:AddMessage("line " .. i) end
+    expect(ForgeTestBridge.chatTotal).toBe(before + 45)
+    expect(#ForgeTestBridge.chat).toBe(40)
+    expect(ForgeTestBridge.chat[40]).toBe("line 45")
+end)
+
 test("RunJSON rejects unsafe suite names", function()
     expect(ForgeTestBridge:RunJSON("smoke; x", "1")).toContain('"completed":false')
 end)

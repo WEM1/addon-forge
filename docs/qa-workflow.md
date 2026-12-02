@@ -158,6 +158,7 @@ one fixed SDK action:
 | `slash` | `"/myaddon start"` | Runs one of **the addon's own** slash commands (checked against its `SLASH_*` definitions) |
 | `roll` | `[low, high]` | `RandomRoll(low, high)` as the test character (a real server `/rnd`) |
 | `wait` | seconds (≤ 60) | Lets timers and server messages arrive |
+| `wait_until` | `["frame", "RegisteredFrame", "text", seconds]` or `["chat", "text", seconds]` | Ends as soon as the visible frame, or a chat line newer than the step, shows the text; fails as `not_seen` after the seconds (FR-16.17). Prefer it to a long `wait` |
 | `click` | `"FrameName"` | Clicks a visible frame the addon registered with `ForgeTestBridge:RegisterFrame` |
 | `hardware_click` | `"FrameName"` | Clicks a visible registered frame with a **real key press**: binds the fixed chord `CTRL-SHIFT-F10` to `CLICK FrameName:LeftButton`, presses it with `SendInput` in the WoW window, waits for the frame's `OnClick`, then restores the binding. For functions that refuse Lua calls (`ADDON_ACTION_BLOCKED`, e.g. `CalendarAddEvent`). The frame needs that global name (`CreateFrame("Button", "FrameName", ...)`); nobody may type while it runs |
 | `paste` | `["EditBoxName", "text"]` | Pastes text (printable ASCII and newlines, no `\|`, up to 1000 characters) into a visible EditBox the addon registered, as a user pressing Ctrl+V would |

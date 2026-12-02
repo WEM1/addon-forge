@@ -309,7 +309,7 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   *IMPLEMENTED: `test_agent_workflow.py::test_new_checks_are_strict_about_keys_and_values`*
 - **FR-5.3** The system MUST support at most 20 steps with at most 180 s of
   waiting in total: `slash`, `roll` and `peer_roll` (1 <= low <= high <= 10000),
-  `wait` (0-60 s), `click`, `hardware_click`, `paste` (registered edit box,
+  `wait` (0-60 s), `wait_until` (FR-16.17), `click`, `hardware_click`, `paste` (registered edit box,
   1-1000 printable ASCII characters without `|`), `screenshot`,
   `peer_trade` (item ID) and `peer_say` (`[text]` or `[text, item ID]`; the
   text is 1-60 characters, starts with a letter and holds only letters,
@@ -1135,7 +1135,6 @@ harder (ARCHITECTURE.md DR-10).
   Decided 2026-12-02 by the owner ("can we fasten up the
   live tests?"): the results had no timings, so the cost of client start,
   login and fixtures was unknown*
-
 - **FR-16.16** Before a live session, the offline gate (FR-6.3) MAY reuse
   an earlier passing `forge spec` result instead of running the specs again,
   but only when a SHA-256 fingerprint of everything that can change the
@@ -1152,6 +1151,24 @@ harder (ARCHITECTURE.md DR-10).
   Decided 2026-12-02 by the owner (speed-ups for live tests): the gate ran
   RaidLedger's specs, about 25 s, before every session even when nothing had
   changed*
+- **FR-16.17** A plan MAY wait for what the client shows instead of a fixed
+  time: `wait_until` with `["frame", "<RegisteredFrame>", "<text>", seconds]`
+  ends as soon as that registered frame is visible and its text contains the
+  text, and `["chat", "<text>", seconds]` ends as soon as a chat line that
+  arrived after the step started contains it. The client is asked about every
+  0.25 s. When the text is not seen within the seconds (0-60), the step MUST
+  fail as `not_seen`, never pass quietly. Its seconds count toward the 180 s
+  step budget (FR-5.3). The text follows the check rules (one line, up to 120
+  characters). The bridge counts every chat line it records (`chatTotal`), so
+  a line that was already in its buffer before the step never ends it.
+  *IMPLEMENTED (offline; no live run yet): `scenario_plan._step`,
+  `plan_steps._wait_until`, bridge `chatTotal`;
+  `test_wait_until.py` (4 tests, the step's Lua run in Lua 5.1),
+  `wow/ForgeTestBridge/tests/bridge.spec.lua` (chat count).
+  Decided 2026-12-02 by the owner (speed-ups for live tests): the plans'
+  fixed waits add up to 1235 s, mostly waiting for roll
+  timers and loot lines that often arrive much sooner*
+
 
 ### 17. Easy start (`forge`, `forge test`)
 

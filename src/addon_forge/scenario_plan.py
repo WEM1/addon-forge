@@ -104,6 +104,17 @@ def _step(item: dict) -> dict:
     elif kind == "wait":
         if not isinstance(value, (int, float)) or isinstance(value, bool) or not 0 < value <= 60:
             raise ValueError("wait step value must be seconds in (0, 60]")
+    elif kind == "wait_until":
+        # FR-16.17: end as soon as a registered frame or a new chat line shows the text.
+        ok = (isinstance(value, list) and (
+            len(value) == 4 and value[0] == "frame" and isinstance(value[1], str) and NAME.fullmatch(value[1])
+            or len(value) == 3 and value[0] == "chat"))
+        seconds = value[-1] if ok else None
+        if (not ok or not isinstance(seconds, (int, float)) or isinstance(seconds, bool)
+                or not 0 < seconds <= 60):
+            raise ValueError('wait_until step value must be ["frame", "RegisteredFrame", "text", seconds] '
+                             'or ["chat", "text", seconds], with seconds in (0, 60]')
+        _text(value[-2], "wait_until text")
     elif kind in BOSS_STEPS:
         if value not in BOSS_STEPS[kind]:
             raise ValueError(f"{kind} step value must be one of {', '.join(BOSS_STEPS[kind])}")
@@ -111,7 +122,7 @@ def _step(item: dict) -> dict:
         if not isinstance(value, str) or not NAME.fullmatch(value):
             raise ValueError(f"{kind} step value must be a frame name registered with ForgeTestBridge")
     else:
-        raise ValueError(f"Unsupported step {kind!r}; use slash, roll, wait, click, hardware_click, paste, "
+        raise ValueError(f"Unsupported step {kind!r}; use slash, roll, wait, wait_until, click, hardware_click, paste, "
                          "screenshot, peer_roll, peer_trade, peer_say, boss_kill, boss_target or chest_open")
     return {"type": kind, "value": value}
 
@@ -221,7 +232,8 @@ def validate_plan(data: dict) -> dict:
             step["client"] = "member"
         parsed.append(step)
     steps = parsed
-    if sum(s["value"] for s in steps if s["type"] == "wait") > MAX_WAIT_TOTAL:
+    if (sum(s["value"] for s in steps if s["type"] == "wait")
+            + sum(s["value"][-1] for s in steps if s["type"] == "wait_until")) > MAX_WAIT_TOTAL:
         raise ValueError(f"steps may wait at most {MAX_WAIT_TOTAL} seconds in total")
     if steps and observer != "bridge":
         raise ValueError("Steps run with the bridge observer")

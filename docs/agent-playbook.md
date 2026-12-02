@@ -27,7 +27,7 @@ isolated test client (German `deDE`, build 12340) unless marked otherwise.
    live run. Estimated fonts, no texture files: confirm with a live screenshot.
 5. Write the acceptance plan with checks that observe the addon (`chat_contains`,
    `global_equals`, `frame_text_contains`, `event_fired`, `no_lua_errors`) and
-   `steps` that drive it (`slash`, `roll`, `wait`, `click`, `hardware_click`).
+   `steps` that drive it (`slash`, `roll`, `wait`, `wait_until`, `click`, `hardware_click`).
 6. Live run: close WoW, then
    `forge --config forge.local.toml agent session projects/Name-acceptance.json --approve-fixtures`.
    Use `agent session` after **any** addon change: a running client keeps the
