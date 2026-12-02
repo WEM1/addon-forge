@@ -902,7 +902,16 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   them lacks an offline spec for a malformed input or one for an unauthorized
   sender. Message kinds use their own `MSG-` IDs (`MSG-1`, `MSG-2`, ...), and
   spec titles name them (`MSG-3 malformed ...`, `MSG-3 unauthorized ...`).
-  *NOT IMPLEMENTED: decided 2026-10-21 (SECURITY.md SC-019, OD-007)*
+  The IDs carry the addon's prefix like its requirements (`MSG-RL-1`), each
+  a `### MSG-<ADDON>-N - title` heading.
+  *IMPLEMENTED (2026-12-02): `requirements.messages`, `diagnostics`;
+  `test_addon_requirements.py::test_each_message_kind_needs_a_malformed_and_an_unauthorized_spec`.
+  RaidLedger lists 12 (MSG-RL-1 to 12) and RaidWishlist 7 (MSG-RW-1 to 7),
+  each with both specs (`tests/messages.spec.lua`, and RaidLedger's invite
+  list in `raid_setup.spec.lua`). Writing them found malformed award, tally,
+  roll-start and open-item lines, hello and request lines that both addons
+  kept or answered; both now drop them (the new specs fail on the old code).
+  Decided 2026-10-21 (SECURITY.md SC-019, OD-007)*
 
 ### 15. Release gate
 

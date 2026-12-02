@@ -13,6 +13,10 @@ from pathlib import Path
 
 REQUIREMENT_ID = re.compile(r"\b(?:FR|NFR)-[A-Z]{1,6}-\d{3}\b")
 HEADING = re.compile(r"^###\s+((?:FR|NFR)-[A-Z]{1,6}-\d{3})\b")
+# FR-14.6: a message kind or import format the addon accepts, and the specs that must feed it bad input.
+MESSAGE_ID = re.compile(r"\bMSG-[A-Z]{1,6}-\d{1,3}\b")
+MESSAGE_HEADING = re.compile(r"^###\s+(MSG-[A-Z]{1,6}-\d{1,3})\b")
+MESSAGE_CASES = ("malformed", "unauthorized")
 STATUS = re.compile(r"^-\s+\*\*Status:\*\*\s*(.+)$")
 QUESTION = re.compile(r"^-\s+\*\*(OQ-[A-Z]{1,6}-\d+)\*\*\s*(.*)$")
 TEST_TITLE = re.compile(r"""\btest\(\s*(["'])(.*?)\1""")
@@ -22,6 +26,11 @@ NOT_BUILT = re.compile(r"^(not implemented|removed|deferred|to be decided)", re.
 
 def file_of(addon_dir: Path) -> Path:
     return addon_dir.parent / f"{addon_dir.name}-requirements.md"
+
+
+def messages(text: str) -> list[str]:
+    """The message kinds and import formats the file lists (FR-14.6)."""
+    return [m.group(1) for m in map(MESSAGE_HEADING.match, text.splitlines()) if m]
 
 
 def parse(text: str) -> tuple[dict[str, str], list[str]]:
@@ -76,15 +85,24 @@ def diagnostics(addon_dir: Path) -> list[tuple[str, str]]:
     path = file_of(addon_dir)
     if not path.is_file():
         return []
-    requirements, questions = parse(path.read_text(encoding="utf-8"))
+    text = path.read_text(encoding="utf-8")
+    requirements, questions = parse(text)
+    kinds = messages(text)
     out = []
     named: set[str] = set()
+    cases: set[tuple[str, str]] = set()
     for spec, titles in spec_titles(addon_dir).items():
         for title in titles:
             for found in REQUIREMENT_ID.findall(title):
                 named.add(found)
                 if found not in requirements:
                     out.append(("error", f"{spec}: test {title!r} names {found}, which {path.name} does not define"))
+            for found in MESSAGE_ID.findall(title):
+                if found not in kinds:
+                    out.append(("error", f"{spec}: test {title!r} names {found}, which {path.name} does not define"))
+                for case in MESSAGE_CASES:
+                    if re.search(rf"\b{re.escape(found)}\s+{case}\b", title, re.I):
+                        cases.add((found, case))
     for plan, ids in plan_covers(addon_dir).items():
         for found in sorted(ids - set(requirements)):
             out.append(("error", f"{plan}: a check covers {found}, which {path.name} does not define"))
@@ -94,6 +112,11 @@ def diagnostics(addon_dir: Path) -> list[tuple[str, str]]:
         elif rid not in named:
             out.append(("error", f"{rid} ({path.name}) has no offline spec: name it in a test title "
                                  f"in tests/*.spec.lua, e.g. test(\"{rid} ...\")"))
+    for kind in kinds:
+        for case in MESSAGE_CASES:
+            if (kind, case) not in cases:
+                out.append(("error", f"{kind} ({path.name}) has no {case} spec: name it in a test title, "
+                                     f"e.g. test(\"{kind} {case} ...\")"))
     for question in questions:
         out.append(("info", f"open question {question} in {path.name}"))
     return out

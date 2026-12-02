@@ -364,7 +364,8 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   MUST have an offline spec that feeds a malformed input and one that feeds an
   input from an unauthorized sender, each expecting no state change.
   `forge check` MUST fail when one is missing (OD-007, REQUIREMENTS.md
-  FR-14.6, not built).
+  FR-14.6; built 2026-12-02: `requirements.diagnostics`; RaidLedger and
+  RaidWishlist list every message kind and import format and pass).
 
 **SC-020 - Release only what passed**
 - **Status:** ACTIVE
