@@ -1129,7 +1129,8 @@ harder (ARCHITECTURE.md DR-10).
   `total`, and every step in the step log MUST carry its own `seconds`, so a
   slow live run shows where its time went. Timings are evidence; they never
   decide the outcome.
-  *IMPLEMENTED (offline; first live run pending): `browser_session._Watchdog.timings`,
+  *IMPLEMENTED (live: sessions `4585d964245f`, `574e0909d36c`, `0540970fded8`,
+  `76d33088410b`, 2026-12-02): `browser_session._Watchdog.timings`,
   `plan_steps.run_steps` (`seconds`);
   `test_browser_backend.py::test_a_session_reports_how_long_each_stage_and_step_took`.
   Decided 2026-12-02 by the owner ("can we fasten up the
@@ -1144,7 +1145,9 @@ harder (ARCHITECTURE.md DR-10).
   failed result is never reused, and `forge spec` itself always runs. The
   session result names the addons whose gate was reused (`offline_cached`).
   The record is `.forge-runs/spec-cache/<Addon>.json` beside the addon.
-  *IMPLEMENTED (offline; no live session yet): `spec_cache.py`,
+  *IMPLEMENTED (live: the first session `4585d964245f` ran the specs in 30.4 s;
+  the next three, `574e0909d36c`, `0540970fded8` and `76d33088410b`, reused
+  them in 0.0 s, 2026-12-02): `spec_cache.py`,
   `agent_workflow._offline`;
   `test_spec_cache.py::test_a_passing_run_is_reused_only_for_identical_inputs`,
   `::test_a_failed_run_is_never_reused`, `::test_a_tampered_or_broken_record_is_ignored`.
