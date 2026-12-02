@@ -1341,6 +1341,21 @@ commands and test an addon without reading the specs.
   live setup, live tests and a release, and the README MUST start with it.
   *IMPLEMENTED (2026-12-01): `docs/getting-started.md` (its spec example ran
   offline); the live-setup steps were not walked on a fresh machine*
+- **FR-17.7** One command, `forge setup`, MUST set up everything live tests
+  need, with no further manual step: the realm, the test copy of the client,
+  the `main` and `member` test players, the lane players (FR-16.22), the
+  browser client (FR-16) and every line of `forge.local.toml`. The only input
+  is the folder of the user's 3.3.5a client, which it finds itself when it
+  can. It previews without `--approve-local-setup` (SC-001), resumes after an
+  interruption without redoing finished steps, and ends with the `forge doctor`
+  check and one live plan.
+  *NOT IMPLEMENTED: decided 2026-12-02 ("die Einrichtung fuer die Live-Tests
+  sollte innerhalb von Minuten gehen ohne manuellen Aufwand"). Today it takes
+  five commands and a hand edit of `forge.local.toml` (`docs/getting-started.md`
+  step 5). Decisions: OQ-14 to OQ-16*
+- **FR-17.8** `forge test <Addon> --live` MUST run the plans as batches over
+  the configured lanes (FR-16.19, FR-16.21), like `agent session --lanes`.
+  *NOT IMPLEMENTED: found 2026-12-02; it runs one login per plan*
 
 ## Non-Functional Requirements
 
@@ -1410,7 +1425,37 @@ commands and test an addon without reading the specs.
   *PARTIAL: decided 2026-12-01; Windows live (session `1870879b8c96`);
   Linux and macOS never run*
 
+- **NFR-1.14** On a PC that already has the 3.3.5a client, `forge setup`
+  (FR-17.7) MUST finish within 15 minutes, when Docker Desktop and Python
+  are installed; downloads count.
+  *NOT IMPLEMENTED: decided 2026-12-02. ASSUMPTION: compiling AzerothCore with
+  mod-ale (`local_realm.setup`, `docker compose build`) takes most of today's
+  setup time; not measured. Limit decided 2026-12-02 (OQ-16)*
+
 ## Open Questions
+
+Answered on 2026-12-02 (FR-17.7, NFR-1.14):
+
+- **OQ-14** Answered 2026-12-02: GitHub builds it. Addon Forge's CI builds
+  the realm server at the NFR-1.12 pins and publishes it on GitHub's image
+  registry (ghcr.io); `forge setup` only downloads it, pinned by digest.
+  No AzerothCore fork: the CI fetches upstream AzerothCore and mod-ale at
+  their pins and applies Forge's build-argument patch (answered 2026-12-02).
+- **OQ-15** Answered 2026-12-02: the realm (ready-built, OQ-14) and the Go
+  fixtures run in Docker, so no one installs Go; the browser client stays on
+  the PC, where it is fast enough for two lanes, and `forge setup` installs a
+  missing Node with winget after one question. A PC needs only Docker
+  Desktop, Python and the user's 3.3.5a client. Measured the same day with wotlk-client
+  in a local Playwright 1.64.1 container on the realm's Docker network
+  (Chromium without a GPU, so WebGL runs on the CPU; Chromium's own sandbox
+  off, the container is the boundary): `RaidLedger-window` passed in 52.7 s
+  against 22.6 s on the host (runs `9e1045508f60`, `7ddaa7c0a8ad`; login 14.3
+  against 8.8 s, steps 20.5 against 8.2 s). `RaidLedger` (`master_loot`)
+  failed twice in the container at the fixture's one-shot corpse targeting
+  (runs `689e079a4f93`, `67aa4cf2dbf2`) and passed on the host in 69.7 s
+  (`e979ce4c68ad`). The client files and the tables generated from
+  `Wow.exe` stay local; no image with them may be published (SC-018).
+- **OQ-16** Answered 2026-12-02: at most 15 minutes (NFR-1.14).
 
 OQ-12 and OQ-13 were answered on 2026-12-01:
 
