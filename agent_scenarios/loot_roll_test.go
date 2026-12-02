@@ -152,8 +152,8 @@ func TestLootRollFixture(t *testing.T) {
 	// Fire and cloth tokens) is removed and a new creature killed.
 	var corpse uint64
 	for attempt := 1; ; attempt++ {
-		corpse = bot.SpawnKillLootable(t, creature, 45*time.Second)
-		// Registered after SpawnKillLootable, so it runs before the harness's own
+		corpse = spawnKillOnOwnSpot(t, bot, creature, 45*time.Second)
+		// Registered after spawnKillOnOwnSpot, so it runs before its spawn-row
 		// cleanup (SQL delete, then an unconfirmed `.npc delete`).
 		guid := corpse
 		t.Cleanup(func() { removeLiveCorpse(t, bot, guid) })
@@ -723,6 +723,79 @@ func laneSpot(lane int) (x, y float64, moved bool) {
 	}
 	i := lane - 2
 	return laneStartX - 30*float64(i/6+1), laneStartY + 30*float64(i%6) - 75, true
+}
+
+// ownSpotRadius bounds what a lane's fixture clears, captures and keeps (FR-16.21): less than
+// half the distance between two lanes' spots, so it never reaches another lane's creature.
+const ownSpotRadius = 10
+
+// spawnKillOnOwnSpot is the harness's SpawnKillLootable limited to the lane's own spot. The
+// harness first deletes every creature of the kind within 100 yards, which took another lane's
+// live corpse (runs ebadf19d6be3, 35ebc11f10a1). This one clears only leftovers within
+// ownSpotRadius, takes the new spawn row on the bot's own position, and refuses a creature that
+// did not appear next to the bot.
+func spawnKillOnOwnSpot(t *testing.T, bot *e2eharness.ScenarioBot, entry uint32, timeout time.Duration) uint64 {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	bot.DespawnNearbyEntry(t, entry, ownSpotRadius)
+	known := map[uint64]struct{}{}
+	for _, u := range bot.UnitsByEntry(100, entry) {
+		known[u.GUID] = struct{}{}
+	}
+	e2eharness.MustGM(t, bot.World, ".gm on")
+	e2eharness.MustGM(t, bot.World, fmt.Sprintf(".npc add %d", entry))
+	px, py, pz, mapID := bot.Pos()
+	var spawnID uint32
+	if bot.WorldDB == nil {
+		if db, err := e2eharness.OpenWorldDB(); err == nil {
+			bot.WorldDB = db
+			t.Cleanup(func() { _ = db.Close() })
+		} else {
+			t.Fatalf("own-spot spawn: world database: %v", err)
+		}
+	}
+	for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(150 * time.Millisecond) {
+		id, ok, err := e2eharness.LatestCreatureSpawnNear(bot.WorldDB, entry, mapID, px, py, 3)
+		if err != nil {
+			t.Fatalf("own-spot spawn: %v", err)
+		}
+		if ok {
+			spawnID = id
+			break
+		}
+	}
+	if spawnID == 0 {
+		t.Fatalf("own-spot spawn: no creature %d row on the bot's spot after .npc add", entry)
+	}
+	sid := spawnID
+	t.Cleanup(func() { bot.DespawnCreatureSpawn(t, sid) })
+	var guid uint64
+	best := float32(ownSpotRadius)
+	for _, u := range bot.WaitNewUnits(t, known, []uint32{entry}, time.Until(deadline)) {
+		obj := bot.World.GetObject(u.GUID)
+		if obj == nil || !obj.HasKnownPosition() {
+			continue
+		}
+		ox, oy, oz := obj.InterpolatedPosition()
+		if d := e2eharness.Distance3D(px, py, pz, ox, oy, oz); d <= best {
+			best, guid = d, u.GUID
+		}
+	}
+	if guid == 0 {
+		t.Fatalf("own-spot spawn: no new creature %d within %d yards of the bot", entry, ownSpotRadius)
+	}
+	t.Logf("own-spot spawn: entry=%d live=0x%X dbSpawn=%d dist=%.1f", entry, guid, spawnID, best)
+	for time.Now().Before(deadline) {
+		if hp, max := bot.UnitHP(guid); max > 0 && hp == 0 {
+			break
+		}
+		bot.Damage(t, guid, 10_000_000)
+		time.Sleep(50 * time.Millisecond)
+	}
+	bot.WaitUnitDead(t, guid, 15*time.Second)
+	bot.CombatReady(t)
+	bot.WaitUnitLootable(t, guid, 15*time.Second)
+	return guid
 }
 
 // lanePrefix names lane k's fixture bots (FR-16.21). The harness builds a bot's account and
