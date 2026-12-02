@@ -83,14 +83,23 @@ create one.
 It performs the following:
 
 1. Checks local Docker Desktop/Linux containers and Git.
-2. Clones official AzerothCore (or verifies an existing official checkout).
+2. Fetches official AzerothCore and mod-ale (server Lua) at the commits Forge
+   pins, so every user gets the same server (REQUIREMENTS.md NFR-1.12). An
+   existing checkout must already be at the pinned commit; Forge refuses
+   another one and never moves your checkout. It also lets the Dockerfile pass
+   `CMAKE_EXTRA_OPTIONS` to cmake, so mod-ale builds on Lua 5.1.
 3. Creates a private, randomly generated database password in the
    AzerothCore checkout's `.env`. All published service ports (MySQL 3306,
    auth 3724, world 8085) bind **only to 127.0.0.1**. The SOAP console port
    7878 is not published at all: Forge adds a `ports: !override` for
    `ac-worldserver` to the checkout's `docker-compose.override.yml` and keeps
-   everything else in that file (SECURITY.md SC-024). An existing realm gets
-   it once with `forge local-realm start --approve-local-setup`.
+   everything else in that file (SECURITY.md SC-024). The same file gets
+   Forge's pins: the MySQL image by digest (SECURITY.md SC-023), the
+   worldserver build argument `CMAKE_EXTRA_OPTIONS=-DLUA_VERSION=lua51`, and
+   the mod-ale settings with the `env/dist/lua_scripts` volume. An existing
+   realm gets all of it once with `forge local-realm start
+   --approve-local-setup`; the build argument takes effect when the
+   worldserver is next rebuilt.
    Existing untrusted `.env` is not overwritten.
 4. Uses `docker compose config` to verify the resolved ports and password
    before starting containers. Aborts on unexpected ports or a remote Docker

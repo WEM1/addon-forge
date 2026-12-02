@@ -445,3 +445,136 @@ def test_realmlist_never_overwrites_existing_backup(tmp_path):
         realm.configure_realmlist(root, locale="enUS")
     assert backup.read_text() == "untouched"
     assert target.read_text() == "set realmlist other.example"
+
+
+# --- NFR-1.12 / SC-023: the realm is built from pinned versions ---------------------------------
+
+UPSTREAM_DOCKERFILE = (
+    "ARG CMAKE_EXTRA_OPTIONS=\"\"\n"
+    "RUN cmake /azerothcore \\\n"
+    "       -DBoost_USE_STATIC_LIBS=\"ON\"                    \\\n"
+    "    && cmake --build .\n"
+)
+
+
+def _fake_git(heads):
+    """A git stand-in: records commands, answers rev-parse and remote get-url from `heads`."""
+    calls = []
+
+    def run(argv, **kw):
+        calls.append(argv)
+        if argv[:2] == ["git", "init"]:
+            Path(argv[2]).mkdir(parents=True)
+        if argv[0] == "git" and argv[-2:] == ["--detach", "FETCH_HEAD"]:
+            where = Path(argv[2])
+            heads[where] = heads.pop(("fetched", where))
+            if where.name != "mod-ale":
+                (where / "docker-compose.yml").write_text("services: {}\n")
+                (where / "apps" / "docker").mkdir(parents=True)
+                (where / "apps" / "docker" / "Dockerfile").write_text(UPSTREAM_DOCKERFILE)
+        if argv[0] == "git" and "fetch" in argv:
+            heads[("fetched", Path(argv[2]))] = argv[-1]
+        if argv[-2:] == ["rev-parse", "HEAD"]:
+            return SimpleNamespace(stdout=heads[Path(argv[2])] + "\n")
+        if argv[-3:] == ["remote", "get-url", "origin"]:
+            url = realm.MOD_ALE_REPO if Path(argv[2]).name == "mod-ale" else realm.OFFICIAL_REPO
+            return SimpleNamespace(stdout=url + "\n")
+        return SimpleNamespace(stdout="")
+    return calls, run
+
+
+def test_setup_clones_both_repositories_at_their_pins(tmp_path, monkeypatch):
+    root = tmp_path / "ac"
+    calls, run = _fake_git({})
+    monkeypatch.setattr(realm, "_run", run)
+    realm.clone_azerothcore(root)
+    realm.install_mod_ale(root)
+    assert ["git", "-C", str(root), "fetch", "--depth", "1", "origin", realm.AZEROTHCORE_COMMIT] in calls
+    ale = root / "modules" / "mod-ale"
+    assert ["git", "-C", str(ale), "fetch", "--depth", "1", "origin", realm.MOD_ALE_COMMIT] in calls
+    assert not any("clone" in argv for argv in calls), "no clone of a moving branch"
+    assert len(realm.AZEROTHCORE_COMMIT) == 40 and len(realm.MOD_ALE_COMMIT) == 40
+    dockerfile = (root / "apps" / "docker" / "Dockerfile").read_text()
+    assert "$CMAKE_EXTRA_OPTIONS" in dockerfile.split('-DBoost_USE_STATIC_LIBS="ON"')[1].split("&&")[0], \
+        "the build argument reaches cmake"
+    realm.install_mod_ale(root)
+    assert (root / "apps" / "docker" / "Dockerfile").read_text() == dockerfile, "patching twice changes nothing"
+    assert (root / "env" / "dist" / "lua_scripts").is_dir()
+
+
+def test_a_checkout_at_another_commit_is_refused_not_moved(tmp_path, monkeypatch):
+    root = tmp_path / "ac"
+    (root / "modules" / "mod-ale").mkdir(parents=True)
+    (root / "docker-compose.yml").write_text("services: {}\n")
+    heads = {root: "1" * 40, root / "modules" / "mod-ale": realm.MOD_ALE_COMMIT}
+    calls, run = _fake_git(heads)
+    monkeypatch.setattr(realm, "_run", run)
+    with pytest.raises(RuntimeError, match=f"pins {realm.AZEROTHCORE_COMMIT}"):
+        realm.clone_azerothcore(root)
+    heads[root] = realm.AZEROTHCORE_COMMIT
+    realm.clone_azerothcore(root)
+    heads[root / "modules" / "mod-ale"] = "2" * 40
+    with pytest.raises(RuntimeError, match=f"pins {realm.MOD_ALE_COMMIT}"):
+        realm.install_mod_ale(root)
+    assert not any("checkout" in argv or "fetch" in argv for argv in calls), "never moves the user's checkout"
+    (root / "apps" / "docker").mkdir(parents=True)
+    (root / "apps" / "docker" / "Dockerfile").write_text("FROM x\n")
+    heads[root / "modules" / "mod-ale"] = realm.MOD_ALE_COMMIT
+    with pytest.raises(RuntimeError, match="by hand"):
+        realm.install_mod_ale(root)
+
+
+def test_pin_override_adds_database_digest_lua51_and_ale(tmp_path):
+    root = tmp_path / "ac"
+    root.mkdir()
+    realm.pin_realm(root)
+    text = (root / realm.OVERRIDE).read_text(encoding="utf-8")
+    assert f"    image: {realm.DATABASE_IMAGE}\n" in text and "@sha256:" in realm.DATABASE_IMAGE
+    assert '        CMAKE_EXTRA_OPTIONS: "-DLUA_VERSION=lua51"\n' in text
+    assert '      AC_ALE_ENABLED: "1"\n' in text
+    assert "      - ./env/dist/lua_scripts:/azerothcore/env/dist/lua_scripts\n" in text
+    assert "7878" not in text and "# Addon Forge: no SOAP port" in text
+    realm.pin_realm(root)
+    assert (root / realm.OVERRIDE).read_text(encoding="utf-8") == text, "applying it twice changes nothing"
+    assert not realm.pin_override_needed(root)
+    # The owner's hand-made realm: SOAP closed and mod-ale on, but no digest and no Lua 5.1 argument.
+    own = tmp_path / "own"
+    own.mkdir()
+    (own / realm.OVERRIDE).write_text(
+        "services:\n  ac-worldserver:\n    # Addon Forge: no SOAP port (SECURITY.md SC-024)\n"
+        "    ports: !override\n      - ${DOCKER_WORLD_EXTERNAL_PORT:-8085}:8085\n"
+        "    environment:\n      AC_WARDEN_ENABLED: \"0\"\n      AC_ALE_ENABLED: \"1\"\n"
+        "    volumes:\n      - ./env/dist/lua_scripts:/azerothcore/env/dist/lua_scripts\n", encoding="utf-8")
+    assert realm.pin_override_needed(own)
+    realm.pin_realm(own)
+    mine = (own / realm.OVERRIDE).read_text(encoding="utf-8")
+    assert mine.count("AC_ALE_ENABLED") == 1 and mine.count("environment:") == 1, "mod-ale is not added twice"
+    assert realm.DATABASE_IMAGE in mine and "lua51" in mine and 'AC_WARDEN_ENABLED: "0"' in mine
+    # A service that already names its own image or build is refused, never guessed.
+    other = tmp_path / "other"
+    other.mkdir()
+    body = "services:\n  ac-database:\n    image: mysql:8.4\n"
+    (other / realm.OVERRIDE).write_text(body, encoding="utf-8")
+    with pytest.raises(RuntimeError, match="by hand"):
+        realm.pin_realm(other)
+    assert (other / realm.OVERRIDE).read_text(encoding="utf-8") == body
+
+
+def test_compose_refuses_a_registry_image_without_a_digest(tmp_path, monkeypatch):
+    """SECURITY.md SC-023: an image pulled from a registry is pinned by digest."""
+    root = tmp_path / "ac"
+    root.mkdir()
+    realm.ensure_local_env(root)
+    services = _compose_services(root)
+    services["ac-database"]["image"] = "mysql:8.4"
+    services["ac-worldserver"]["image"] = "acore/ac-wotlk-worldserver:master"
+    services["ac-worldserver"]["build"] = {"args": {"CMAKE_EXTRA_OPTIONS": "-DLUA_VERSION=lua51"}}
+    monkeypatch.setattr(realm, "_run", lambda *a, **kw:
+                        SimpleNamespace(stdout=json.dumps({"services": services})))
+    with pytest.raises(RuntimeError, match="ac-database.*mysql:8.4.*digest.*--approve-local-setup"):
+        realm.check_compose(root)
+    services["ac-database"]["image"] = realm.DATABASE_IMAGE
+    realm.check_compose(root)
+    services["ac-worldserver"]["build"] = {"args": {}}
+    with pytest.raises(RuntimeError, match="Lua 5.1"):
+        realm.check_compose(root)

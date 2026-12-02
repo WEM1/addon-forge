@@ -1172,9 +1172,20 @@ commands and test an addon without reading the specs.
   (`F:\Wow\wow_second`)*
 - **NFR-1.12** The local realm MUST be built from pinned AzerothCore image
   versions and a pinned mod-ale build, so every user gets the same server.
-  Updating a pin MUST be an explicit change.
-  *NOT IMPLEMENTED: decided 2026-10-21 (ARCHITECTURE.md AQ-2). Setup uses
-  mutable upstream tags today*
+  Updating a pin MUST be an explicit change. The pins are the versions of the
+  owner's working realm (2026-12-02): AzerothCore commit `ac4be30f`, mod-ale
+  commit `84b85cc5` built on Lua 5.1, and the `mysql:8.4` image by digest.
+  `local-realm setup` clones both at those commits (and refuses a checkout at
+  another one), and writes them into the realm's compose override;
+  `local-realm start --approve-local-setup` adds the override to an existing
+  realm.
+  *IMPLEMENTED (offline; a fresh setup was not run live): `local_realm.py`
+  (`AZEROTHCORE_COMMIT`, `MOD_ALE_COMMIT`, `DATABASE_IMAGE`);
+  `test_local_realm.py::test_setup_clones_both_repositories_at_their_pins`,
+  `::test_a_checkout_at_another_commit_is_refused_not_moved`,
+  `::test_pin_override_adds_database_digest_lua51_and_ale`,
+  `::test_compose_refuses_a_registry_image_without_a_digest`; decided
+  2026-10-21 (ARCHITECTURE.md AQ-2)*
 
 - **NFR-1.13** The browser backend (FR-16) MUST run headless on Windows,
   Linux and macOS with no `Wow.exe`, using only the user's installed 3.3.5a
