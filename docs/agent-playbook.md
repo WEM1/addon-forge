@@ -49,7 +49,17 @@ isolated test client (German `deDE`, build 12340) unless marked otherwise.
   one login (FR-16.19): plans with the same character, member and add-ons
   share one browser client, with `ReloadUI` before each further plan. Each
   plan still gets its own run ID, result file and run-log entry; the output
-  starts with a short `plans` summary.
+  starts with a short `plans` summary. Before each reload the session sets
+  the addons' `.toc` SavedVariables to `nil`, so every plan starts with no
+  saved data, like a new client. Lessons of the first live batches
+  (2026-12-02):
+  - A plan must set every state it relies on itself (for example
+    `/ledger timer 3`). Two plans had only passed because an earlier plan
+    had left the short timer behind in SavedVariables.
+  - `/ledger timer` opens the RaidLedger window, and it can cover an object
+    that a later `chest_open` clicks. Set the timer after such clicks.
+  - Ask the browser client only for APIs it has. It lacks `IsLoggedIn`,
+    which made the first reload wait run out.
 
 ## Who runs live sessions
 
