@@ -987,6 +987,19 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   roll-start and open-item lines, hello and request lines that both addons
   kept or answered; both now drop them (the new specs fail on the old code).
   Decided 2026-10-21 (SECURITY.md SC-019, OD-007)*
+- **FR-14.7** Forge MUST support an addon repository laid out for players:
+  the addon folders at its top (with their specs in `<Addon>/tests/`, which
+  the client and the website's zips never load), and the acceptance plans,
+  requirements files and run evidence in a folder named `forge` beside them.
+  A plan in a folder named `forge` names its addons relative to that folder's
+  parent; any other plan names them in its own folder as before. An addon's
+  plans and requirements file are found beside its folder or in `forge/`
+  there. `forge test <Name>` also finds an addon folder in the current
+  folder, so it runs from the addon repository's root.
+  *IMPLEMENTED (offline): `layout.py`; `test_layout.py`. Decided 2026-12-02
+  by the owner: RaidLedger and RaidWishlist move from `examples/` into
+  `robinschweitz/wow-addons`, which keeps its folders and gets `forge/`
+  ("Ordner bleiben + forge/")*
 
 ### 15. Release gate
 

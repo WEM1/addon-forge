@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-ADDON_ROOTS = ("examples", "projects")
+# The current folder too: an addon repository's root holds its addon folders (FR-14.7).
+ADDON_ROOTS = ("examples", "projects", ".")
 CONFIG_FILES = ("forge.local.toml", "forge.toml")
 
 
@@ -18,7 +19,7 @@ def default_config() -> Path:
 
 
 def find_addons(roots=ADDON_ROOTS) -> list[Path]:
-    """Addon folders (one top-level .toc) under examples/ and projects/."""
+    """Addon folders (one top-level .toc) under examples/, projects/ and the current folder."""
     found = []
     for root in roots:
         base = Path(root)
@@ -28,7 +29,7 @@ def find_addons(roots=ADDON_ROOTS) -> list[Path]:
 
 
 def resolve_addon(name: str | Path) -> Path:
-    """A path to an addon folder, or a bare addon name looked up in examples/ and projects/."""
+    """A path to an addon folder, or a bare addon name looked up in examples/, projects/ and here."""
     path = Path(name)
     if path.is_dir():
         return path

@@ -4,6 +4,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from .layout import addon_root
 from .scenario_plan import load_plan
 
 # Anything here changes how every plan runs live.
@@ -71,7 +72,7 @@ def affected(repo: Path, *, since: str | None = None, plans_dir: Path | None = N
         if rel in changed:
             reasons.append("plan changed")
         for kind, name in [("addon", plan["addon"]), *(("companion", c) for c in plan.get("companions", []))]:
-            folder = (path.parent / name).relative_to(repo).as_posix() + "/"
+            folder = (addon_root(path) / name).relative_to(repo).as_posix() + "/"
             hits = [f for f in changed if f.startswith(folder) and _reaches_client(f[len(folder):])]
             if hits:
                 reasons.append(f"{kind} {name} changed: " + ", ".join(hits[:3]) + (" ..." if len(hits) > 3 else ""))
