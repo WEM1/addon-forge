@@ -158,6 +158,44 @@ def _await_text_change(name: str, before: int, lua, sleep, tries: int = 20) -> s
     return "no_text_changed"
 
 
+def _lua_string(text: str) -> str:
+    """A Lua 5.1 string literal for any text: printable ASCII stays, every other byte becomes a
+    decimal escape (Lua 5.1 has no unicode escape, so JSON encoding would break on German text)."""
+    return '"' + "".join(chr(b) if 32 <= b < 127 and b not in (34, 92) else "\\%03d" % b
+                         for b in text.encode("utf-8")) + '"'
+
+
+POLL = 0.25
+
+
+def _wait_until(value: list, lua, sleep, clock) -> str:
+    """FR-16.17: ask the client every 0.25 s until the frame or a new chat line shows the text;
+    `not_seen` after the step's seconds."""
+    text, seconds = _lua_string(value[-2]), value[-1]
+    if value[0] == "frame":
+        code = ("local f = ForgeTestBridge and ForgeTestBridge.frames and ForgeTestBridge.frames["
+                + _lua_string(value[1]) + "] if not f then return 'missing' end "
+                "local ok, shown, t = pcall(function() return f:IsVisible(), f.GetText and f:GetText() end) "
+                "if ok and shown and type(t) == 'string' and string.find(t, " + text + ", 1, true) "
+                "then return 'ok' end return 'waiting'")
+    else:
+        start = lua("local b = ForgeTestBridge return b and b.chatTotal or 'no_chat_count'")
+        if not isinstance(start, (int, float)) or isinstance(start, bool):
+            return "no_chat_count" if start == "no_chat_count" else str(start)
+        code = ("local b = ForgeTestBridge local new, n = b.chatTotal - " + str(int(start)) + ", #b.chat "
+                "for i = math.max(1, n - new + 1), n do "
+                "if string.find(b.chat[i], " + text + ", 1, true) then return 'ok' end end "
+                "return 'waiting'")
+    began = clock()
+    while True:
+        result = lua(code)
+        if result != "waiting":
+            return result
+        if clock() - began >= seconds:
+            return "not_seen"
+        sleep(POLL)
+
+
 def run_steps(steps: list[dict], pid: int, *, rpc, sleep=time.sleep, peer=None,
               screenshot=None, pids: dict | None = None, hardware_click=None, clock=time.monotonic) -> list[dict]:
     """Run steps in order; stop at the first one the client did not perform.
@@ -190,6 +228,8 @@ def run_steps(steps: list[dict], pid: int, *, rpc, sleep=time.sleep, peer=None,
         if kind == "wait":
             sleep(value)
             result = "ok"
+        elif kind == "wait_until":
+            result = _wait_until(value, lua, sleep, clock)
         elif kind == "screenshot":
             if screenshot is None:
                 result = "no_screenshot_support"
