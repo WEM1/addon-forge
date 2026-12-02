@@ -449,6 +449,7 @@ events:SetScript("OnEvent", function(_, event)
         if ForgeTestBridge and ForgeTestBridge.RegisterFrame then
             ForgeTestBridge:RegisterFrame("RaidLedgerSettings", panel)
             ForgeTestBridge:RegisterFrame("RaidLedgerSettingsButton", settingsButton)
+            ForgeTestBridge:RegisterFrame("RaidLedgerRulesButton", rulesButton)
         end
     elseif size > groupSize then
         -- Joining a group: ask who runs what. Someone else joining: say hello.
