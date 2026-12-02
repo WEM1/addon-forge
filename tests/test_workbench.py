@@ -59,27 +59,34 @@ def test_a_failing_addon_says_what_failed(workspace, capsys):
     assert "1. Static check   FAILED" in out and "C_Timer" in out and "skipped" in out
 
 
-def test_live_plans_run_only_with_approval_one_at_a_time(workspace, monkeypatch, capsys):
-    """FR-17.3: --live without --approve-fixtures runs nothing; with it every plan, stopping at an
-    infrastructure_error (like forge release, FR-15.2)."""
-    ran = []
-    monkeypatch.setattr("addon_forge.agent_session.run_session",
-                        lambda cfg, plan, approve=False, entry="cli": pytest.fail("ran without approval"))
+def test_live_plans_run_only_with_approval_as_batches_over_lanes(workspace, monkeypatch, capsys):
+    """FR-17.3, FR-17.8: --live without --approve-fixtures runs nothing; with it every plan goes to
+    run_browser_lanes at once, on two lanes when one is configured."""
+    from types import SimpleNamespace
+    monkeypatch.setattr("addon_forge.browser_session.run_browser_lanes",
+                        lambda *a, **k: pytest.fail("ran without approval"))
     assert cli.main(["test", "ForgeExample", "--live"]) == 0   # offline passed; nothing live ran
     assert "need your approval" in capsys.readouterr().out
     plans = [{"plan": f"P{i}-acceptance.json", "path": f"P{i}-acceptance.json"} for i in range(3)]
     monkeypatch.setattr(workbench, "plans_of", lambda addon: plans)
-    statuses = iter(["passed", "infrastructure_error", "passed"])
+    calls = []
 
-    def session(cfg, plan, approve=False):
-        ran.append(plan.name)
-        return {"status": next(statuses), "run_id": "r", "independent": {"checks": [{"passed": True}]}}
-
-    results = workbench.run_live(object(), Path("x"), session=session)
-    assert ran == ["P0-acceptance.json", "P1-acceptance.json"]
-    assert [r["status"] for r in results] == ["passed", "infrastructure_error", "not_run"]
-    assert [r["plan"] for r in workbench.run_live(object(), Path("x"), plan_filter="p2",
-                                                  session=lambda *a, **k: {"status": "passed"})] == ["P2-acceptance.json"]
+    def runner(cfg, paths, *, lanes, approve):
+        calls.append(([p.name for p in paths], lanes, approve))
+        return [{"status": s, "run_id": f"r{i}", "lane": {"index": 1 + i % 2},
+                 "independent": {"checks": [{"passed": True}]}}
+                for i, s in enumerate(["passed", "infrastructure_error", "passed"][:len(paths)])]
+    one_lane = SimpleNamespace(browser_lanes=())
+    two_lanes = SimpleNamespace(browser_lanes=(("lane2", "Laneaa"),))
+    results = workbench.run_live(two_lanes, Path("x"), runner=runner)
+    assert calls == [(["P0-acceptance.json", "P1-acceptance.json", "P2-acceptance.json"], 2, True)]
+    assert [r["status"] for r in results] == ["passed", "infrastructure_error", "passed"], "other lanes run on"
+    assert [r["lane"] for r in results] == [1, 2, 1]
+    workbench.run_live(one_lane, Path("x"), runner=runner)
+    workbench.run_live(two_lanes, Path("x"), lanes=1, runner=runner)
+    assert [c[1] for c in calls[1:]] == [1, 1]
+    assert [r["plan"] for r in workbench.run_live(one_lane, Path("x"), plan_filter="p2",
+                                                  runner=runner)] == ["P2-acceptance.json"]
 
 
 def test_mcp_offers_the_same_one_step_test(workspace):

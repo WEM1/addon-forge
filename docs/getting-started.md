@@ -127,6 +127,14 @@ install it), and a legally owned 3.3.5a client (German or English).
 
    The example plans play `Test`; two-player plans add `Raidmember`.
 
+   A second player lets live tests run on two browser clients at once (about half the time):
+
+   ```powershell
+   .venv\Scripts\forge local-realm create-lanes --count 1
+   ```
+
+   and add the `lanes = [...]` line it prints under `[browser]` in `forge.local.toml`.
+
 3. **The browser client** ([details](browser-backend.md)):
 
    ```powershell
@@ -155,7 +163,9 @@ install it), and a legally owned 3.3.5a client (German or English).
 
 `--approve-fixtures` is your OK to change the test realm: plans log in the test players and may spawn and
 kill a creature, open a master-loot window, bring a bot that rolls, trades or talks, or form a raid.
-Plans run one at a time, about a minute each; a session that hangs ends after at most 7 minutes.
+Plans that play the same character share one login and reload the interface between them; with a
+second player configured they run on two browser clients at once (`--lanes N` changes that). A plan
+takes about half a minute to a minute; a session that hangs ends after at most 7 minutes.
 
 Each plan ends as:
 
