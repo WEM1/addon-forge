@@ -17,7 +17,7 @@ from pathlib import Path
 from . import local_realm
 from .local_realm import AZEROTHCORE_COMMIT, LUA51_OPTION, MOD_ALE_COMMIT, MOD_ALE_REPO
 
-REGISTRY = "ghcr.io/robinschweitz"
+REGISTRY = local_realm.REALM_IMAGE_REGISTRY
 SOURCE = "https://github.com/robinschweitz/addon-forge"
 AZEROTHCORE_SOURCE = local_realm.OFFICIAL_REPO
 # The compose services the realm needs (ac-tools and ac-dev-server are not started by Forge).
