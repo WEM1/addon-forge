@@ -22,6 +22,8 @@ def make_parser():
     test.add_argument("--live", action="store_true", help="Also run the addon's live plans in the browser client")
     test.add_argument("--approve-fixtures", action="store_true", help="Human approval: live plans change the test realm")
     test.add_argument("--plan", help="Only the live plans whose file name contains this")
+    test.add_argument("--lanes", type=int, default=None,
+                      help="Browser clients at once (default: 2 when [browser] lanes names one, else 1)")
     test.add_argument("--json", action="store_true", help="Print the full JSON result")
     sub.add_parser("doctor", help="What is installed and configured")
     check = sub.add_parser("check", help="Static checks: TOC, Lua 5.1 syntax, 3.3.5a API use")
@@ -138,7 +140,8 @@ def main(argv=None) -> int:
             addon = workbench.resolve_addon(args.addon)
             result = workbench.test_addon(addon)
             if args.live and args.approve_fixtures and result["status"] == "passed":
-                result["live"] = workbench.run_live(load_config(args.config), addon, plan_filter=args.plan)
+                result["live"] = workbench.run_live(load_config(args.config), addon, plan_filter=args.plan,
+                                                   lanes=args.lanes)
                 if any(r["status"] != "passed" for r in result["live"]):
                     result["status"] = "failed"
             if args.json:

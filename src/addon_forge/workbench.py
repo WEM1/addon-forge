@@ -78,24 +78,27 @@ def test_addon(addon: Path) -> dict:
             "plans": plans_of(addon)}
 
 
-def run_live(cfg, addon: Path, *, plan_filter: str | None = None, session=None) -> list[dict]:
-    """Every live plan of the addon, one at a time; stops at the first infrastructure_error (FR-16.14)."""
-    if session is None:
-        from .agent_session import run_session
-        session = run_session
+def default_lanes(cfg) -> int:
+    """Two lanes when one is configured: the useful limit measured on the owner's PC (FR-17.8)."""
+    return 2 if getattr(cfg, "browser_lanes", ()) else 1
+
+
+def run_live(cfg, addon: Path, *, plan_filter: str | None = None, lanes: int | None = None,
+             runner=None) -> list[dict]:
+    """Every live plan of the addon, as batches over the lanes (FR-17.8, FR-16.19, FR-16.21)."""
+    if runner is None:
+        from .browser_session import run_browser_lanes as runner
     plans = [p for p in plans_of(addon) if not plan_filter or plan_filter.lower() in p["plan"].lower()]
     if not plans:
         raise ValueError(f"No live plan of {addon.name} matches {plan_filter!r}")
+    outcomes = runner(cfg, [Path(p["path"]) for p in plans], lanes=lanes or default_lanes(cfg), approve=True)
     results = []
-    for plan in plans:
-        outcome = session(cfg, Path(plan["path"]), approve=True)
+    for plan, outcome in zip(plans, outcomes):
         checks = (outcome.get("independent") or {}).get("checks") or []
         results.append({"plan": plan["plan"], "status": outcome.get("status"), "run_id": outcome.get("run_id"),
                         "checks": f"{sum(bool(c.get('passed')) for c in checks)}/{len(checks)}",
+                        "lane": (outcome.get("lane") or {}).get("index"),
                         "stage": outcome.get("stage"), "error": (outcome.get("error") or "")[:300]})
-        if outcome.get("status") == "infrastructure_error":
-            results += [{"plan": p["plan"], "status": "not_run"} for p in plans[len(results):]]
-            break
     return results
 
 
@@ -161,7 +164,7 @@ def print_live(results: list[dict]) -> None:
     for r in results:
         line = f"  {r['status'].upper():20} {r['plan']}"
         if r.get("run_id"):
-            line += f"  {r['checks']} checks, run {r['run_id']}"
+            line += f"  {r['checks']} checks, run {r['run_id']}" + (f", lane {r['lane']}" if r.get("lane") else "")
         if r.get("error"):
             line += f"\n                       {r.get('stage') or ''}: {r['error']}"
         print(line)

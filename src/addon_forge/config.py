@@ -18,6 +18,7 @@ class Config:
     browser_auth_port: int = 3724
     browser_world_port: int = 8085
     browser_lanes: tuple = ()   # FR-16.21: ((vault slot, character), ...) for lanes 2, 3, ...
+    fixtures: str = "docker"    # FR-10.21: Go fixtures in the pinned golang container, or "host"
 
 
 def load_config(path: Path) -> Config:
@@ -37,6 +38,9 @@ def load_config(path: Path) -> Config:
     if backend != "browser":
         raise ValueError(f'automation_backend "{backend}" was removed on 2026-12-01: live runs use the browser '
                          'backend only. Set automation_backend = "browser" or leave it out (forge browser setup)')
+    fixtures = realm.get("fixtures", "docker")
+    if fixtures not in ("docker", "host"):
+        raise ValueError('[realm] fixtures must be "docker" (no Go on the PC) or "host"')
     locale = browser.get("locale", "deDE")
     if locale not in ("deDE", "enGB"):
         raise ValueError("[browser] locale must be deDE or enGB (the locales wotlk-client runs)")
@@ -52,6 +56,7 @@ def load_config(path: Path) -> Config:
         browser_auth_port=int(browser.get("auth_port", 3724)),
         browser_world_port=int(browser.get("world_port", 8085)),
         browser_lanes=_lanes(browser.get("lanes", [])),
+        fixtures=fixtures,
     )
 
 
