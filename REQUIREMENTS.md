@@ -827,10 +827,11 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `examples/forge-boss-fight-scenario.json` with the observer addon
   `examples/ForgeBossWatch`: combat started and ended, all three phase steps
   and the kill answered `ok`, the addon saw SPELL_CAST_START for 116, 133 and
-  686 in the combat log and three German yells, and the boss was removed. Two
-  browser-client gaps remain: it sends no combat-log `UNIT_DIED` for the kill
-  (the plan's `ForgeBossWatch.died` check fails), and it does not draw display
-  31119. `UNIT_SPELLCAST_START` does not fire for the boss in 3.3.5a either,
+  686 in the combat log and three German yells, and the boss was removed. The
+  browser client then lacked the client's own combat-log `UNIT_DIED`; with
+  wotlk-client `85ba517` (Wow.exe 0x7561e0 -> 0x752ed0) run `7e6e4f4fbaea`
+  passed all 10 checks, the death included. It still does not draw display
+  31119 (the boss is invisible in the screenshots). `UNIT_SPELLCAST_START` does not fire for the boss in 3.3.5a either,
   because the boss is not the player's target; addons read its casts from the
   combat log. Run `f273735fcc62` wrote the creature row and asked for the
   restart, as designed. Offline: `agent_scenarios/boss_fight_test.go`,
