@@ -130,7 +130,16 @@ install it), and a legally owned 3.3.5a client (German or English).
 
    Then add the `[browser]` lines it prints to `forge.local.toml`.
 
-4. **Check it**: `forge doctor`, and `forge` should say "Live testing: ready".
+4. **Real font sizes for offline layout** (optional, reads only your client files):
+
+   ```powershell
+   .venv\Scripts\forge api fonts
+   ```
+
+   It writes `wow/api/fonts.json` (never committed), and offline specs then size every font object as
+   the client does; without it they use the standard sizes.
+
+5. **Check it**: `forge doctor`, and `forge` should say "Live testing: ready".
 
 ## 6. Run live tests
 

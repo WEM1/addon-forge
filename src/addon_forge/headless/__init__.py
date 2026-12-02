@@ -27,6 +27,8 @@ from ..lua51 import global_accesses
 from ..validate import load_order, read_toc
 
 HARNESS = Path(__file__).with_name("wow.lua")
+# The client's font sizes when recorded (`forge api fonts`, FR-3.6); else the emulator's built-in ones.
+FONTS_PATH = Path(__file__).resolve().parents[3] / "wow" / "api" / "fonts.json"
 MEMORY_LIMIT = 256 * 1024 * 1024
 
 
@@ -202,6 +204,10 @@ def run_addon(addon_dir: Path, spec: Path | None = None, *, budget: int = 20_000
     config = {"addonName": addon_dir.name, "metadata": _metadata(toc.path),
                "savedVariables": toc.saved_variables,
                "modernEvents": {name: True for name in wowapi.MODERN_EVENTS}}
+    from ..client_fonts import load as load_fonts
+    fonts = load_fonts(FONTS_PATH)
+    if fonts:
+        config["fonts"] = fonts
     events = wowapi.known_events()
     if events:
         config["events"] = {name: True for name in events}

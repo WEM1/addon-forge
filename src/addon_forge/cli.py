@@ -37,6 +37,7 @@ def make_parser():
     api_sub = api.add_subparsers(dest="action", required=True)
     lookup = api_sub.add_parser("lookup", help="Does a global or Widget:Method exist on 3.3.5a?")
     lookup.add_argument("names", nargs="+")
+    api_sub.add_parser("fonts", help="Record the client's font object sizes for offline layout (wow/api/fonts.json)")
     rel = sub.add_parser("release", help="Run every live plan of an addon, then commit it to wow-addons and the website bundle (no push)")
     rel.add_argument("addon", type=Path, help="Addon folder, e.g. examples/RaidLedger")
     rel.add_argument("--approve-fixtures", action="store_true", help="Run the live plans and write the release branches")
@@ -168,6 +169,16 @@ def main(argv=None) -> int:
             results = [lookup(name) for name in args.names]
             print(json.dumps(results, indent=2))
             return 0 if all(r["exists"] is not False for r in results) else 1
+        if args.command == "api" and args.action == "fonts":
+            from .client_fonts import FONTS_PATH, record
+            cfg = load_config(args.config)
+            if cfg.browser_client_dir is None:
+                raise ValueError("Set [browser] client_dir in forge.local.toml (the wotlk-client checkout reads the client files)")
+            fonts = record(cfg.browser_client_dir, cfg.wow_dir, cfg.browser_locale)
+            print(json.dumps({"fonts": len(fonts), "written": str(FONTS_PATH),
+                              "sizes": {n: fonts[n]["size"] for n in ("GameFontNormal", "GameFontNormalSmall",
+                                        "GameFontNormalLarge", "ChatFontNormal") if n in fonts}}, indent=2))
+            return 0
         if args.command == "release":
             from .release import release
             result = release(load_config(args.config), args.addon, approve=args.approve_fixtures)
