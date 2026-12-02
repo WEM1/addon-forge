@@ -1,6 +1,7 @@
--- FR-RL-031: the copy of an open token bundle that nobody rolled for stays in
--- BEUTE, says that it was already rolled and nobody wanted it, and can be
--- handed out without a new roll, also to a player who already won a copy.
+-- FR-RL-031: an open token bundle that nobody rolled for stays in BEUTE, says
+-- that it was already rolled and nobody wanted it, and can be handed out
+-- without a new roll, also to a player who already holds a copy. Since
+-- FR-RL-059 copies go round, so only a bundle without rollers stays open.
 local TOKEN = "|cffa335ee|Hitem:52025:0:0:0:0:0:0:0:80|h[Weiheabzeichen des Bezwingers]|h|r"
 
 before_load(function()
@@ -43,7 +44,7 @@ local function takeTokens(copies)
     if not forge.frame("RaidLedgerFrame"):IsShown() then forge.slash("/ledger") end
 end
 
-local function rollThreeTwoRollers()
+local function rollThree(rolls)
     local names = { "Tester", "Alice", "Bob", "Cara" }
     forge.raid(names)
     forge.masterLoot(names)
@@ -59,18 +60,23 @@ local function rollThreeTwoRollers()
     if not forge.frame("RaidLedgerFrame"):IsShown() then forge.slash("/ledger") end
     forge.click(rowShowing("3x " .. TOKEN))
     forge.click("RaidLedgerStart")
-    forge.roll("Alice", 90)
-    forge.roll("Bob", 80)
+    for _, r in ipairs(rolls) do forge.roll(r[1], r[2]) end
     forge.advance(31, 0.25)
-    expect(tokensOf("Alice")).toBe(1)
-    expect(tokensOf("Bob")).toBe(1)
 end
 
+test("FR-RL-059 open copies go round to the rollers", function()
+    rollThree({ { "Alice", 90 }, { "Bob", 80 } })
+    expect(tokensOf("Alice")).toBe(2)
+    expect(tokensOf("Bob")).toBe(1)
+    expect(tokensOf("Tester")).toBe(0)
+    expect(rowShowing(TOKEN)).toBeNil()
+    expect(forge.errors()).toEqual({})
+end)
+
 test("FR-RL-031 the leftover copy stays in BEUTE and says nobody wanted it", function()
-    rollThreeTwoRollers()
-    local row = rowShowing(TOKEN)
+    rollThree({})
+    local row = rowShowing("3x " .. TOKEN)
     expect(row).toBeTruthy()
-    expect(forge.text(row)).toBe(TOKEN)          -- one copy left, no "3x"
     forge.click(row)
     expect(forge.findText("NIEMAND")).toBeTruthy()
     expect(forge.text("RaidLedgerStart")).toBe("NOCHMAL WÜRFELN")
@@ -79,14 +85,18 @@ test("FR-RL-031 the leftover copy stays in BEUTE and says nobody wanted it", fun
 end)
 
 test("FR-RL-031 the leftover copy goes to a player who already won one, without a roll", function()
-    rollThreeTwoRollers()
-    forge.click(rowShowing(TOKEN))
-    forge.type("RaidLedgerRecipient", "Alice")
-    forge.click("RaidLedgerAward")
-    forge.advance(0.5, 0.25)
+    rollThree({})
+    for _ = 1, 2 do
+        forge.click(rowShowing(TOKEN))
+        forge.type("RaidLedgerRecipient", "Alice")
+        forge.click("RaidLedgerAward")
+        forge.advance(0.5, 0.25)
+    end
     expect(tokensOf("Alice")).toBe(2)
-    expect(tokensOf("Tester")).toBe(0)
-    expect(rowShowing(TOKEN)).toBeNil()
+    expect(tokensOf("Tester")).toBe(1)
+    local row = rowShowing(TOKEN)
+    expect(row).toBeTruthy()
+    expect(forge.text(row)).toBe(TOKEN)          -- one copy left, no "3x"
     expect(forge.errors()).toEqual({})
 end)
 
