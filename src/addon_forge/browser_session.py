@@ -199,7 +199,8 @@ def run_browser_session(cfg: Config, plan_path: Path, *, approve: bool = False, 
 
 def run_browser_batch(cfg: Config, plan_paths: list[Path], *, approve: bool = False, client_factory=None,
                       credentials=None, checkout=check_checkout, entry: str = "cli",
-                      time_limit: float | None = None, character: str | None = None) -> list[dict]:
+                      time_limit: float | None = None, character: str | None = None,
+                      lane: int = 1) -> list[dict]:
     """FR-16.19: preview or run several plans; plans that can share a login share one browser client.
     Every approved plan gets its own result file and run-log entry (FR-6.12)."""
     if entry not in ENTRY_POINTS:
@@ -229,7 +230,7 @@ def run_browser_batch(cfg: Config, plan_paths: list[Path], *, approve: bool = Fa
     for group in _groups(ready):
         try:
             outcomes = _live(cfg, [prepared for _, prepared in group], client_factory=client_factory,
-                             time_limit=time_limit)
+                             time_limit=time_limit, lane=lane)
         except Exception as exc:
             for index, _ in group:
                 log(index, {"status": "infrastructure_error", "error": str(exc)})
@@ -279,7 +280,8 @@ def run_browser_lanes(cfg: Config, plan_paths: list[Path], *, lanes: int = 1, ap
         try:
             outcomes = run_browser_batch(cfg, [plan_paths[i] for i in indices], approve=approve,
                                          client_factory=client_factory, credentials=lane_credentials,
-                                         checkout=checkout, entry=entry, character=lane_names[lane])
+                                         checkout=checkout, entry=entry, character=lane_names[lane],
+                                         lane=lane + 1)
         except Exception as exc:   # logged by the batch; the other lanes go on
             outcomes = [{"status": "infrastructure_error", "error": f"{type(exc).__name__}: {exc}"} for _ in indices]
         for index, outcome in zip(indices, outcomes):
@@ -385,7 +387,8 @@ def _prepare(cfg: Config, plan_path: Path, *, approve: bool, credentials, checko
                   "timings": timings, "prepared": took(started), "pages": pages, "logins": logins}
 
 
-def _live(cfg: Config, batch: list[dict], *, client_factory, time_limit: float | None) -> list[dict]:
+def _live(cfg: Config, batch: list[dict], *, client_factory, time_limit: float | None,
+          lane: int = 1) -> list[dict]:
     """One browser client for one or more prepared plans (FR-16.19): the first right after login, every
     further one after ReloadUI. Each gets its own run ID, evidence, result file and timings."""
     from .agent_workflow import BRIDGE_SRC, BRIDGE_VERSION
@@ -450,7 +453,7 @@ def _live(cfg: Config, batch: list[dict], *, client_factory, time_limit: float |
                             pass
                         raise
                 results[n].update(_run(client, cfg, plan, prepared["owners"], run_ids[n], evidence[n], pages,
-                                       BRIDGE_VERSION, mark=watchdog.mark))
+                                       BRIDGE_VERSION, mark=watchdog.mark, lane=lane))
             watchdog.mark("logout")
             for page in pages.values():
                 client.logout(page=page)
@@ -484,8 +487,12 @@ def _live(cfg: Config, batch: list[dict], *, client_factory, time_limit: float |
 
 
 def _run(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...], run_id: str,
-         evidence_dir: Path, pages: dict[str, str], bridge_version: int, mark=lambda stage: None) -> dict:
+         evidence_dir: Path, pages: dict[str, str], bridge_version: int, mark=lambda stage: None,
+         lane: int = 1) -> dict:
     pids = {slot: int(page) for slot, page in pages.items()}
+    # This run's fixture log and fixture and step screenshots (lanes run at once, FR-16.21).
+    own = evidence_dir / run_id
+    own.mkdir(parents=True, exist_ok=True)
 
     def rpc(method, params, expected_pid=None):
         return client.rpc(str(expected_pid or 1))(method, params)
@@ -504,7 +511,7 @@ def _run(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...]
                 select_unit=lambda entry: client.select_unit(entry, page=pages["main"]))
             try:
                 fixture = stack.enter_context(master_loot_fixture(
-                    cfg, character=plan["character"], output=evidence_dir, member=plan.get("member"),
+                    cfg, character=plan["character"], output=own, member=plan.get("member"), lane=lane,
                     lead="raid_lead" in plan["fixtures"], boe="boe_loot" in plan["fixtures"],
                     boss="boss_loot" in plan["fixtures"], client=fixture_client))
             except RuntimeError as exc:
@@ -527,7 +534,7 @@ def _judge(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ..
 
         def screenshot(name, which="main"):
             suffix = "" if which == "main" else "-" + which
-            return client.screenshot(evidence_dir / f"step-{name}{suffix}.png", page=pages[which])
+            return client.screenshot(evidence_dir / run_id / f"step-{name}{suffix}.png", page=pages[which])
         try:
             out["steps"] = run_steps(plan["steps"], pids["main"], rpc=rpc, pids={k: v for k, v in pids.items() if k != "main"},
                                      screenshot=screenshot, hardware_click=browser_hardware_click(client), peer=peer)

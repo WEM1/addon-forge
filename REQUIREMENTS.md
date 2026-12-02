@@ -1250,10 +1250,19 @@ harder (ARCHITECTURE.md DR-10).
   (FR-16.19). Each result names its lane; the results keep the order of
   the plans given. `--lanes` greater than the configured lanes plus one is
   refused before anything starts. The run log, the spec cache and the
-  server-script install are safe for lanes running at once.
+  server-script install are safe for lanes running at once. Each run keeps
+  its fixture log and its fixture and step screenshots in its own folder
+  `.forge-runs/<run id>/`. In the open world, lane k > 1's fixture bot first
+  moves to its own spot, 30 yards apart on a grid of six per row south of
+  the Northshire start (`.go xyz`, ground height from the map), so the
+  corpse a lane's client targets by name is never another lane's. Lane 1
+  keeps the start spot.
   *IMPLEMENTED (offline; no live lanes yet): `browser_session.run_browser_lanes`,
   `config._lanes`, vault slots `lane2`-`lane40` (FR-16.22); `test_lanes.py`
-  (5 more tests). Decided 2026-12-02 by the owner ("do all of them"):
+  (5 more tests). The first live run on two lanes (2026-12-02, 5 min 21 s
+  for 13 plans instead of 9 min 5 s) passed 11 plans; two failed in the
+  fixture (runs `71d498015e64`, `bed0b0854796`): both lanes wrote one
+  `loot-fixture.log`, and both killed their creature at the same spot. Decided 2026-12-02 by the owner ("do all of them"):
   plans ran one after another although the realm and the machine can run
   two clients*
 - **FR-16.22** `forge local-realm create-lanes --count N` MUST give lanes 2

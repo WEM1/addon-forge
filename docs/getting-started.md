@@ -165,7 +165,7 @@ Each plan ends as:
   or wotlk-client lacks an API: `X is not implemented in wotlk-client`). This says nothing about your
   addon, and the rest of the plans are skipped.
 
-Evidence is in `examples/.forge-runs/` (`<run id>.json`, `<run id>.png`, `step-*.png`, fixture logs), and
+Evidence is in `examples/.forge-runs/` (`<run id>.json`, `<run id>.png`, and `<run id>/` with `step-*.png` and the fixture log), and
 every approved run is listed in `examples/.forge-runs/run-log.jsonl`.
 
 A new plan: copy one from `examples/*-acceptance.json` and change `addon`, `steps` and `checks`. The

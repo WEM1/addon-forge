@@ -157,3 +157,34 @@ def test_the_cli_creates_lanes_and_prints_the_config_line(tmp_path, monkeypatch,
     toml.write_text("[client]\nwow_dir = \"" + (tmp_path / "wow").as_posix() + "\"\n")
     assert cli.main(["--config", str(toml), "local-realm", "create-lanes", "--count", "2"]) == 0
     assert 'lanes = ["lane2:Laneaa", "lane3:Laneab"]' in capsys.readouterr().out
+
+
+def test_each_lanes_fixture_gets_its_lane_and_its_own_evidence_folder(tmp_path, monkeypatch):
+    """Found live 2026-12-02 (runs 71d498015e64, bed0b0854796): both lanes wrote one loot-fixture.log
+    and killed their creature at the same spot."""
+    from contextlib import contextmanager
+    from addon_forge import browser_session, loot_scenario
+    from addon_forge.browser_session import run_browser_lanes
+    seen = []
+
+    @contextmanager
+    def fixture(cfg, *, character, output, lane=1, **_):
+        seen.append({"character": character, "output": output, "lane": lane})
+        yield {"item": 20513}
+    monkeypatch.setattr(loot_scenario, "master_loot_fixture", fixture)
+    monkeypatch.setattr(browser_session, "evaluate", lambda plan, report, slot: {"status": "passed", "checks": []})
+    cfg, first = _plan(tmp_path, fixtures=["master_loot"],
+                       checks=[{"type": "chat_contains", "value": "{character} is here"}])
+    second = tmp_path / "ForgeExample-2-acceptance.json"
+    second.write_text(first.read_text())
+    cfg = Config(**{**cfg.__dict__, "browser_lanes": (("lane2", "Zweitest"),)})
+    FakeClient.instances.clear()
+    results = run_browser_lanes(cfg, [first, second], lanes=2, approve=True, credentials=_credentials,
+                                checkout=lambda _: "c0ffee", client_factory=lambda **kw: LaneClient(**kw))
+    assert [r["status"] for r in results] == ["passed", "passed"]
+    by_lane = {s["lane"]: s for s in seen}
+    assert by_lane[1]["character"] == "Forgechar" and by_lane[2]["character"] == "Zweitest"
+    outputs = {r["lane"]["index"]: r["run_id"] for r in results}
+    for lane, run_id in outputs.items():
+        assert by_lane[lane]["output"] == tmp_path / ".forge-runs" / run_id
+        assert by_lane[lane]["output"].is_dir()

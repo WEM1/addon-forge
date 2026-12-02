@@ -435,13 +435,15 @@ class FixtureClient:
 
 @contextmanager
 def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None = None, lead: bool = False,
-                        boe: bool = False, boss: bool = False, client: FixtureClient):
+                        boe: bool = False, boss: bool = False, client: FixtureClient, lane: int = 1):
     """Hold a real master-loot window open on the graphical client for the duration.
 
     `client` is the backend's FixtureClient (the browser session builds it).
     """
     if not CHARACTER.fullmatch(character):
         raise ValueError("Invalid test character")
+    if type(lane) is not int or not 1 <= lane <= 40:
+        raise ValueError("A lane is 1-40")
     if not cfg.realm_dir:
         raise RuntimeError("Set [realm] source_dir in forge.local.toml")
     if member and (not CHARACTER.fullmatch(member) or member == character):
@@ -476,6 +478,7 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
                     "FORGE_LEAD_TO_TARGET": "1" if lead else "",
                     "FORGE_LOOT_BOE": "1" if boe else "",
                     "FORGE_LOOT_BOSS": "1" if boss else "",
+                    "FORGE_LANE": str(int(lane)),   # FR-16.21: the lane's own fixture spot
                     "FORGE_CLIENT_LOCALE": locale if isinstance(locale, str) and locale.isalpha() else "enUS"})
         with (output / "loot-fixture.log").open("wb+") as log:
             proc = subprocess.Popen(["go", "test", "-tags=e2e", "-run", "^TestLootRollFixture$", "-count=1", "-v", "-timeout", "600s" if boss else "420s", "-p", "1", "-parallel", "1"], cwd=Path(__file__).resolve().parents[2] / "agent_scenarios", env=env, stdout=log, stderr=subprocess.STDOUT)
