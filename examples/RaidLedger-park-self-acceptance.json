@@ -70,7 +70,7 @@
       "type": "paste",
       "value": [
         "RaidLedgerRecipient",
-        "Test"
+        "{character}"
       ]
     },
     {
@@ -101,20 +101,20 @@
     },
     {
       "type": "chat_contains",
-      "value": "gewonnen von Test ("
+      "value": "gewonnen von {character} ("
     },
     {
       "type": "chat_contains",
-      "value": "wird bis zum Auswürfeln von Test verwahrt."
+      "value": "wird bis zum Auswürfeln von {character} verwahrt."
     },
     {
       "type": "chat_contains",
-      "value": "geht an Test."
+      "value": "geht an {character}."
     },
     {
       "type": "global_equals",
       "path": "RaidLedgerDB.history.1.recipient",
-      "value": "Test"
+      "value": "{character}"
     },
     {
       "type": "global_equals",
@@ -124,7 +124,7 @@
     {
       "type": "frame_text_contains",
       "frame": "RaidLedgerHistory1Recipient",
-      "value": "Test"
+      "value": "{character}"
     },
     {
       "type": "no_lua_errors",

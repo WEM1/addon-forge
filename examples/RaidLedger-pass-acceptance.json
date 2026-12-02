@@ -43,7 +43,7 @@
     },
     {
       "type": "slash",
-      "value": "/ledger count Test enh 10"
+      "value": "/ledger count {character} enh 10"
     },
     {
       "type": "wait",
@@ -55,7 +55,7 @@
     },
     {
       "type": "slash",
-      "value": "/ledger pass Test"
+      "value": "/ledger pass {character}"
     },
     {
       "type": "wait",
@@ -101,15 +101,15 @@
     },
     {
       "type": "chat_contains",
-      "value": " gewonnen von Test ("
+      "value": " gewonnen von {character} ("
     },
     {
       "type": "chat_contains",
-      "value": " - der Wurf von Test zählt als Main-Spec 11-110 ("
+      "value": " - der Wurf von {character} zählt als Main-Spec 11-110 ("
     },
     {
       "type": "chat_contains",
-      "value": " - Test passt."
+      "value": " - {character} passt."
     },
     {
       "type": "chat_contains",
@@ -123,7 +123,7 @@
     {
       "type": "global_equals",
       "path": "RaidLedgerDB.history.1.rollLog.2.name",
-      "value": "Test"
+      "value": "{character}"
     },
     {
       "type": "global_equals",

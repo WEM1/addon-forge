@@ -36,7 +36,7 @@ def test_lanes_are_read_from_the_browser_section(tmp_path):
     toml = tmp_path / "forge.toml"
     toml.write_text('[client]\nwow_dir = "wow"\n[browser]\nlanes = ["lane2:Zweitest", "lane3:Dritttest"]\n')
     assert load_config(toml).browser_lanes == (("lane2", "Zweitest"), ("lane3", "Dritttest"))
-    for bad in ('["member:Zweitest"]', '["lane2:x y"]', '["lane2"]', '["lane9:Zweitest"]'):
+    for bad in ('["member:Zweitest"]', '["lane2:x y"]', '["lane2"]', '["lane41:Zweitest"]'):
         toml.write_text(f'[client]\nwow_dir = "wow"\n[browser]\nlanes = {bad}\n')
         with pytest.raises(ValueError, match="lanes"):
             load_config(toml)
@@ -117,3 +117,43 @@ def test_the_cli_refuses_lanes_that_are_not_configured(tmp_path, capsys):
     code = main(["--config", str(toml), "agent", "session", *map(str, paths), "--lanes", "2"])
     assert code != 0
     assert "[browser] lanes" in capsys.readouterr().err
+
+
+def test_there_are_slots_for_39_extra_lanes_with_names_that_follow_from_the_lane():
+    """FR-16.22: every plan that can move could run as its own player."""
+    from addon_forge.local_account import CHARACTER_PATTERN, lane_character
+    from addon_forge.vault import LANE_SLOTS, SLOTS
+    assert LANE_SLOTS[0] == "lane2" and LANE_SLOTS[-1] == "lane40" and len(LANE_SLOTS) == 39
+    assert set(LANE_SLOTS) <= set(SLOTS)
+    names = [lane_character(k) for k in range(2, 41)]
+    assert names[:2] == ["Laneaa", "Laneab"] and len(set(names)) == 39
+    assert all(CHARACTER_PATTERN.fullmatch(name) for name in names)
+    with pytest.raises(ValueError):
+        lane_character(41)
+
+
+def test_create_lanes_creates_only_the_missing_lanes_and_names_the_config_line(tmp_path):
+    from types import SimpleNamespace
+    from addon_forge.local_account import create_lanes
+    made = []
+
+    def create(cfg, account, character, *, slot):
+        made.append((account, character, slot))
+        return character
+    cfg = SimpleNamespace(realm_dir=tmp_path, wow_dir=tmp_path)
+    lanes = create_lanes(cfg, 3, has=lambda slot: slot == "lane3", create=create)
+    assert made == [("FORGELANE2", "Laneaa", "lane2"), ("FORGELANE4", "Laneac", "lane4")]
+    assert lanes == [("lane2", "Laneaa"), ("lane3", "Laneab"), ("lane4", "Laneac")]
+    for bad in (0, 40):
+        with pytest.raises(ValueError, match="1-39"):
+            create_lanes(cfg, bad, has=lambda slot: False, create=create)
+
+
+def test_the_cli_creates_lanes_and_prints_the_config_line(tmp_path, monkeypatch, capsys):
+    from addon_forge import cli, local_account
+    monkeypatch.setattr(local_account, "create_lanes",
+                        lambda cfg, count: [("lane2", "Laneaa"), ("lane3", "Laneab")][:count])
+    toml = tmp_path / "forge.toml"
+    toml.write_text("[client]\nwow_dir = \"" + (tmp_path / "wow").as_posix() + "\"\n")
+    assert cli.main(["--config", str(toml), "local-realm", "create-lanes", "--count", "2"]) == 0
+    assert 'lanes = ["lane2:Laneaa", "lane3:Laneab"]' in capsys.readouterr().out

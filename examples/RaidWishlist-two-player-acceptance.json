@@ -33,7 +33,7 @@
       "type": "paste",
       "value": [
         "RaidWishlistImportText",
-        "WL2;Raidmember;1792130000;30\n20513;ms;1;1;Member crest"
+        "WL2;{member};1792130000;30\n20513;ms;1;1;Member crest"
       ],
       "client": "member"
     },
@@ -103,7 +103,7 @@
   "checks": [
     {
       "type": "chat_contains",
-      "value": "Raidmember würfelt. Ergebnis: "
+      "value": "{member} würfelt. Ergebnis: "
     },
     {
       "type": "chat_contains",
@@ -112,7 +112,7 @@
     {
       "type": "global_equals",
       "path": "RaidLedgerDB.history.1.recipient",
-      "value": "Raidmember"
+      "value": "{member}"
     },
     {
       "type": "global_equals",
@@ -140,18 +140,18 @@
     },
     {
       "type": "chat_contains",
-      "value": "gewonnen von Raidmember (",
+      "value": "gewonnen von {member} (",
       "client": "member"
     },
     {
       "type": "global_equals",
-      "path": "RaidWishlistDB.chars.Raidmember.items.1.itemID",
+      "path": "RaidWishlistDB.chars.{member}.items.1.itemID",
       "value": 20513,
       "client": "member"
     },
     {
       "type": "global_equals",
-      "path": "RaidWishlistDB.chars.Raidmember.items.1.received",
+      "path": "RaidWishlistDB.chars.{member}.items.1.received",
       "value": true,
       "client": "member"
     },
@@ -164,7 +164,7 @@
     {
       "type": "frame_text_contains",
       "frame": "RaidWishlistRaid1Recipient",
-      "value": "Raidmember",
+      "value": "{member}",
       "client": "member"
     },
     {

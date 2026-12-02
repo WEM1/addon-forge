@@ -115,7 +115,7 @@
     {
       "type": "global_equals",
       "path": "RaidLedgerDB.history.2.winner",
-      "value": "Test"
+      "value": "{character}"
     },
     {
       "type": "global_equals",
@@ -139,7 +139,7 @@
     },
     {
       "type": "chat_contains",
-      "value": "RaidLedger: Test: 2 Main-Spec, 0 Second-Spec"
+      "value": "RaidLedger: {character}: 2 Main-Spec, 0 Second-Spec"
     },
     {
       "type": "no_lua_errors",

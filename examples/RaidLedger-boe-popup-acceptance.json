@@ -117,7 +117,7 @@
     },
     {
       "type": "chat_contains",
-      "value": " - freier BoE-Wurf gewonnen von Test ("
+      "value": " - freier BoE-Wurf gewonnen von {character} ("
     },
     {
       "type": "global_equals",
@@ -137,7 +137,7 @@
     {
       "type": "frame_text_contains",
       "frame": "RaidLedgerExportText",
-      "value": ";boe;1-100;Test"
+      "value": ";boe;1-100;{character}"
     },
     {
       "type": "frame_text_contains",
@@ -147,7 +147,7 @@
     {
       "type": "frame_text_contains",
       "frame": "RaidLedgerPickerCell1",
-      "value": "Test"
+      "value": "{character}"
     },
     {
       "type": "no_lua_errors",

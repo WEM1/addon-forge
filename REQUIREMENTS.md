@@ -1233,8 +1233,9 @@ harder (ARCHITECTURE.md DR-10).
   Forge MAY run a plan as another character (a lane, FR-16.21); then
   `{character}` names that character. A plan whose steps or checks still
   write its character's name literally never runs as another character.
-  *IMPLEMENTED (offline; the example plans still write "Test" until they
-  are converted): `scenario_plan._fill`, `load_plan(character=...)`,
+  *IMPLEMENTED (offline; the example plans write `{character}` and
+  `{member}` since 2026-12-02, and each converted plan loads exactly as
+  before): `scenario_plan._fill`, `load_plan(character=...)`,
   `literal_character`; `test_lanes.py::test_placeholders_name_the_plans_characters_and_obey_every_limit`.
   Decided 2026-12-02 by the owner ("do all of them"): the plans wrote
   "Test" 104 times, which tied every plan to one character*
@@ -1251,12 +1252,27 @@ harder (ARCHITECTURE.md DR-10).
   refused before anything starts. The run log, the spec cache and the
   server-script install are safe for lanes running at once.
   *IMPLEMENTED (offline; no live lanes yet): `browser_session.run_browser_lanes`,
-  `config._lanes`, vault slots `lane2`-`lane4`; `test_lanes.py` (5 more
-  tests). Decided 2026-12-02 by the owner ("do all of them"):
+  `config._lanes`, vault slots `lane2`-`lane40` (FR-16.22); `test_lanes.py`
+  (5 more tests). Decided 2026-12-02 by the owner ("do all of them"):
   plans ran one after another although the realm and the machine can run
-  two clients. Needs a second test account and character on the realm
-  (`forge local-realm create-player --slot lane2 --character ...`), which
-  the owner creates or approves*
+  two clients*
+- **FR-16.22** `forge local-realm create-lanes --count N` MUST give lanes 2
+  to N+1 each its own test account and character, so every plan that can
+  move could run as its own player (up to 39 extra lanes, slots `lane2` to
+  `lane40`). Lane k gets account `FORGELANE<k>` and a character whose name
+  follows from k (`Lane` and two letters: lane 2 is `Laneaa`, lane 3
+  `Laneab`). It MUST create only the lanes whose vault slot is empty, in
+  the same way as `create-player` (FR-10.7: a new account, a generated
+  password kept only in the vault, never an existing account changed), and
+  MUST print the `[browser] lanes` line for `forge.local.toml`. How many
+  lanes run at once is still `--lanes` (FR-16.21); a lane runs its plans
+  one after another.
+  *IMPLEMENTED (offline): `local_account.create_lanes`, `lane_character`,
+  vault `LANE_SLOTS`; `test_lanes.py::test_there_are_slots_for_39_extra_lanes_with_names_that_follow_from_the_lane`,
+  `::test_create_lanes_creates_only_the_missing_lanes_and_names_the_config_line`,
+  `::test_the_cli_creates_lanes_and_prints_the_config_line`. Decided 2026-12-02 by the owner ("leg den zweiten
+  Test-Account an ... so, dass jeder Test als eigener User laufen
+  könnte")*
 
 
 ### 17. Easy start (`forge`, `forge test`)

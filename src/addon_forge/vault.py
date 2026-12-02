@@ -13,7 +13,7 @@ import re
 import sys
 
 TEST_MARKER = ".addon-forge-test-copy.json"
-LANE_SLOTS = ("lane2", "lane3", "lane4")   # FR-16.21
+LANE_SLOTS = tuple(f"lane{k}" for k in range(2, 41))   # FR-16.21, FR-16.22: lanes 2-40
 SLOTS = ("main", "member", *LANE_SLOTS)
 
 

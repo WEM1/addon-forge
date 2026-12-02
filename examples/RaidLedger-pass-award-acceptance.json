@@ -67,7 +67,7 @@
     },
     {
       "type": "slash",
-      "value": "/ledger pass Test"
+      "value": "/ledger pass {character}"
     },
     {
       "type": "wait",
@@ -105,11 +105,11 @@
     },
     {
       "type": "chat_contains",
-      "value": " gewonnen von Test ("
+      "value": " gewonnen von {character} ("
     },
     {
       "type": "chat_contains",
-      "value": " - Test passt."
+      "value": " - {character} passt."
     },
     {
       "type": "chat_contains",
@@ -127,7 +127,7 @@
     {
       "type": "global_equals",
       "path": "RaidLedgerDB.history.1.rollLog.2.name",
-      "value": "Test"
+      "value": "{character}"
     },
     {
       "type": "global_equals",

@@ -12,7 +12,7 @@
       "type": "paste",
       "value": [
         "RaidWishlistImportText",
-        "WL2;Test;1792130001;0"
+        "WL2;{character};1792130001;0"
       ]
     },
     {
@@ -100,22 +100,22 @@
   "checks": [
     {
       "type": "global_equals",
-      "path": "RaidWishlistDB.chars.Test.items.1.itemID",
+      "path": "RaidWishlistDB.chars.{character}.items.1.itemID",
       "value": 39247
     },
     {
       "type": "global_equals",
-      "path": "RaidWishlistDB.chars.Test.items.1.spec",
+      "path": "RaidWishlistDB.chars.{character}.items.1.spec",
       "value": "os"
     },
     {
       "type": "global_equals",
-      "path": "RaidWishlistDB.chars.Test.items.1.note",
+      "path": "RaidWishlistDB.chars.{character}.items.1.note",
       "value": "catalogue"
     },
     {
       "type": "global_equals",
-      "path": "RaidWishlistDB.chars.Test.balance",
+      "path": "RaidWishlistDB.chars.{character}.balance",
       "value": 37
     },
     {

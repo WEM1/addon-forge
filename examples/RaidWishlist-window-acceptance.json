@@ -16,7 +16,7 @@
       "type": "paste",
       "value": [
         "RaidWishlistImportText",
-        "WL2;Test;1792130000;20\n20514;os;0;1;nie gesehen\n20513;ms;1;2;Fenster-Test"
+        "WL2;{character};1792130000;20\n20514;os;0;1;nie gesehen\n20513;ms;1;2;Fenstertest"
       ]
     },
     {

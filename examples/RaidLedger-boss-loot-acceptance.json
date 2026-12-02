@@ -27,9 +27,9 @@
     {"type": "player_in_world", "value": true},
     {"type": "global_equals", "path": "RaidLedgerDB.groupByBoss", "value": true},
     {"type": "global_equals", "path": "RaidLedgerDB.history.2.npc", "value": 37970},
-    {"type": "global_equals", "path": "RaidLedgerDB.history.2.recipient", "value": "Test"},
+    {"type": "global_equals", "path": "RaidLedgerDB.history.2.recipient", "value": "{character}"},
     {"type": "global_equals", "path": "RaidLedgerDB.history.1.boss", "value": 36948},
-    {"type": "global_equals", "path": "RaidLedgerDB.history.1.recipient", "value": "Test"},
+    {"type": "global_equals", "path": "RaidLedgerDB.history.1.recipient", "value": "{character}"},
     {"type": "no_lua_errors", "value": true}
   ]
 }

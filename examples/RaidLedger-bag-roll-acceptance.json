@@ -102,7 +102,7 @@
     {
       "type": "global_equals",
       "path": "RaidLedgerDB.history.2.winner",
-      "value": "Test"
+      "value": "{character}"
     },
     {
       "type": "global_equals",
@@ -112,12 +112,12 @@
     {
       "type": "global_equals",
       "path": "RaidLedgerDB.history.1.recipient",
-      "value": "Test"
+      "value": "{character}"
     },
     {
       "type": "global_equals",
       "path": "RaidLedgerDB.history.1.winner",
-      "value": "Test"
+      "value": "{character}"
     },
     {
       "type": "global_equals",

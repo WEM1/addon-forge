@@ -38,7 +38,7 @@
       "type": "paste",
       "value": [
         "RaidLedgerRecipient",
-        "Test"
+        "{character}"
       ]
     },
     {
@@ -77,7 +77,7 @@
     },
     {
       "type": "chat_contains",
-      "value": " - Main-Spec (bei Test abholen)."
+      "value": " - Main-Spec (bei {character} abholen)."
     },
     {
       "type": "global_equals",
@@ -87,7 +87,7 @@
     {
       "type": "global_equals",
       "path": "RaidLedgerDB.history.1.holder",
-      "value": "Test"
+      "value": "{character}"
     },
     {
       "type": "global_equals",

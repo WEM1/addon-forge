@@ -8,6 +8,7 @@ import sys
 from . import __version__
 from .config import load_config
 from .validate import check_addon, is_valid
+from .vault import SLOTS
 
 
 def make_parser():
@@ -50,7 +51,7 @@ def make_parser():
     login = client_sub.add_parser("login", help="Store a test account in Windows Credential Manager")
     login.add_argument("mode", choices=["save"])
     login.add_argument("--account", help="Test-only realm account name")
-    login.add_argument("--slot", choices=["main", "member", "lane2", "lane3", "lane4"], default="main",
+    login.add_argument("--slot", choices=list(SLOTS), default="main",
                        help="Credential slot: main test character, or the second player (member)")
     browser = sub.add_parser("browser", help="The browser backend: wotlk-client in a headless Chromium (FR-16)")
     browser.add_argument("action", choices=["setup"])
@@ -58,11 +59,13 @@ def make_parser():
     browser.add_argument("--install-prereqs", action="store_true", help="Opt in to winget installing Node when missing")
     local = sub.add_parser("local-realm", help="Set up a separate local AzerothCore test realm")
     local.add_argument("action", choices=["setup", "start", "status", "logs", "console", "stop", "create-account",
-                                          "create-player", "create-member"])
+                                          "create-player", "create-member", "create-lanes"])
+    local.add_argument("--count", type=int, default=1, help="create-lanes: how many extra lanes (FR-16.22)")
     local.add_argument("--account-name", help="Local realm account name (password prompted securely)")
     local.add_argument("--character", help="create-player: the character name (the plans use it)")
-    local.add_argument("--slot", choices=["main", "member", "lane2", "lane3", "lane4"], default="main",
-                       help="create-player: the plans' own character (main) or the second player (member)")
+    local.add_argument("--slot", choices=list(SLOTS), default="main",
+                       help="create-player: the plans' own character (main), the second player (member) "
+                            "or a lane (lane2-lane40)")
     local.add_argument("--source-wow", type=Path, help="Original WoW client directory (read-only)")
     local.add_argument("--test-wow", type=Path, help="New isolated WoW test copy")
     local.add_argument("--realm-dir", type=Path, help="AzerothCore checkout directory")
@@ -246,6 +249,12 @@ def main(argv=None) -> int:
         if args.command == "local-realm":
             from .local_realm import setup, operate, start_existing
             realm = args.realm_dir or (Path.cwd().parent / "azerothcore-wotlk")
+            if args.action == "create-lanes":
+                from . import local_account
+                lanes = local_account.create_lanes(load_config(args.config), args.count)
+                print("Lanes ready (passwords only in the vault). Put this under [browser] in forge.local.toml:")
+                print("lanes = [" + ", ".join(f'"{slot}:{character}"' for slot, character in lanes) + "]")
+                return 0
             if args.action in ("create-player", "create-member"):
                 from .local_account import create_member_account
                 slot = "member" if args.action == "create-member" else args.slot

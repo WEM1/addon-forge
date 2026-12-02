@@ -19,7 +19,7 @@
       "type": "paste",
       "value": [
         "RaidWishlistImportText",
-        "WL2;Test;1792130003;0\n40347;ms;0;1;Chat test"
+        "WL2;{character};1792130003;0\n40347;ms;0;1;Chat test"
       ]
     },
     {
@@ -99,17 +99,17 @@
     },
     {
       "type": "global_equals",
-      "path": "RaidWishlistDB.chars.Test.items.1.itemID",
+      "path": "RaidWishlistDB.chars.{character}.items.1.itemID",
       "value": 40347
     },
     {
       "type": "global_equals",
-      "path": "RaidWishlistDB.chars.Test.reminderOn",
+      "path": "RaidWishlistDB.chars.{character}.reminderOn",
       "value": true
     },
     {
       "type": "global_equals",
-      "path": "RaidWishlistDB.chars.Test.reminderAll",
+      "path": "RaidWishlistDB.chars.{character}.reminderAll",
       "value": true
     },
     {

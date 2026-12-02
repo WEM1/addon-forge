@@ -92,12 +92,12 @@
     {
       "type": "frame_text_contains",
       "frame": "RaidLedgerRosterText",
-      "value": "RS2;ROSTER;42;Test;"
+      "value": "RS2;ROSTER;42;{character};"
     },
     {
       "type": "frame_text_contains",
       "frame": "RaidLedgerRosterText",
-      "value": "Raidmember;"
+      "value": "{member};"
     },
     {
       "type": "chat_contains",
@@ -106,7 +106,7 @@
     {
       "type": "global_equals",
       "path": "RaidLedgerDB.setup.seen.raidmember.name",
-      "value": "Raidmember"
+      "value": "{member}"
     },
     {
       "type": "no_lua_errors",
