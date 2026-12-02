@@ -115,7 +115,7 @@ install it), and a legally owned 3.3.5a client (German or English).
    .venv\Scripts\forge local-realm setup --source-wow "D:\WoW" --test-wow "D:\WoW-Forge-Test" --locale deDE --approve-local-setup
    ```
 
-   It clones AzerothCore, binds every port to 127.0.0.1, copies your client without your own settings,
+   It fetches AzerothCore and mod-ale at Forge's pinned commits, binds every port to 127.0.0.1, copies your client without your own settings,
    writes `forge.local.toml` and starts the realm (the first build takes a while).
 
 2. **The test players** (passwords are generated and kept in Windows Credential Manager, never shown):

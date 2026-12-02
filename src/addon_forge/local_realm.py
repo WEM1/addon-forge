@@ -42,40 +42,101 @@ NO_SOAP_LINES = (
 )
 
 
-def soap_override_needed(realm: Path) -> bool:
+# The versions every Forge realm is built from (REQUIREMENTS.md NFR-1.12, SECURITY.md SC-023): those of
+# the owner's working realm on 2026-12-02. Changing one is a deliberate commit to this file.
+AZEROTHCORE_COMMIT = "ac4be30faa98d6370a9d4131decc596f55e65abd"
+MOD_ALE_REPO = "https://github.com/azerothcore/mod-ale.git"
+MOD_ALE_COMMIT = "84b85cc55980dbf67d596f3d5cb34ded10c59102"
+# mod-ale falls back to Lua 5.2 without this; fixtures are written for server Lua 5.1.
+LUA51_OPTION = "-DLUA_VERSION=lua51"
+# The only image pulled from a registry; the AzerothCore images are built locally from the pinned commit.
+DATABASE_IMAGE = "mysql@sha256:d2c60b1b225c6d7845f0abdb596fc35c2d4122bcad6ec219588035a118f75d93"
+
+LUA51_MARK = "# Addon Forge: mod-ale on Lua 5.1 (REQUIREMENTS.md NFR-1.12)"
+DATABASE_MARK = "# Addon Forge: database image pinned by digest (SECURITY.md SC-023)"
+ALE_MARK = "# Addon Forge: mod-ale (server Lua) for named fixtures (FR-10.13)"
+# (service, text that shows the block is there, the block, keys the service must not set already, what)
+SOAP_BLOCK = ("ac-worldserver", NO_SOAP_MARK, NO_SOAP_LINES, ("ports:",),
+              f"port override (remove port {SOAP_PORT}, SECURITY.md SC-024)")
+PIN_BLOCKS = (
+    SOAP_BLOCK,
+    ("ac-worldserver", LUA51_MARK,
+     f"    {LUA51_MARK}\n    build:\n      args:\n        CMAKE_EXTRA_OPTIONS: \"{LUA51_OPTION}\"\n",
+     ("build:",), f"build argument CMAKE_EXTRA_OPTIONS={LUA51_OPTION}"),
+    ("ac-worldserver", "AC_ALE_ENABLED",
+     f"    {ALE_MARK}\n"
+     "    environment:\n"
+     "      AC_ALE_ENABLED: \"1\"\n"
+     "      AC_ALE_SCRIPT_PATH: \"/azerothcore/env/dist/lua_scripts\"\n"
+     "      AC_ALE_AUTO_RELOAD: \"1\"\n"
+     "      AC_ALE_TRACE_BACK: \"1\"\n"
+     "    volumes:\n"
+     "      - ./env/dist/lua_scripts:/azerothcore/env/dist/lua_scripts\n",
+     ("environment:", "volumes:"), "mod-ale settings (AC_ALE_* and the lua_scripts volume)"),
+    ("ac-database", DATABASE_MARK, f"    {DATABASE_MARK}\n    image: {DATABASE_IMAGE}\n",
+     ("image:",), f"image {DATABASE_IMAGE}"),
+)
+
+
+def _read_override(realm: Path) -> tuple[str, str, list[str]]:
     path = realm / OVERRIDE
-    return not (path.is_file() and NO_SOAP_MARK in path.read_text(encoding="utf-8-sig"))
-
-
-def close_soap_port(realm: Path) -> None:
-    """Add Forge's worldserver port override (only the world port) to the realm's compose override.
-
-    Keeps everything else in the file. Refuses a file whose layout it does not understand, or one that
-    already sets the worldserver's ports, instead of guessing."""
-    path = realm / OVERRIDE
-    if not soap_override_needed(realm):
-        return
     if path.is_symlink():
         raise RuntimeError(f"{OVERRIDE} is a symlink; refusing to edit it")
     if not path.exists():
-        text, bom = "services:\n  ac-worldserver:\n", ""
-    else:
-        raw = path.read_bytes().decode("utf-8")    # keeps \r\n, which read_text would translate
-        bom, text = ("﻿", raw[1:]) if raw.startswith("﻿") else ("", raw)
+        return "", "\n", ["services:\n"]
+    raw = path.read_bytes().decode("utf-8")        # keeps \r\n, which read_text would translate
+    bom, text = ("\ufeff", raw[1:]) if raw.startswith("\ufeff") else ("", raw)
     newline = "\r\n" if "\r\n" in text else "\n"
     lines = text.replace("\r\n", "\n").splitlines(keepends=True)
     if "services:\n" not in lines:
-        raise RuntimeError(f"{OVERRIDE} has no top-level 'services:'; add the port override by hand")
-    if "  ac-worldserver:\n" not in lines:
-        lines.append("  ac-worldserver:\n" if lines[-1].endswith("\n") else "\n  ac-worldserver:\n")
-    start = lines.index("  ac-worldserver:\n") + 1
-    for line in lines[start:]:
-        if line.strip() and not line.startswith("    "):
-            break                                  # the next service
-        if line.startswith("    ports:"):
-            raise RuntimeError(f"{OVERRIDE} already sets the worldserver's ports; remove port "
-                               f"{SOAP_PORT} there by hand (SECURITY.md SC-024)")
-    lines.insert(start, NO_SOAP_LINES)
+        raise RuntimeError(f"{OVERRIDE} has no top-level 'services:'; add Forge's overrides by hand")
+    return bom, newline, lines
+
+
+def _service(lines: list[str], service: str) -> tuple[int, int] | None:
+    """The body of a service in the override: (first line, end), or None when it is absent."""
+    head = f"  {service}:\n"
+    if head not in lines:
+        return None
+    start = lines.index(head) + 1
+    end = start
+    while end < len(lines) and (not lines[end].strip() or lines[end].startswith("    ")):
+        end += 1
+    return start, end
+
+
+def _missing(lines: list[str], blocks) -> list:
+    out = []
+    for block in blocks:
+        found = _service(lines, block[0])
+        if not found or block[1] not in "".join(lines[found[0]:found[1]]):
+            out.append(block)
+    return out
+
+
+def _apply(realm: Path, blocks) -> list[str]:
+    """Add Forge's marked blocks to the realm's compose override; keeps everything else in it.
+
+    Refuses a file whose layout it does not understand, or a service that already sets a key a block
+    needs, instead of guessing. Writes nothing unless every block fits."""
+    bom, newline, lines = _read_override(realm)
+    missing = _missing(lines, blocks)
+    for service, _, block, conflicts, what in missing:
+        found = _service(lines, service)
+        if not found:
+            if not lines[-1].endswith("\n"):
+                lines[-1] += "\n"
+            lines.append(f"  {service}:\n")
+            found = (len(lines), len(lines))
+        for line in lines[found[0]:found[1]]:
+            for key in conflicts:
+                if line.startswith(f"    {key}"):
+                    raise RuntimeError(f"{OVERRIDE} already sets {service}'s {key.rstrip(':')}; add "
+                                       f"Forge's {what} there by hand")
+        lines.insert(found[0], block)
+    if not missing:
+        return []
+    path = realm / OVERRIDE
     temp = path.with_name(f".{OVERRIDE}.forge-{secrets.token_hex(8)}")
     try:
         with temp.open("x", encoding="utf-8", newline="") as stream:
@@ -83,7 +144,52 @@ def close_soap_port(realm: Path) -> None:
         temp.replace(path)
     finally:
         temp.unlink(missing_ok=True)
-    print(f"Closed the worldserver SOAP port {SOAP_PORT} in {OVERRIDE} (SECURITY.md SC-024)")
+    return [what for *_, what in missing]
+
+
+def soap_override_needed(realm: Path) -> bool:
+    path = realm / OVERRIDE
+    return not (path.is_file() and NO_SOAP_MARK in path.read_text(encoding="utf-8-sig"))
+
+
+def close_soap_port(realm: Path) -> None:
+    """Add Forge's worldserver port override (only the world port) to the realm's compose override."""
+    if _apply(realm, (SOAP_BLOCK,)):
+        print(f"Closed the worldserver SOAP port {SOAP_PORT} in {OVERRIDE} (SECURITY.md SC-024)")
+
+
+def pin_override_needed(realm: Path) -> bool:
+    path = realm / OVERRIDE
+    return not path.is_file() or bool(_missing(_read_override(realm)[2], PIN_BLOCKS))
+
+
+def pin_realm(realm: Path) -> None:
+    """Write Forge's pins into the realm's compose override: no SOAP port, the database image by digest,
+    and the worldserver with mod-ale on Lua 5.1 (NFR-1.12, SC-023, SC-024)."""
+    for what in _apply(realm, PIN_BLOCKS):
+        print(f"Added to {OVERRIDE}: {what}")
+
+
+def _head(path: Path) -> str:
+    return _run(["git", "-C", str(path), "rev-parse", "HEAD"], capture=True).stdout.strip()
+
+
+def _require_pin(path: Path, commit: str, name: str) -> None:
+    head = _head(path)
+    if head != commit:
+        raise RuntimeError(
+            f"The {name} checkout {path} is at {head[:12] or 'no commit'}; Forge pins {commit} "
+            f"(REQUIREMENTS.md NFR-1.12). Check that commit out yourself (git -C \"{path}\" checkout "
+            f"{commit}), or change the pin in local_realm.py on purpose. Forge does not move your checkout.")
+
+
+def _fetch_pinned(path: Path, url: str, commit: str) -> None:
+    """Get exactly one commit of a repository, never a moving branch."""
+    _run(["git", "init", str(path)])
+    _run(["git", "-C", str(path), "remote", "add", "origin", url])
+    _run(["git", "-C", str(path), "fetch", "--depth", "1", "origin", commit])
+    _run(["git", "-C", str(path), "checkout", "--detach", "FETCH_HEAD"])
+    _require_pin(path, commit, url)
 SKIP_WOW_ROOT = {"wtf", "cache", "screenshots", "logs", "errors"}
 MARKER = ".addon-forge-test-copy.json"
 
@@ -238,14 +344,61 @@ def verify_azerothcore_checkout(realm: Path) -> bool:
 
 
 def clone_azerothcore(realm: Path) -> None:
+    """Get AzerothCore at the pinned commit, or reuse a checkout that is at it (NFR-1.12)."""
     if verify_azerothcore_checkout(realm):
-        print(f"Reusing AzerothCore checkout: {realm}")
+        _require_pin(realm, AZEROTHCORE_COMMIT, "AzerothCore")
+        print(f"Reusing AzerothCore checkout at the pinned commit: {realm}")
         return
     if not realm.parent.is_dir():
         raise RuntimeError(f"Create the AzerothCore parent directory first: {realm.parent}")
-    _run(["git", "clone", "--depth", "1", OFFICIAL_REPO, str(realm)])
+    _fetch_pinned(realm, OFFICIAL_REPO, AZEROTHCORE_COMMIT)
     if not (realm / "docker-compose.yml").is_file():
         raise RuntimeError("Downloaded repository lacks docker-compose.yml")
+
+
+CMAKE_ANCHOR = '-DBoost_USE_STATIC_LIBS="ON"'
+
+
+def patch_dockerfile(realm: Path) -> None:
+    """Pass the CMAKE_EXTRA_OPTIONS build argument to cmake (upstream declares it but never uses it)."""
+    path = realm / "apps" / "docker" / "Dockerfile"
+    if not path.is_file() or path.is_symlink():
+        raise RuntimeError(f"No regular {path}; pass $CMAKE_EXTRA_OPTIONS to cmake by hand (NFR-1.12)")
+    lines = path.read_bytes().decode("utf-8").splitlines(keepends=True)
+    if any("$CMAKE_EXTRA_OPTIONS" in line and not line.lstrip().startswith("ARG") for line in lines):
+        return
+    anchors = [i for i, line in enumerate(lines) if CMAKE_ANCHOR in line]
+    if (len(anchors) != 1 or not lines[anchors[0]].rstrip().endswith("\\")
+            or not any(line.startswith("ARG CMAKE_EXTRA_OPTIONS") for line in lines)):
+        raise RuntimeError(f"{path} has another layout than Forge expects; pass $CMAKE_EXTRA_OPTIONS "
+                           "to cmake there by hand (NFR-1.12)")
+    newline = "\r\n" if lines[anchors[0]].endswith("\r\n") else "\n"
+    lines.insert(anchors[0] + 1, "       $CMAKE_EXTRA_OPTIONS                            \\" + newline)
+    temp = path.with_name(f".Dockerfile.forge-{secrets.token_hex(8)}")
+    try:
+        with temp.open("x", encoding="utf-8", newline="") as stream:
+            stream.write("".join(lines))
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
+    print(f"Passed $CMAKE_EXTRA_OPTIONS to cmake in {path} (mod-ale on Lua 5.1)")
+
+
+def install_mod_ale(realm: Path) -> None:
+    """Put mod-ale at its pinned commit into the realm's modules, and prepare its build and scripts."""
+    ale = realm / "modules" / "mod-ale"
+    if ale.exists():
+        if not ale.is_dir() or ale.is_symlink():
+            raise RuntimeError(f"Refusing to reuse {ale}: not a regular directory")
+        remote = _run(["git", "-C", str(ale), "remote", "get-url", "origin"], capture=True).stdout.strip()
+        if remote.rstrip("/").removesuffix(".git") != MOD_ALE_REPO.removesuffix(".git"):
+            raise RuntimeError(f"{ale} is not the official mod-ale checkout")
+        _require_pin(ale, MOD_ALE_COMMIT, "mod-ale")
+        print(f"Reusing mod-ale at the pinned commit: {ale}")
+    else:
+        _fetch_pinned(ale, MOD_ALE_REPO, MOD_ALE_COMMIT)
+    patch_dockerfile(realm)
+    (realm / "env" / "dist" / "lua_scripts").mkdir(parents=True, exist_ok=True)
 
 
 def _read_private_env(realm: Path) -> tuple[str, dict[str, str], int]:
@@ -378,7 +531,19 @@ def check_compose(realm: Path) -> None:
     actual = services.get("ac-database", {}).get("environment", {}).get("MYSQL_ROOT_PASSWORD")
     if actual != values["DOCKER_DB_ROOT_PASSWORD"]:
         raise RuntimeError("Docker environment overrides configured database password")
-    print("Verified Docker Compose binds DB, auth and world only to 127.0.0.1 and publishes no SOAP port")
+    for name, service in services.items():
+        image = str(service.get("image", ""))
+        if image and "build" not in service and "@sha256:" not in image:
+            raise RuntimeError(
+                f"{name} uses the registry image {image}, which is not pinned by digest. Run 'forge "
+                "local-realm start --approve-local-setup' once to add Forge's pins (SECURITY.md SC-023).")
+    build = services.get("ac-worldserver", {}).get("build")
+    if isinstance(build, dict) and LUA51_OPTION not in str((build.get("args") or {}).get("CMAKE_EXTRA_OPTIONS", "")):
+        raise RuntimeError(
+            f"The worldserver is not built with mod-ale on Lua 5.1 (CMAKE_EXTRA_OPTIONS={LUA51_OPTION}). "
+            "Run 'forge local-realm start --approve-local-setup' once to add Forge's pins (NFR-1.12).")
+    print("Verified Docker Compose binds DB, auth and world only to 127.0.0.1, publishes no SOAP port "
+          "and pulls only images pinned by digest")
     print(f"Local MySQL uses 127.0.0.1:{db_port} -> container 3306")
 
 
@@ -386,7 +551,8 @@ def start_existing(realm: Path, *, db_port: int | None = None,
                    approve_port_change: bool = False, approve: bool = False) -> int:
     """Resume previously built local containers without rebuilding images.
 
-    With `approve` (--approve-local-setup) it first adds the no-SOAP port override when missing."""
+    With `approve` (--approve-local-setup) it first adds Forge's overrides when missing: no SOAP port,
+    the database image by digest, mod-ale on Lua 5.1 (they take effect for a rebuilt worldserver)."""
     realm = realm.expanduser().resolve()
     if not verify_azerothcore_checkout(realm):
         raise RuntimeError(f"No official AzerothCore checkout in {realm}")
@@ -394,7 +560,7 @@ def start_existing(realm: Path, *, db_port: int | None = None,
     ensure_local_env(realm, db_port=db_port,
                      approve_port_change=approve_port_change)
     if approve:
-        close_soap_port(realm)
+        pin_realm(realm)
     check_compose(realm)
     print("Resuming existing images and volumes; no rebuild or data deletion.")
     from .db_guard import verify_database_healthy
@@ -524,7 +690,8 @@ def setup(source: Path | None, target: Path, realm: Path, locale: str | None,
     if realm.exists():
         print("Existing AzerothCore checkout will be verified and reused.")
     else:
-        print("Official AzerothCore will be cloned.")
+        print(f"Official AzerothCore will be fetched at commit {AZEROTHCORE_COMMIT}, with mod-ale at "
+              f"{MOD_ALE_COMMIT} on Lua 5.1 (REQUIREMENTS.md NFR-1.12).")
     if not approve:
         print("Plan only. Run 'forge local-realm setup ... --approve-local-setup' "
               "to clone/copy files, download/build Docker images and start local containers.")
@@ -542,8 +709,9 @@ def setup(source: Path | None, target: Path, realm: Path, locale: str | None,
     else:
         verify_test_copy(target, source)
     clone_azerothcore(realm)
+    install_mod_ale(realm)
     ensure_local_env(realm)
-    close_soap_port(realm)
+    pin_realm(realm)
     check_compose(realm)
     if not target.exists():
         if source is None:

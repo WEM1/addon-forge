@@ -408,14 +408,21 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
 - **Verification:** `test_suite_tools.py::test_mcp_session_requires_human_flag_and_stays_in_projects`, `::test_mcp_session_runs_the_session_and_names_mcp_in_the_run_log`.
 
 **SC-023 - Pinned realm images**
-- **Status:** PLANNED
-- **Rule:** The realm MUST use AzerothCore images pinned by digest
-  (`image@sha256:...`) and a mod-ale build pinned by git commit plus its exact
-  build arguments. Changing a pin MUST be an explicit commit.
-- **Enforcement:** `local_realm` setup (not built).
+- **Status:** ACTIVE
+- **Rule:** Every realm image pulled from a registry MUST be pinned by digest
+  (`image@sha256:...`). The AzerothCore images are built locally from the
+  pinned AzerothCore commit, and mod-ale from its pinned commit with its exact
+  build argument (`CMAKE_EXTRA_OPTIONS=-DLUA_VERSION=lua51`). Changing a pin
+  MUST be an explicit commit to `local_realm.py`. Setup MUST refuse an
+  existing checkout at another commit instead of moving it.
+- **Enforcement:** `local_realm.clone_azerothcore`, `install_mod_ale`,
+  `pin_realm` (compose override), `check_compose` (refuses a registry image
+  without a digest and a worldserver built without Lua 5.1).
 - **Evidence:** NFR-1.12; OD-004.
-- **Verification:** a test that rejects a compose file or override naming an
-  image without a digest.
+- **Verification:** `test_local_realm.py::test_compose_refuses_a_registry_image_without_a_digest`,
+  `::test_setup_clones_both_repositories_at_their_pins`,
+  `::test_a_checkout_at_another_commit_is_refused_not_moved`,
+  `::test_pin_override_adds_database_digest_lua51_and_ale`.
 
 **SC-024 - No SOAP console**
 - **Status:** ACTIVE
