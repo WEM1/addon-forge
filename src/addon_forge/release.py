@@ -51,9 +51,11 @@ def _version(toc_text: str) -> str | None:
 
 
 def addon_plans(addon: Path) -> list[Path]:
-    """The plan files beside the addon's folder whose `addon` is this addon (FR-15.2)."""
+    """The plan files beside the addon's folder or in forge/ there whose `addon` is this addon
+    (FR-15.2, FR-14.7)."""
+    from .layout import plan_folders
     plans = []
-    for path in sorted(addon.parent.glob("*.json")):
+    for path in [p for folder in plan_folders(addon) for p in sorted(folder.glob("*.json"))]:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):

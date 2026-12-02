@@ -80,9 +80,11 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
 - **Status:** ACTIVE
 - **Rule:** Every path from an MCP call MUST resolve inside the projects
   folder; plan files MUST be `.json`. An addon or companion named by a plan
-  MUST resolve inside the plan's folder.
-- **Enforcement:** `mcp_server.Forge._inside`; `agent_workflow.run_plan`;
-  `agent_session.run_session`.
+  MUST resolve inside the plan's folder, or, for a plan in a folder named
+  `forge`, inside that folder's parent (the addon repository, REQUIREMENTS.md
+  FR-14.7; decided 2026-12-02). Never further up.
+- **Enforcement:** `mcp_server.Forge._inside`; `layout.addon_root`, used by
+  `browser_session._addons`.
 - **Evidence:** FR-12.2; TB-1.
 - **Verification:** `test_suite_tools.py::test_mcp_tools_create_check_and_spec_inside_projects`.
 

@@ -74,10 +74,11 @@ def browser_hardware_click(client: BrowserClient, sleep=time.sleep):
 
 
 def _addons(plan: dict, plan_path: Path) -> list[Path]:
-    root = plan_path.resolve().parent
+    from .layout import PLAN_FOLDER, addon_root
+    root = addon_root(plan_path)
     addons = [(root / name).resolve() for name in (plan["addon"], *plan.get("companions", []))]
     for addon in addons:
-        if not addon.is_relative_to(root) or not addon.is_dir():
+        if not addon.is_relative_to(root) or addon == root or addon.name == PLAN_FOLDER or not addon.is_dir():
             raise ValueError(f"Addon folder {addon} not found alongside the plan")
     return addons
 

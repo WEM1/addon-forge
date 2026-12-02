@@ -25,7 +25,14 @@ NOT_BUILT = re.compile(r"^(not implemented|removed|deferred|to be decided)", re.
 
 
 def file_of(addon_dir: Path) -> Path:
-    return addon_dir.parent / f"{addon_dir.name}-requirements.md"
+    """The addon's requirements file: beside its folder or in forge/ there (FR-14.7); a new one
+    goes where the addon's Forge files go."""
+    from .layout import home, plan_folders
+    name = f"{addon_dir.name}-requirements.md"
+    for folder in plan_folders(addon_dir):
+        if (folder / name).is_file():
+            return folder / name
+    return home(addon_dir) / name
 
 
 def messages(text: str) -> list[str]:
