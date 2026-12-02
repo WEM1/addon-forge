@@ -113,7 +113,7 @@
     },
     {
       "type": "chat_contains",
-      "value": " gewonnen von Flo"
+      "value": " gewonnen von {bot}"
     },
     {
       "type": "global_equals",
@@ -138,7 +138,7 @@
     {
       "type": "frame_text_contains",
       "frame": "RaidLedgerExportText",
-      "value": ";os;1-99;Flo"
+      "value": ";os;1-99;{bot}"
     },
     {
       "type": "no_lua_errors",

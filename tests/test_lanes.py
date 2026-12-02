@@ -188,3 +188,25 @@ def test_each_lanes_fixture_gets_its_lane_and_its_own_evidence_folder(tmp_path, 
     for lane, run_id in outputs.items():
         assert by_lane[lane]["output"] == tmp_path / ".forge-runs" / run_id
         assert by_lane[lane]["output"].is_dir()
+
+
+def test_bot_names_the_lanes_fixture_bot_and_needs_master_loot(tmp_path):
+    """FR-16.20 {bot}: found 2026-12-02 (run 5e058a420ae6), a plan that wrote Flo failed in lane 2.
+    The same table is in agent_scenarios/lane_spot_test.go, so Forge and the Go fixture agree."""
+    from addon_forge.scenario_plan import bot_name_start
+    assert {lane: bot_name_start(lane) for lane in (0, 1, 2, 3, 27, 28, 40)} == {
+        0: "Flo", 1: "Flo", 2: "Faa", 3: "Fab", 27: "Faz", 28: "Fba", 40: "Fbm"}
+    loot = {**BASE, "fixtures": ["master_loot"], "checks": [{"type": "chat_contains", "value": "geht an {bot}"}]}
+    assert validate_plan(loot)["checks"][0]["value"] == "geht an Flo"
+    assert validate_plan(loot, lane=2)["checks"][0]["value"] == "geht an Faa"
+    with pytest.raises(ValueError, match="master_loot"):
+        validate_plan({**loot, "fixtures": []})
+    path = tmp_path / "p.json"
+    path.write_text(json.dumps(loot))
+    assert load_plan(path, character="Laneaa", lane=2)["checks"][0]["value"] == "geht an Faa"
+
+
+def test_no_example_plan_writes_the_bots_name():
+    from pathlib import Path
+    for plan in (Path(__file__).parents[1] / "examples").glob("*.json"):
+        assert "Flo" not in plan.read_text(encoding="utf-8"), f"{plan.name}: write {{bot}}"

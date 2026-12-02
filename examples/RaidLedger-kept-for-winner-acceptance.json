@@ -69,11 +69,11 @@
     },
     {
       "type": "chat_contains",
-      "value": " gewonnen von Flo"
+      "value": " gewonnen von {bot}"
     },
     {
       "type": "chat_contains",
-      "value": " geht an Flo"
+      "value": " geht an {bot}"
     },
     {
       "type": "chat_contains",

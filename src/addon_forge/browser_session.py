@@ -215,10 +215,11 @@ def run_browser_batch(cfg: Config, plan_paths: list[Path], *, approve: bool = Fa
             _log_run(path, entry, addons, result, started)
     for index, path in enumerate(plan_paths):
         started = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        logs[index] = (path, _addons(load_plan(path, character=character), path) if approve else None, started)
+        logs[index] = (path, _addons(load_plan(path, character=character, lane=lane), path) if approve else None,
+                       started)
         try:
             done, prepared = _prepare(cfg, path, approve=approve, credentials=credentials, checkout=checkout,
-                                      character=character)
+                                      character=character, lane=lane)
         except Exception as exc:
             log(index, {"status": "infrastructure_error", "error": str(exc)})
             raise
@@ -319,10 +320,10 @@ def _groups(ready: list[tuple[int, dict]]) -> list[list[tuple[int, dict]]]:
 
 
 def _prepare(cfg: Config, plan_path: Path, *, approve: bool, credentials, checkout,
-             character: str | None = None) -> tuple[dict | None, dict | None]:
+             character: str | None = None, lane: int = 1) -> tuple[dict | None, dict | None]:
     """Everything before the client starts: validation, preview, static checks, offline specs and the
     logins. Returns (final result, None) when the plan ends here, else (None, what the live run needs)."""
-    plan = load_plan(plan_path, character=character)
+    plan = load_plan(plan_path, character=character, lane=lane)
     addons = _addons(plan, plan_path)
     owners = tuple(a.name for a in addons)
     from .plan_steps import addon_slash_commands
