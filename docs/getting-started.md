@@ -26,10 +26,12 @@ py -3.11 -m venv .venv
 This lists every addon in `examples/` (and `projects/`, where `forge new` puts yours), with its number
 of offline spec files and live plans:
 
-- an **addon** is a folder with a `.toc` (for example `examples/RaidLedger/`);
+- an **addon** is a folder with a `.toc` (for example `examples/ForgeExample/`, or `RaidLedger/` in a
+  [wow-addons](https://github.com/robinschweitz/wow-addons) checkout, where you run `forge` from the
+  checkout's root);
 - its **offline specs** are `tests/*.spec.lua` inside that folder; they never ship with the addon;
-- its **live plans** are the `*-acceptance.json` files beside the folder that name it (for example
-  `examples/RaidLedger-acceptance.json`).
+- its **live plans** are the `*-acceptance.json` files beside the folder, or in `forge/` there, that
+  name it (for example `forge/RaidLedger-acceptance.json` in wow-addons).
 
 ## 3. Test an addon
 
@@ -94,8 +96,8 @@ with `forge.locale("deDE")` in `before_load`. What the `forge` table can drive a
 | Layout | `forge.layoutIssues(frame)`, `forge.sketch(name, frame)` |
 
 Matchers: `toBe`, `toEqual`, `toContain`, `toMatch`, `toBeNil`, `toBeTruthy`, `toBeFalsy`,
-`toBeGreaterThan`, `toBeShown`, `toBeHidden`. The 46 RaidLedger spec files in
-`examples/RaidLedger/tests/` show nearly every call in use.
+`toBeGreaterThan`, `toBeShown`, `toBeHidden`. The RaidLedger spec files in `RaidLedger/tests/`
+of [wow-addons](https://github.com/robinschweitz/wow-addons) show nearly every call in use.
 
 Three rules `forge check` enforces: every named window on `UIParent` needs a spec that calls
 `forge.layoutIssues` on it; addon code may use the test bridge only through `RegisterFrame`,

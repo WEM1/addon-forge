@@ -77,15 +77,15 @@ UI rules are in [DESIGN.md](DESIGN.md), and security controls are in
   realm entry point (no SOAP console).
 - **Pinned realm.** Setup uses exact AzerothCore image versions and an exact
   mod-ale build; updating them is a deliberate change (AQ-2, NFR-1.12).
-- **Release gate.** `forge release` copies an addon into the owner's
-  `wow-addons` checkout and commits it only when every live plan of that
-  addon passed on exactly the files being released (AQ-4, FR-15.1). The
-  release runs those plans itself as live sessions; it does not trust earlier
-  result files (FR-15.2, THREAT_MODEL.md T-024). The commit goes on a release
-  branch in a worktree Forge creates, and the same release syncs the
-  raid-website's embedded addon bundle with the website's own
-  `cmd/sync-addons` on a second branch (FR-15.5). Nothing is pushed; the
-  human or agent pushes and opens the pull requests.
+- **Release gate.** Addons live in the owner's `wow-addons` repository
+  (FR-14.7). `forge release` tags a commit there (`<Addon>-<version>`) only
+  when every live plan of that addon passed on exactly that commit's files
+  (AQ-4, FR-15.1). The release runs those plans itself as live sessions; it
+  does not trust earlier result files (FR-15.2, THREAT_MODEL.md T-024). The
+  same release syncs the raid-website's embedded addon bundle with the
+  website's own `cmd/sync-addons` on a branch in a worktree Forge creates
+  (FR-15.5). Nothing is pushed; the human pushes the tag (a `wow-addons`
+  workflow turns it into a GitHub Release) and the website branch.
 
 ## Components and flows
 
@@ -110,7 +110,7 @@ UI rules are in [DESIGN.md](DESIGN.md), and security controls are in
 | Realm fixtures (`loot_scenario.py`, `agent_realm.py`, `agent_scenarios/*.go`, `realm_scripts.py`, `realm/lua_scripts/`) | Start Go fixtures; command-file handshake with the bot; copy Forge's reviewed mod-ale scripts into the realm (FR-10.13); cleanup | fixture logs | FR-10.x | PARTIAL (combat, full party) |
 | Realm setup (`local_realm.py`, `db_guard.py`, `local_account.py`) | Clone and configure AzerothCore; loopback-only compose; test copy; accounts | `.env`, `forge.local.toml`, test WoW copy | FR-11.1, FR-11.2, FR-10.7 | SUPPORTED |
 | SDK build (`wowcontrol_build.py`, `tools/wowcontrol-sdk/`) | — | — | FR-11.5 | REMOVED 2026-12-01 (OQ-13) |
-| Release (`release.py`, `forge release`) | Run every plan of the addon as a live session; copy and commit into `wow-addons` on a release branch; sync the website bundle on its own branch; never push | release branches (made in temporary git worktrees) | FR-15.x | SUPPORTED (live: RaidWishlist 2.1.0) |
+| Release (`release.py`, `forge release`) | Run every plan of the addon as a live session; tag the tested `wow-addons` commit; sync the website bundle on its own branch; never push | a local tag; the website branch (made in a temporary git worktree) | FR-15.x | SUPPORTED (offline; the earlier copy-based form was live: RaidWishlist 2.1.0) |
 
 ### Main data flow: an approved live run
 

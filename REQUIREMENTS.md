@@ -192,7 +192,8 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `/reload`, stubs, the addon's translations: `forge.L`, `forge.english`,
   `forge.ns`) and assert with `expect()` matchers.
   *IMPLEMENTED: `headless/wow.lua`; `README.md` (harness API);
-  `test_offline.py::test_forge_loot_ledger_reference_addon_passes_all_specs`*
+  `test_offline.py::test_the_reference_addons_pass_all_specs` (RaidLedger and
+  RaidWishlist from a pinned `wow-addons` commit in CI, FR-14.7)*
 - **FR-4.4** The emulation MUST follow the audited 12340 client behaviour:
   OnUpdate only for visible frames, OnShow/OnHide on visibility changes,
   FontString text rules, FontString justification (`GetJustifyH`/`GetJustifyV`
@@ -980,7 +981,9 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   FR-RL-044 to FR-RL-058 from the recorded decisions and named in 48 spec
   titles; RaidWishlist's specs now name FR-RW-001 to FR-RW-008 and NFR-RW-001
   (32 titles). The owner has not yet read the wording of FR-RL-044 to
-  FR-RL-058. Decided 2026-10-20*
+  FR-RL-058. Decided 2026-10-20. Since 2026-12-02 both addons, their specs,
+  requirements files and plans live in `robinschweitz/wow-addons`
+  (robinschweitz/wow-addons#14), no longer in `examples/`*
 - **FR-14.6** An addon's requirements file MUST list each addon message kind
   and import format the addon accepts. `forge check` MUST fail when one of
   them lacks an offline spec for a malformed input or one for an unauthorized
@@ -1012,55 +1015,73 @@ handling, sandbox limits, loopback-only binding, input validation) are in
 
 ### 15. Release gate
 
-- **FR-15.1** `forge release <Addon>` MUST copy the addon into the
+- **FR-15.1** `forge release <Addon>` MUST release an addon that lives in the
   `wow-addons` checkout named by `[release] addons_repo` in
-  `forge.local.toml`, and commit it there, and MUST NOT push. The commit goes
-  on a new branch `release/<Addon>-<version>` cut from `origin/main`, in a
-  separate worktree, so the user's checkout is left as it is. The copy is the
-  `.toc`, the files it lists, the addon's `README.md` and its `LICENSE`
-  (license text must travel with a GPL addon; added 2026-10-26); files of
-  the old version that the new `.toc` no longer lists are removed.
-  Both release worktrees (this one and FR-15.5's) MUST be checked out and
-  committed with `core.autocrlf=false`, whatever the user's checkout sets,
-  and the released files MUST be written with LF line endings (CRLF in a
-  text file of the addon's working copy becomes LF), so neither the commit
-  nor the website sync ever sees CRLF bytes (added 2026-10-26: the
-  RaidWishlist 2.3.0 release stopped at the website sync because
-  `F:/wow-addons` has `core.autocrlf=true`).
-  *IMPLEMENTED (live: RaidWishlist 2.1.0, 2026-10-24, five plans passed, robinschweitz/wow-addons#7 and robinschweitz/raid-website#153): `release.py::release`; `test_release.py::test_every_plan_passes_then_both_repositories_get_a_branch_and_a_commit`, `::test_released_files_carry_no_carriage_return` (line endings: offline only)*
+  `forge.local.toml` (FR-14.7), and MUST refuse an addon outside it and an
+  addon whose released files differ from that checkout's `HEAD` (uncommitted
+  or untracked changes), so the release is exactly a commit. When every plan
+  passed (FR-15.2) it MUST create the annotated tag `<Addon>-<version>` at
+  that commit, with the plans and their run IDs in the tag message, and MUST
+  NOT push. The human pushes the tag; the `wow-addons` workflow then makes a
+  GitHub Release with a zip of the `.toc`, the files it lists, `README.md` and
+  `LICENSE` (license text travels with a GPL addon; added 2026-10-26). The
+  user's checkout, its branch and its files stay as they are.
+  *IMPLEMENTED (offline): `release.py::release`;
+  `test_release.py::test_every_plan_passes_then_the_commit_gets_a_tag`,
+  `::test_an_addon_outside_wow_addons_is_refused`,
+  `::test_uncommitted_changes_are_refused_before_any_run`. Changed 2026-12-02
+  when the owner moved RaidLedger and RaidWishlist into `wow-addons`, whose
+  `main` became the development state ("main = Entwicklung"): before, the
+  release copied the addon from `examples/` onto a release branch there
+  (live: RaidWishlist 2.1.0, 2026-10-24, five plans passed, robinschweitz/wow-addons#7 and robinschweitz/raid-website#153). No release has run in the new form yet*
 - **FR-15.2** `forge release` MUST run every acceptance plan of the addon
   itself, as live sessions on the browser backend (FR-16.12, since
   2026-12-01) on exactly the files being released (it needs
   `--approve-fixtures`), and MUST refuse unless all pass. It MUST NOT rely on
   earlier result files, and MUST name the plans that failed. The plans of an
-  addon are the plan files beside its folder whose `addon` is that addon.
+  addon are the plan files beside its folder or in `forge/` there (FR-14.7)
+  whose `addon` is that addon.
   It MUST stop at the first `infrastructure_error` and name the plans it did
   not run (a broken client or realm would fail them all); `failed` plans do
   not stop it, so every failing check is shown (decided 2026-12-01).
   *IMPLEMENTED (live: RaidWishlist 2.1.0, 2026-10-24, five plans passed, robinschweitz/wow-addons#7 and robinschweitz/raid-website#153): `test_release.py::test_a_failing_plan_stops_the_release_and_is_named`, `::test_an_infrastructure_error_counts_as_not_passed`, `::test_the_release_stops_at_the_first_infrastructure_error`, `::test_old_result_files_are_never_a_pass`, `::test_plans_of_an_addon_are_the_plan_files_beside_it_that_name_it`*
-- **FR-15.3** A released copy MUST NOT contain `tests/`, `.forge-runs/` or the
-  test bridge.
-  *IMPLEMENTED (live: RaidWishlist 2.1.0, 2026-10-24, five plans passed, robinschweitz/wow-addons#7 and robinschweitz/raid-website#153): `release.py::release_files`; `test_release.py::test_released_files_are_the_toc_its_files_and_the_readme`*
-- **FR-15.4** `forge release` MUST refuse when any file of the addon changed
-  between the first live run and the copy (content hash), and when the
-  addon's `.toc` version is already the one on the `wow-addons` main branch.
-  *IMPLEMENTED (live: RaidWishlist 2.1.0, 2026-10-24, five plans passed, robinschweitz/wow-addons#7 and robinschweitz/raid-website#153): `test_release.py::test_a_file_changed_during_the_runs_stops_the_release`, `::test_an_already_released_version_is_refused_before_any_run`*
+- **FR-15.3** What players get MUST NOT contain `tests/`, `forge/`,
+  `.forge-runs/` or the test bridge: the release zip and the website bundle
+  hold only the `.toc`, the files it lists, `README.md` and `LICENSE`.
+  *IMPLEMENTED: `release.py::release_files` (the website bundle);
+  `test_release.py::test_released_files_are_the_toc_its_files_and_the_readme`;
+  the zip: `wow-addons/.github/scripts/zip_addon.py` (tried locally on
+  2026-12-02: RaidLedger 2.11.0, 16 files)*
+- **FR-15.4** `forge release` MUST refuse when any released file of the
+  addon or the checkout's `HEAD` changed between the first live run and the
+  tag, and, before any run, when the tag `<Addon>-<version>` already exists
+  in the checkout or on its `origin`.
+  *IMPLEMENTED (offline): `test_release.py::test_a_file_changed_during_the_runs_stops_the_release`,
+  `::test_an_already_released_version_is_refused_before_any_run`*
 - **FR-15.5** When `[release] website_repo` names a `raid-website` checkout,
-  `forge release` MUST, after the `wow-addons` commit, run the website's own
-  `go run ./cmd/sync-addons <release worktree>` on a new branch
-  `addons/<Addon>-<version>` cut from `origin/main` (separate worktree),
-  commit the synced bundle, and MUST NOT push. It MUST list the website files
-  outside the bundle that name the addon (pages, changelog), which still need
-  a human or agent update in the same change. Line endings never count as a
-  change: with `core.autocrlf=true` in either checkout, another addon whose
-  bundle matches its `wow-addons` copy in Git MUST NOT show as changed
-  (FR-15.1 worktree rule).
-  *IMPLEMENTED (live: RaidWishlist 2.1.0, 2026-10-24, five plans passed, robinschweitz/wow-addons#7 and robinschweitz/raid-website#153): `test_release.py::test_every_plan_passes_then_both_repositories_get_a_branch_and_a_commit`, `::test_the_website_sync_may_change_only_the_released_addon` (another addon's bundle may not change; no half release), `::test_autocrlf_in_the_addons_checkout_does_not_change_another_bundle` (offline only); the real `cmd/sync-addons` ran against raid-website `origin/main` on 2026-10-24*
+  `forge release` MUST, after the tag, run the website's own
+  `go run ./cmd/sync-addons <tree>` on a new branch `addons/<Addon>-<version>`
+  cut from `origin/main` (separate worktree), commit the synced bundle, and
+  MUST NOT push. The tree it syncs from holds the website's current bundle
+  of every other addon and this addon's released files, so an unreleased
+  state of another addon on `wow-addons` main never reaches the website. It
+  MUST list the website files outside the bundle that name the addon (pages,
+  changelog), which still need a human or agent update in the same change.
+  The worktree is checked out and committed with `core.autocrlf=false`, and
+  released files are written with LF line endings, so line endings never
+  count as a change (added 2026-10-26: the RaidWishlist 2.3.0 release
+  stopped at the website sync because `F:/wow-addons` has
+  `core.autocrlf=true`).
+  *IMPLEMENTED (offline since 2026-12-02; the copy-based form was live: RaidWishlist 2.1.0, 2026-10-24, five plans passed, robinschweitz/wow-addons#7 and robinschweitz/raid-website#153):
+  `test_release.py::test_every_plan_passes_then_the_commit_gets_a_tag`,
+  `::test_the_website_gets_only_this_addon_from_its_tag`,
+  `::test_the_website_sync_may_change_only_the_released_addon`,
+  `::test_released_files_carry_no_carriage_return`*
 - **FR-15.6** Without `--approve-fixtures`, `forge release` MUST only preview:
-  the plans it would run, the version, the files it would copy and the
-  branches it would create. It MUST NOT start a client or write to either
-  repository.
-  *IMPLEMENTED (live: RaidWishlist 2.1.0, 2026-10-24, five plans passed, robinschweitz/wow-addons#7 and robinschweitz/raid-website#153): `test_release.py::test_preview_changes_nothing_and_starts_no_client`, `::test_cli_previews_a_release`*
+  the plans it would run, the version, the files it would release, the tag
+  and the website branch, and whether the tag exists already (as of the last
+  fetch). It MUST NOT start a client or write to either repository.
+  *IMPLEMENTED: `test_release.py::test_preview_changes_nothing_and_starts_no_client`, `::test_cli_previews_a_release`*
 
 ### 16. Browser backend (`automation_backend = "browser"`)
 

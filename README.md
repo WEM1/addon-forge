@@ -29,8 +29,8 @@ checkout to changing an addon, writing a spec, running it live and releasing it.
 | Start a new addon | `forge new MyAddon` | nothing |
 | Ask whether an API exists on 3.3.5a | `forge api lookup GetNumGroupMembers` | nothing |
 | Run an addon's live tests | `forge test RaidLedger --live --approve-fixtures` | one-time live setup |
-| Run one live plan | `forge agent session examples/RaidLedger-acceptance.json --approve-fixtures` | one-time live setup |
-| Release an addon to `wow-addons` | `forge release examples/RaidLedger --approve-fixtures` | live setup + `[release]` |
+| Run one live plan | `forge agent session forge/RaidLedger-acceptance.json --approve-fixtures` | one-time live setup |
+| Release an addon (tag it in `wow-addons`) | `forge release RaidLedger --approve-fixtures` | live setup + `[release]` |
 | Let an AI agent do all this | `forge mcp` (already in `.mcp.json`, `opencode.json`) | nothing |
 | See what is installed | `forge doctor` | nothing |
 
