@@ -105,3 +105,29 @@ def test_forge_new_writes_a_requirements_file_beside_the_plan(tmp_path):
     assert "### FR-PR-001" in text and "- **Status:**" in text and "## Open Questions" in text
     assert not (tmp_path / "Probex" / "Probex-requirements.md").exists(), "never inside the addon folder"
     assert [d for d in check_addon(tmp_path / "Probex") if d.severity == "error"] == []
+
+
+MESSAGES = REQS.replace("## Open Questions", """## Message Kinds and Import Formats
+
+### MSG-PR-1 - S: a roll start
+- **Status:** Implemented (offline)
+
+### MSG-PR-2 - The import string
+- **Status:** Implemented (offline)
+
+## Open Questions""")
+
+
+def test_each_message_kind_needs_a_malformed_and_an_unauthorized_spec(tmp_path):
+    """FR-14.6, SC-019: one spec feeds a malformed input, one an input from an untrusted sender."""
+    titles = ["FR-PR-001 a", "FR-PR-002 b", "NFR-PR-001 c",
+              "MSG-PR-1 malformed roll starts are dropped", "MSG-PR-1 unauthorized roll starts are dropped",
+              "MSG-PR-2 malformed imports change nothing"]
+    root = addon(tmp_path, titles, reqs=MESSAGES)
+    errors = messages(root, "error")
+    assert errors == ["MSG-PR-2 (Probe-requirements.md) has no unauthorized spec: name it in a test title, "
+                      "e.g. test(\"MSG-PR-2 unauthorized ...\")"], errors
+    root = addon(tmp_path / "y", titles + ["MSG-PR-2 unauthorized import for another character", "MSG-PR-9 malformed x"],
+                 reqs=MESSAGES)
+    assert [e for e in messages(root, "error")] == [
+        "tests/probe.spec.lua: test 'MSG-PR-9 malformed x' names MSG-PR-9, which Probe-requirements.md does not define"]

@@ -372,18 +372,28 @@ local function acceptEditors(f, sender)
     ns.ui.refresh()
 end
 
+-- isVersion: an addon version as the hellos carry it, e.g. 2.11.0.
+function ns.isVersion(value)
+    return type(value) == "string" and string.len(value) <= 16 and string.find(value, "^%d+%.%d+%.?%d*$") ~= nil
+end
+
 -- onMessage handles hellos and editor lists; true when the message is done.
 function ns.onMessage(f, sender)
     local kind = f[1]
     local key = ns.lower(sender)
+    -- A hello carries a version that SETTINGS shows: only a version number is taken (MSG-RL-8 to 10,
+    -- Addon Forge SC-019); a malformed hello is dropped.
     if kind == "HQ" then
+        if ns.lower(f[2] or "") ~= key then return true end
         helloAt = helloAt or (GetTime() + 1)
     elseif kind == "H" then
+        if not ns.isVersion(f[2]) or (f[3] ~= "0" and f[3] ~= "1") then return true end
         users[key] = users[key] or { name = sender }
-        users[key].ledger, users[key].editor = f[2] ~= "" and f[2] or "?", f[3] == "1"
+        users[key].ledger, users[key].editor = f[2], f[3] == "1"
     elseif kind == "HW" then
+        if not ns.isVersion(f[2]) then return true end
         users[key] = users[key] or { name = sender }
-        users[key].wishlist = f[2] ~= "" and f[2] or "?"
+        users[key].wishlist = f[2]
     elseif kind == "W" then
         users[key] = users[key] or { name = sender }
         users[key].wishlist = users[key].wishlist or "?"

@@ -43,7 +43,7 @@ test("RAID opens the raid setup in place of the panes", function()
     expect(forge.layoutIssues("RaidLedgerFrame")).toEqual({})
 end)
 
-test("READ refuses other text and reads the website's invite list", function()
+test("MSG-RL-12 malformed text is refused: READ reads only the website's invite list", function()
     forge.type("RaidLedgerInviteText", "RS1|INV|42|ICC|25\nTank|TANK|Krieger|0")   -- RaidSync's old list
     forge.clickText("READ")
     expect(chatHas("That is not the website's invite list.")).toBe(true)
@@ -125,7 +125,7 @@ test("a list for another raid starts a new attendance; the loot tab is one click
     expect(forge.findText("LOOT (0)")).toBeTruthy()
 end)
 
-test("only the raid lead or an assistant can invite or sort", function()
+test("MSG-RL-12 unauthorized raiders cannot act on the list: only the raid lead or an assistant can invite or sort", function()
     forge.leader(false)
     forge.slash("/ledger invite")
     expect(chatHas("Only the raid lead or an assistant can invite.")).toBe(true)

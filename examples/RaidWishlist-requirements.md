@@ -110,6 +110,45 @@
 - **Statement:** The editor and reminder settings MUST use WoW 3.3.5a / Lua 5.1 APIs, work in deDE and enUS, and have no overlapping or overflowing regions at the minimum RaidWishlist window size. Each settings section has one gold heading (no label repeating it), texts are left-aligned, and the border of every edit box lines up with the label above it (raider screenshot 2026-10-26). The roll prompt keeps the same 12 px margin to its left, right and bottom edges: the roll button fills the row, the pass button sits at the right edge (raider screenshot 2026-10-26).
 - **Evidence:** `examples/RaidWishlist/tests/german.spec.lua::the window and the import are German and fit`; `::the roll prompt is German and fits`; `::every German editor and settings button fits its panel`; `examples/RaidWishlist/tests/catalogue.spec.lua`; `examples/RaidWishlist/tests/manual_and_chat_reminder.spec.lua`. Offline sketches: `RaidWishlist-german-editor-buttons.svg`, `RaidWishlist-german-settings-buttons.svg`. Live run `339f0aff9731` produced `step-reminder_settings.png`, showing the German settings page and non-overlapping Save and Cancel buttons. Settings layout (offline): `examples/RaidWishlist/tests/settings_layout.spec.lua` (one heading per section, texts and edit-box borders on the left edge; justification checked in the sketch `RaidWishlist-settings-layout.svg`, since the emulator has no `GetJustifyH`). Live: `step-settings_page.png` of session `fe3ce425ea29` shows one gold heading per section, the left-aligned hint and edit-box borders on the labels' left edge. Roll prompt margins (live): `step-chat_prompt.png` of session `9f52e9a23cd5` shows the pass button at the right edge and the roll button filling the row with even margins; offline `chat_reminder_filters.spec.lua::a keyword inside an item name is no reminder` measures 12 px left, right and bottom.
 
+## Message Kinds and Import Formats
+
+Every addon message (prefix `FLLedger`, RAID or PARTY channel, sender in the group) and import format the addon accepts. Each is dropped when malformed (a field that is not what the format says: never repaired, never read as 0) or when it comes from a sender the addon does not trust; specs named `MSG-... malformed` and `MSG-... unauthorized` show both (Addon Forge FR-14.6). Hardened on 2026-12-02 after those specs found malformed lines that were kept.
+
+### MSG-RW-1 - S: a roll start
+- **Status:** Implemented (offline)
+- **Accepted from:** a RaidLedger in the group (FR-RW-008).
+- **Fields:** session, origin name, roll key (at most 64 characters, no `|`), item ID, seconds 1-600, round 1-20, tied names.
+
+### MSG-RW-2 - A: an award
+- **Status:** Implemented (offline)
+- **Accepted from:** a RaidLedger in the group.
+- **Fields:** as MSG-RL-1: numbers where numbers belong, names without `|`.
+
+### MSG-RW-3 - O: a ledger's open items
+- **Status:** Implemented (offline)
+- **Accepted from:** a RaidLedger in the group.
+- **Fields:** session, origin name, item:status:source:winner entries; one bad entry drops the list.
+
+### MSG-RW-4 - R: a raid reopened in a ledger
+- **Status:** Implemented (offline)
+- **Accepted from:** a RaidLedger in the group.
+- **Fields:** session, origin name.
+
+### MSG-RW-5 - WQ: a request for wishlists
+- **Status:** Implemented (offline)
+- **Accepted from:** a RaidLedger in the group asking for itself.
+- **Fields:** the asker's own name.
+
+### MSG-RW-6 - HQ: who runs the addons
+- **Status:** Implemented (offline)
+- **Accepted from:** a RaidLedger in the group asking for itself.
+- **Fields:** the asker's own name.
+
+### MSG-RW-7 - WL2: the wishlist export pasted from the website
+- **Status:** Implemented (offline)
+- **Accepted from:** the player, for this character only.
+- **Fields:** WL2;character;export time;points header (all present), then item lines; a broken item line is skipped (FR-RW-001).
+
 ## Open Questions
 
 - **OQ-RW-1** Answered 2026-11-06: yes, RaidWishlist keeps past raids too (FR-RW-010).

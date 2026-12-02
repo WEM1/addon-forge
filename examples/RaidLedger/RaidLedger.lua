@@ -1091,11 +1091,24 @@ local function acceptSession(session, sender, mark)
     return raid
 end
 
+-- A name from another ledger (origin, recipient, winner): a character name, never an escape code
+-- (Addon Forge SC-019: received text is checked and bounded before it is shown or kept).
+local function receivedName(value, optional)
+    if value == nil or value == "" then return optional end
+    return string.len(value) <= 48 and not string.find(value, "[|;%c]")
+end
+
 local function applyRecord(f, sender)
     local id, rev = tonumber(f[4]), tonumber(f[5])
     -- With an editor list, only editors' ledgers change ours.
     if ns.trusts and not ns.trusts(sender) then return end
     if not id or not rev or f[3] == "" or table.getn(f) < 19 then return end
+    -- A malformed line is dropped, never repaired (MSG-RL-1): its time and item must be numbers, its
+    -- names names, its clock time HH:MM.
+    local itemNumber = tonumber(f[7])
+    if not tonumber(f[6]) or not itemNumber or itemNumber < 1 or itemNumber ~= math.floor(itemNumber) then return end
+    if not receivedName(f[3]) or not receivedName(f[9]) or not receivedName(f[16], true) then return end
+    if f[19] ~= "" and not string.find(f[19], "^%d%d?:%d%d$") then return end
     local raid = acceptSession(f[2], sender, (f[20] == "1" or f[20] == "2") and f[20] or nil)
     if not raid then return end
     local db = ensureDatabase()
@@ -1282,6 +1295,12 @@ function roster.applyAdjust(f, sender)
     if ns.trusts and not ns.trusts(sender) then return end
     local at = tonumber(f[8])
     if not at or (f[3] or "") == "" then return end
+    -- A malformed correction is dropped, never read as zeros (MSG-RL-5): four whole counts and a name.
+    if not receivedName(f[3]) then return end
+    for i = 4, 7 do
+        local count = tonumber(f[i])
+        if not count or count ~= math.floor(count) or math.abs(count) > 999 then return end
+    end
     local raid = acceptSession(f[2], sender)
     if not raid then return end
     raid.tallyAdjust = raid.tallyAdjust or {}

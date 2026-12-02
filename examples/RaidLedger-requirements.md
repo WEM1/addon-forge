@@ -426,6 +426,70 @@ them here is open work (REQUIREMENTS.md FR-14.5).
 - **Statement:** The code of FR-RL-038 and FR-RL-039 MUST live in `Rules.lua`, FR-RL-040 in `Bosses.lua` and FR-RL-041 in `TestMode.lua`, loaded after `RaidLedger.lua` and before `Access.lua` in `RaidLedger.toc`. They MUST reach the core only through `ns` (functions the core exports, such as a hand-out by rule or the test-mode guards), and `RaidLedger.lua` MUST NOT gain more than a few such entry points. `forge check` MUST report no new unknown globals.
 - **Evidence:** None yet.
 
+## Message Kinds and Import Formats
+
+Every addon message (prefix `FLLedger`, RAID or PARTY channel, sender in the group) and import format the addon accepts. Each is dropped when malformed (a field that is not what the format says: never repaired, never read as 0) or when it comes from a sender the addon does not trust; specs named `MSG-... malformed` and `MSG-... unauthorized` show both (Addon Forge FR-14.6). Hardened on 2026-12-02 after those specs found malformed lines that were kept.
+
+### MSG-RL-1 - A: an award
+- **Status:** Implemented (offline)
+- **Accepted from:** an editor's ledger in the group (any ledger without an editor list).
+- **Fields:** session, origin, award number, revision, time and item ID numbers, recipient and winner names (no `|`), HH:MM.
+
+### MSG-RL-2 - L: an award's roll log
+- **Status:** Implemented (offline)
+- **Accepted from:** an editor's ledger in the group.
+- **Fields:** session, origin, award number, part numbers, rolls.
+
+### MSG-RL-3 - Q: a sync request
+- **Status:** Implemented (offline)
+- **Accepted from:** a group member asking for itself.
+- **Fields:** session, the asker's own name.
+
+### MSG-RL-4 - W: a wishlist
+- **Status:** Implemented (offline)
+- **Accepted from:** the group member whose list it is.
+- **Fields:** export time, version, item:spec:enhanced:priority entries.
+
+### MSG-RL-5 - T: a tally correction
+- **Status:** Implemented (offline)
+- **Accepted from:** an editor's ledger in the group.
+- **Fields:** session, a name, four whole counts, time.
+
+### MSG-RL-6 - D: the disenchanter
+- **Status:** Implemented (offline)
+- **Accepted from:** an editor's ledger in the group.
+- **Fields:** session, a name.
+
+### MSG-RL-7 - X: a trade
+- **Status:** Implemented (offline)
+- **Accepted from:** a group member's ledger (OQ-RL-8).
+- **Fields:** session, receiver, item ID, time.
+
+### MSG-RL-8 - HQ: who runs the addons
+- **Status:** Implemented (offline)
+- **Accepted from:** a group member asking for itself.
+- **Fields:** the asker's own name.
+
+### MSG-RL-9 - H: a ledger's hello
+- **Status:** Implemented (offline)
+- **Accepted from:** a group member.
+- **Fields:** a version number (at most 16 characters) and 0/1 for editor.
+
+### MSG-RL-10 - HW: a wishlist's hello
+- **Status:** Implemented (offline)
+- **Accepted from:** a group member.
+- **Fields:** a version number (at most 16 characters).
+
+### MSG-RL-11 - E: the editor list
+- **Status:** Implemented (offline)
+- **Accepted from:** an editor (anyone while the list is empty).
+- **Fields:** time, names.
+
+### MSG-RL-12 - RS2;INV: the invite list pasted from the website
+- **Status:** Implemented (offline)
+- **Accepted from:** the raid lead or an assistant acts on it.
+- **Fields:** RS2;INV;raid ID;raid name;size[;date;time], then name lines.
+
 ## Open Questions
 
 - **OQ-RL-1** Answered 2026-11-06: the player chooses how many raids to keep, with no fixed upper limit (FR-RL-023).
