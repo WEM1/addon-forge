@@ -1342,9 +1342,10 @@ commands and test an addon without reading the specs.
   `test_workbench.py::test_forge_test_lists_addons_and_tests_one_by_name`,
   `::test_a_failing_addon_says_what_failed`, `::test_check_and_spec_take_an_addon_name_too`*
 - **FR-17.3** `forge test <Addon> --live` MUST run the addon's live plans
-  (FR-15.2) one at a time only with `--approve-fixtures`, and otherwise say
-  that the plans need that approval. It stops at the first
-  `infrastructure_error` like `forge release`; `--plan` picks plans by name.
+  (FR-15.2) only with `--approve-fixtures`, and otherwise say that the plans
+  need that approval; `--plan` picks plans by name. How they run: FR-17.8
+  (until 2026-12-02 one at a time, stopping at the first
+  `infrastructure_error`).
   *IMPLEMENTED (2026-12-01): `workbench.run_live`;
   `test_workbench.py::test_live_plans_run_only_with_approval_one_at_a_time`.
   Not run live yet; it calls the same `run_session` as `agent session`*
@@ -1376,7 +1377,14 @@ commands and test an addon without reading the specs.
   step 5). Decisions: OQ-14 to OQ-16*
 - **FR-17.8** `forge test <Addon> --live` MUST run the plans as batches over
   the configured lanes (FR-16.19, FR-16.21), like `agent session --lanes`.
-  *NOT IMPLEMENTED: found 2026-12-02; it runs one login per plan*
+  `--lanes N` picks the number; without it Forge uses two lanes when
+  `[browser] lanes` names one, else one (two is the useful limit measured on
+  the owner's PC, playbook). A failed shared client ends only its own batch;
+  the other lanes run on.
+  *IMPLEMENTED (offline, 2026-12-02): `workbench.run_live`;
+  `test_workbench.py::test_live_plans_run_only_with_approval_as_batches_over_lanes`.
+  Not run live through `forge test` yet; it calls the same `run_browser_lanes`
+  as `agent session --lanes` (FR-16.21, live)*
 
 ## Non-Functional Requirements
 
