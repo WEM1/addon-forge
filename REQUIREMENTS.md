@@ -160,10 +160,20 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `::test_api_dump_refuses_outside_world`*
 - **FR-3.5** The MCP lookup tool MUST accept at most 50 names per call.
   *IMPLEMENTED: `mcp_server.py`; no dedicated test*
-- **FR-3.6** `forge api dump` MUST also record the font file and size of the
-  client's standard font objects (for example `GameFontNormal`), and offline
-  text sizes MUST use them when present.
-  *NOT IMPLEMENTED; it needed `forge api dump` (FR-3.4), which was removed on 2026-12-01. Before: NOT IMPLEMENTED: decided 2026-10-20 (DESIGN.md DQ-2)*
+- **FR-3.6** `forge api fonts` MUST record the font file and size of every
+  font object the client defines (`Interface\FrameXML\Fonts.xml` and
+  `FontStyles.xml`, read from the marked test copy's MPQs through the pinned
+  wotlk-client checkout's archive reader, sizes taken through `inherits`) in
+  `wow/api/fonts.json`, and offline text sizes MUST use them when present.
+  Without the file the emulator keeps its built-in sizes. The command only
+  reads client files and writes nothing but that file (SC-018: not committed).
+  *IMPLEMENTED (2026-12-02; run on the owner's test copy: 149 font objects):
+  `client_fonts.record`, `parse_fonts`, `headless` (`FONTS_PATH`), `wow.lua`
+  `fontSize`; `test_client_fonts.py`. Decided 2026-10-20 (DESIGN.md DQ-2); its
+  source changed on 2026-12-02 from the removed `forge api dump` (FR-3.4) to
+  the client's own font files. Read once on 2026-12-02 from the owner's test copy (deDE and enGB
+  files identical): `GameFontNormal` 12, `GameFontNormalSmall` 10,
+  `GameFontNormalLarge` 16, `ChatFontNormal` 14*
 
 ### 4. Offline specs (`forge spec`, `forge_spec`)
 

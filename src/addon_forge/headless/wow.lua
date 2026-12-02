@@ -349,8 +349,13 @@ local function fontSize(obj)
     local s = state[obj]
     if s.font and tonumber(s.font[2]) then return tonumber(s.font[2]) end
     local fo = s.fontObject
-    if type(fo) == "string" then return FONT_SIZES[fo] or 12 end
-    if fo and state[fo] then return tonumber(state[fo].font and state[fo].font[2]) or FONT_SIZES[state[fo].name] or 12 end
+    -- The client's own sizes (`forge api fonts`, FR-3.6) when recorded, else the built-in ones.
+    local recorded = W and W.fontSizes or {}
+    if type(fo) == "string" then return recorded[fo] or FONT_SIZES[fo] or 12 end
+    if fo and state[fo] then
+        local name = state[fo].name
+        return tonumber(state[fo].font and state[fo].font[2]) or (name and recorded[name]) or FONT_SIZES[name] or 12
+    end
     return 12
 end
 
@@ -1623,7 +1628,7 @@ local FONT_PATTERNS = { "^GameFont", "^ChatFont", "^NumberFont", "^SystemFont", 
 
 local function newWorld(config, saved)
     addonErrorHandler = nil   -- /reload: the add-ons set theirs again
-    W = { objects = {}, sizeWatch = {}, textChanges = {}, events = {}, chat = {}, sent = {}, addonMessages = {}, sounds = {}, popups = {},
+    W = { fontSizes = config.fonts or {}, objects = {}, sizeWatch = {}, textChanges = {}, events = {}, chat = {}, sent = {}, addonMessages = {}, sounds = {}, popups = {},
 
           optionsPanels = {}, chatFilters = {}, awards = {}, looted = {}, loot = {}, lootOpen = false,
           lootCandidates = {}, lootMethod = { method = "group" }, raid = {}, partyCount = 0, leader = false,
