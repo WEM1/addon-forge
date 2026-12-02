@@ -310,7 +310,8 @@ def _run(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...]
                 rpc=rpc, pid=pids["main"], member_pid=pids.get("member"),
                 screenshot=lambda path, role="main": client.screenshot(path, page=pages[role]),
                 interact=lambda: client.interact_target(page=pages["main"]),
-                use_object=lambda entry: client.use_object(entry, page=pages["main"]))
+                use_object=lambda entry: client.use_object(entry, page=pages["main"]),
+                select_unit=lambda entry: client.select_unit(entry, page=pages["main"]))
             try:
                 fixture = stack.enter_context(master_loot_fixture(
                     cfg, character=plan["character"], output=evidence_dir, member=plan.get("member"),

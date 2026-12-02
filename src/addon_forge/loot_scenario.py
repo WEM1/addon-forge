@@ -40,6 +40,7 @@ def _fixture_env(password: str, port: int, target: str, folder: Path, peers: int
 LOOT_OPEN_CODE = "return (LootFrame and LootFrame:IsShown() and GetNumLootItems()) or 0"
 # LeaveParty is not protected. Scripting the chat edit box instead (the old
 # workaround) left ChatFrame1EditBox broken and raised an error every frame.
+TARGET_ALIVE_CODE = "return (UnitExists('target') and not UnitIsDead('target')) and 1 or 0"
 CLOSE_LOOT_CODE = "if LootFrame and LootFrame:IsShown() then CloseLoot() end return true"
 LEAVE_PARTY_CODE = "if GetNumPartyMembers() > 0 or GetNumRaidMembers() > 0 then LeaveParty() end return true"
 
@@ -304,6 +305,22 @@ class FixturePeer:
             if _poll_lua(code, self.client.pid, lambda n: n == 1, timeout=5, rpc=self.client.rpc) == 1:
                 targeted = each
                 break
+        # By name the client may not know the boss yet (live run 0a0e61d4ae39): click it, as a player would.
+        entry = answer.get("entry")
+        select = getattr(self.client, "select_unit", None)
+        if targeted is None and select is not None and type(entry) is int and 1 <= entry <= 999999:
+            try:
+                select(entry)
+            except Exception:   # BrowserError: covered or off the screen; the step says not_targeted
+                pass
+            deadline = self._clock() + 3
+            while targeted is None:
+                if self._lua(TARGET_ALIVE_CODE) == 1:
+                    targeted = "click"
+                elif self._clock() >= deadline:
+                    break
+                else:
+                    self._sleep(0.2)
         # The addon notes the boss on PLAYER_TARGET_CHANGED; hold the target a moment all the same.
         self._sleep(2)
         removed = self.wait(self.send("boss_remove", name=name, faction=faction), timeout=60)
@@ -413,6 +430,7 @@ class FixtureClient:
     screenshot: object                      # (path, role) -> path
     interact: object = None
     use_object: object = None               # (entry) -> None: a real right click on a game object
+    select_unit: object = None              # (entry) -> None: a real left click on a unit, to target it
 
 
 @contextmanager

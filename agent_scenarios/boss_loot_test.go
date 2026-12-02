@@ -218,7 +218,7 @@ func runBossCommand(t *testing.T, bot *e2eharness.ScenarioBot, data []byte, stat
 		state.living[ids[0]] = guid
 		living := guid
 		t.Cleanup(func() { removeLiveCorpse(t, bot, living) })
-		return "ok", map[string]any{"names": corpseNames(t, ids[0], locale)}
+		return "ok", map[string]any{"names": corpseNames(t, ids[0], locale), "entry": ids[0]}
 	case "boss_remove":
 		guid, ok := state.living[ids[0]]
 		if !ok {

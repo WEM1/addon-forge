@@ -298,9 +298,16 @@ class BrowserClient:
         self.command("camera", {"at": unit, "face": True}, page=page)
         self.command("click-unit", {"target": unit, "button": "RightButton"}, page=page)
 
+    def select_unit(self, entry: int, *, page: str = "1") -> None:
+        """A real left click on the nearest unit with this entry: the player targets it (FR-10.19)."""
+        self._click_entry(entry, "LeftButton", page=page)
+
     def use_object(self, entry: int, *, page: str = "1") -> None:
         """A real right click on the nearest game object with this entry (a chest, FR-10.19): the camera
         turns to it, then the click goes through the client's input path (wotlk-client opens it)."""
+        self._click_entry(entry, "RightButton", page=page)
+
+    def _click_entry(self, entry: int, button: str, *, page: str = "1") -> None:
         if type(entry) is not int or not 1 <= entry <= 999999:
             raise BrowserError("Bad game object entry")
         # A press on a frame (an addon's window over the object) never reaches the world, as in the
@@ -325,7 +332,7 @@ class BrowserClient:
                 continue
             focus = self.lua(FOCUS_CODE, page=page)
             if focus in ("", "WorldFrame"):
-                self.command("click-unit", {"target": target, "button": "RightButton"}, page=page)
+                self.command("click-unit", {"target": target, "button": button}, page=page)
                 return
             seen.append(str(self.lua(FOCUS_CHAIN_CODE, page=page))[:160])
         raise BrowserError(f"Game object {entry} is covered by the interface: {', '.join(dict.fromkeys(seen))}")

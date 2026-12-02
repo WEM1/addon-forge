@@ -359,3 +359,33 @@ def test_a_covered_chest_fails_the_step_and_keeps_the_evidence(tmp_path):
     peer = loot_scenario.FixturePeer(tmp_path, Proc(), "Flobot", clock=clock, sleep=sleep, client=client)
     (tmp_path / "cmd-001.done.json").write_text('{"result": "ok", "entry": 201873}')
     assert peer.chest_open("gunship_armory") == "object_covered:RaidLedgerFrame"
+
+
+def test_boss_target_falls_back_to_a_click_on_the_boss(tmp_path):
+    # Live run 0a0e61d4ae39: TargetUnit by Muradin's name found no unit within its wait, and the step
+    # failed. A player would click him; the client left-clicks the living boss by its entry.
+    clock, sleep = fake_clock()
+    calls = []
+    client = _boss_client(calls, target=0)
+    clicked = []
+
+    def select_unit(entry):
+        clicked.append(entry)
+        client.selected = True
+    client.selected = False
+    client.select_unit = select_unit
+    rpc = client.rpc
+    client.rpc = lambda method, params, expected_pid=None: (
+        {"ok": True, "result": 1 if client.selected else 0} if params["code"] == loot_scenario.TARGET_ALIVE_CODE
+        else rpc(method, params, expected_pid))
+    peer = loot_scenario.FixturePeer(tmp_path, Proc(), "Flobot", clock=clock, sleep=sleep, client=client)
+    (tmp_path / "cmd-001.done.json").write_text('{"result": "ok", "names": ["Muradin Bronzebart"], "entry": 36948}')
+    (tmp_path / "cmd-002.done.json").write_text('{"result": "ok"}')
+    assert peer.boss_target("gunship_battle") == "ok"
+    assert clicked == [36948]
+    (tmp_path / "x").mkdir()
+    never = loot_scenario.FixturePeer(tmp_path / "x", Proc(), "Flobot", clock=clock, sleep=sleep,
+                                      client=_boss_client([], target=0))
+    (tmp_path / "x" / "cmd-001.done.json").write_text('{"result": "ok", "names": ["Muradin Bronzebart"], "entry": 36948}')
+    (tmp_path / "x" / "cmd-002.done.json").write_text('{"result": "ok"}')
+    assert never.boss_target("gunship_battle") == "not_targeted", "no click without a client that can click"
