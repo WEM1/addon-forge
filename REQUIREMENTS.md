@@ -1426,10 +1426,11 @@ commands and test an addon without reading the specs.
   Linux and macOS never run*
 
 - **NFR-1.14** On a PC that already has the 3.3.5a client, `forge setup`
-  (FR-17.7) MUST finish within minutes.
+  (FR-17.7) MUST finish within 15 minutes, when Docker Desktop and Python
+  are installed; downloads count.
   *NOT IMPLEMENTED: decided 2026-12-02. ASSUMPTION: compiling AzerothCore with
   mod-ale (`local_realm.setup`, `docker compose build`) takes most of today's
-  setup time; not measured. The exact limit is TO BE DECIDED (OQ-16)*
+  setup time; not measured. Limit decided 2026-12-02 (OQ-16)*
 
 ## Open Questions
 
@@ -1454,7 +1455,7 @@ Open since 2026-12-02 (FR-17.7, NFR-1.14):
   (runs `689e079a4f93`, `67aa4cf2dbf2`) and passed on the host in 69.7 s
   (`e979ce4c68ad`). The client files and the tables generated from
   `Wow.exe` stay local; no image with them may be published (SC-018).
-- **OQ-16** TO BE DECIDED: how many minutes `forge setup` may take.
+- **OQ-16** Answered 2026-12-02: at most 15 minutes (NFR-1.14).
 
 OQ-12 and OQ-13 were answered on 2026-12-01:
 
