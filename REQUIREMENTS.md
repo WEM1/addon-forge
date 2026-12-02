@@ -1494,6 +1494,9 @@ commands and test an addon without reading the specs.
     version resource; the build number is not checked, decided 2026-12-02),
     and refuses when it finds none or more than one (it lists them).
     A Forge test copy (marked) is never a source.
+    When `forge.local.toml` already names a marked test copy, setup uses it
+    and needs no source client (an adopted copy has none); the locale is the
+    configured `[browser] locale` when set (found live 2026-12-02).
   - **Defaults:** the test copy goes to `<client>-Forge-Test` beside the
     client, the realm to `azerothcore-wotlk` beside the Forge checkout, and the
     locale is the one the client's `Data` folder holds (deDE or enGB, the
@@ -1513,7 +1516,9 @@ commands and test an addon without reading the specs.
     human approves that one plan too (SC-001).
   - **Timing:** setup prints the time of each step and the total, the
     measure for NFR-1.14.
-  *PARTIAL (offline only, 2026-12-02; no live run yet): `forge_setup.run`, `forge_setup.find_clients`,
+  *PARTIAL (live on the owner's already set-up PC, 2026-12-02: every step
+  found done, font sizes recorded, check plan passed, run `c3c703c41223`, 14 s;
+  a fresh PC not run yet): `forge_setup.run`, `forge_setup.find_clients`,
   `forge_setup.set_toml`; `test_forge_setup.py`. Not yet run on a fresh PC:
   FR-17.6 and NFR-1.14 stay open until it is. Decided 2026-12-02 ("die
   Einrichtung fuer die Live-Tests sollte innerhalb von Minuten gehen ohne
