@@ -14,7 +14,7 @@ end)
 
 local function sentTo(chatType, needle)
     for _, m in ipairs(forge.sent()) do
-        if m.chatType == chatType and string.find(m.message, needle, 1, true) then return true end
+        if forge.english(m.chatType) == chatType and string.find(forge.english(m.message), needle, 1, true) then return true end
     end
     return false
 end
@@ -31,7 +31,7 @@ test("a tie on a green item rolled from the bags starts a tie-break", function()
     forge.roll("Alice", 10)
     forge.roll("Bob", 80)
     forge.advance(16, 0.25)
-    expect(forge.saved("RaidLedgerDB").history[1].winner).toBe("Bob")
+    expect(forge.english(forge.saved("RaidLedgerDB").history[1].winner)).toBe("Bob")
     expect(sentTo("RAID", "has more items")).toBe(false)
 end)
 
@@ -40,7 +40,7 @@ test("FR-RL-036 the same roll lost on the item count is named in the announcemen
     local before = table.getn(forge.sent())
     local function saidSince(needle)
         for i = before + 1, table.getn(forge.sent()) do
-            if string.find(forge.sent()[i].message, needle, 1, true) then return true end
+            if string.find(forge.english(forge.sent()[i].message), needle, 1, true) then return true end
         end
         return false
     end

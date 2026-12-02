@@ -13,7 +13,7 @@ local function db() return forge.saved("RaidLedgerDB") end
 
 local function raidSaid(text)
     for _, m in ipairs(forge.sent()) do
-        if m.chatType == "RAID" and m.message == text then return true end
+        if m.chatType == "RAID" and forge.english(m.message) == text then return true end
     end
     return false
 end
@@ -21,7 +21,7 @@ end
 local function tooltipHas(needle)
     local lines = forge.tooltip()
     for _, line in ipairs(lines) do
-        if string.find(line, needle, 1, true) then return true end
+        if string.find(forge.english(line), needle, 1, true) then return true end
     end
     return false
 end
@@ -73,16 +73,16 @@ test("an item the master looter keeps counts for its roll winner", function()
     GiveMasterLoot(1, 1)
     forge.advance(0.1)
     forge.closeLoot()
-    expect(db().history[1].recipient).toBe("Bob")
-    expect(db().history[1].winner).toBe("Bob")
+    expect(forge.english(db().history[1].recipient)).toBe("Bob")
+    expect(forge.english(db().history[1].winner)).toBe("Bob")
     forge.slash("/ledger tally")
-    expect(forge.chat()).toContain("RaidLedger: Bob: 1 main spec, 1 off spec")
+    expect(forge.english(forge.chat())).toContain("RaidLedger: Bob: 1 main spec, 1 off spec")
 end)
 
 test("/ledger tally keeps items and tokens in separate lists", function()
-    expect(forge.chat()).toContain("RaidLedger: Cara: 1 main spec, 0 off spec")
-    expect(forge.chat()).toContain("RaidLedger: tokens this raid:")
-    expect(forge.chat()).toContain("RaidLedger: Alice: 1 main spec, 0 off spec (tokens)")
+    expect(forge.english(forge.chat())).toContain("RaidLedger: Cara: 1 main spec, 0 off spec")
+    expect(forge.english(forge.chat())).toContain("RaidLedger: tokens this raid:")
+    expect(forge.english(forge.chat())).toContain("RaidLedger: Alice: 1 main spec, 0 off spec (tokens)")
     for _, line in ipairs(forge.chat()) do
         -- Alice only got a token: she is not in the item list.
         expect(string.find(line, "RaidLedger: Alice: 0 main spec", 1, true)).toBeNil()
@@ -91,12 +91,13 @@ end)
 
 test("/ledger spec moves an award to the other tally or out of it", function()
     forge.slash("/ledger spec 1 os")
-    expect(db().history[4].spec).toBe("os")
+    expect(forge.english(db().history[4].spec)).toBe("os")
     forge.slash("/ledger spec 1 none")
     expect(db().history[4].spec).toBeNil()
-    expect(forge.chat()).toContain("RaidLedger: award #1 counts for no tally.")
+    -- deDE "zählt nicht" is both "no tally" and "not counted": compare in the world's language.
+    expect(forge.chat()).toContain(forge.L("RaidLedger: award #1 counts for no tally."))
     forge.slash("/ledger spec 1 maybe")
-    expect(forge.chat()).toContain("RaidLedger: usage: /ledger spec <#> ms|os|none")
+    expect(forge.english(forge.chat())).toContain("RaidLedger: usage: /ledger spec <#> ms|os|none")
 end)
 
 test("hovering an award shows the item, the award and the player's items", function()
@@ -104,7 +105,7 @@ test("hovering an award shows the item, the award and the player's items", funct
     forge.hover(forge.findText("#2  ", true))
     local lines, shown = forge.tooltip()
     expect(shown).toBe(true)
-    expect(lines[1]).toBe("item:21281:0:0:0:0:0:0:0:60")
+    expect(forge.english(lines[1])).toBe("item:21281:0:0:0:0:0:0:0:60")
     expect(tooltipHas("Award #2: Bob (GIVEN)")).toBe(true)
     expect(tooltipHas("Roll 30, OS")).toBe(true)
     expect(tooltipHas("Bob this raid: items 1 MS / 1 OS, tokens 0 MS / 0 OS")).toBe(true)
@@ -115,7 +116,7 @@ end)
 
 test("hovering a player in the tally shows what they got this raid", function()
     forge.click("RaidLedgerTabButtonTally")
-    forge.hover(forge.findText("Alice"))
+    forge.hover(forge.findText(forge.L("Alice")))
     expect(tooltipHas("Alice this raid: items 0 MS / 0 OS, tokens 1 MS / 0 OS")).toBe(true)
     expect(tooltipHas("  " .. TOKEN .. "  MS  (token)")).toBe(true)
 end)
@@ -125,6 +126,6 @@ test("hovering a loot row shows the item tooltip", function()
     forge.openLoot({ { id = 20513 } })
     expect(forge.text("RaidLedgerItemRow1")).toBe(CREST)
     forge.hover("RaidLedgerItemRow1")
-    expect(forge.tooltip()[1]).toBe("item:20513:0:0:0:0:0:0:0:80")
+    expect(forge.english(forge.tooltip()[1])).toBe("item:20513:0:0:0:0:0:0:0:80")
     forge.closeLoot()
 end)

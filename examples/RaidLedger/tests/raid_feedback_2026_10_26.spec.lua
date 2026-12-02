@@ -17,7 +17,7 @@ local function db() return forge.saved("RaidLedgerDB") end
 
 local function raidSaid(text)
     for _, m in ipairs(forge.sent()) do
-        if m.message == text then return true end
+        if forge.english(m.message) == text then return true end
     end
     return false
 end
@@ -33,7 +33,7 @@ local function laterTo(name)
     for g = 1, 5 do
         for r = 1, 5 do
             local cell = forge.frame("RaidLedgerMasterLootMember" .. g .. "_" .. r)
-            if cell and cell:IsShown() and cell.fullName == name then return forge.click(cell) end
+            if cell and cell:IsShown() and forge.english(cell.fullName) == name then return forge.click(cell) end
         end
     end
     error("no raid list entry for " .. name)
@@ -44,23 +44,23 @@ test("FR-RL-001 a corpse reopened after a hand-out lists no item twice", functio
     forge.masterLoot({ "Tester", "Alice", "Bob" })
     forge.unit("target", { name = "Crimson Templar", guid = BOSS, dead = true, isPlayer = false })
     forge.openLoot({ { id = 20513 }, { id = 21281 }, { id = 20514 } })
-    expect(forge.findText("LOOT (3)")).toBeTruthy()
+    expect(forge.findText(forge.L("LOOT (3)"))).toBeTruthy()
     GiveMasterLoot(1, 2)
     forge.advance(0.1)
     forge.closeLoot()
     -- The client lists only what is left, from slot 1 on.
     forge.openLoot({ { id = 21281 }, { id = 20514 } })
     forge.advance(0.5, 0.25)
-    expect(forge.findText("LOOT (2)")).toBeTruthy()
+    expect(forge.findText(forge.L("LOOT (2)"))).toBeTruthy()
     forge.closeLoot()
     forge.openLoot({ { id = 21281 }, { id = 20514 } })
     forge.advance(0.5, 0.25)
-    expect(forge.findText("LOOT (2)")).toBeTruthy()
+    expect(forge.findText(forge.L("LOOT (2)"))).toBeTruthy()
     GiveMasterLoot(2, 3)                         -- the boots, from the reopened window
     forge.advance(0.1)
     expect(db().history[1].item).toBe(BOOTS)
-    expect(db().history[1].recipient).toBe("Bob")
-    expect(forge.findText("LOOT (1)")).toBeTruthy()
+    expect(forge.english(db().history[1].recipient)).toBe("Bob")
+    expect(forge.findText(forge.L("LOOT (1)"))).toBeTruthy()
     forge.closeLoot()
     forge.slash("/ledger clear")
 end)
@@ -71,14 +71,14 @@ test("FR-RL-001 an untargeted corpse keeps its name when another creature dies",
     forge.unit("mouseover", { name = "Crimson Templar", guid = BOSS, dead = true, isPlayer = false })
     forge.openLoot({ { id = 20513 }, { id = 21281 } })
     forge.advance(0.5, 0.25)
-    expect(forge.findText("LOOT (2)")).toBeTruthy()
+    expect(forge.findText(forge.L("LOOT (2)"))).toBeTruthy()
     forge.closeLoot()
     forge.unit("mouseover", false)
     died(TRASH)                                  -- a trash kill before the corpse is opened again
     forge.unit("mouseover", { name = "Crimson Templar", guid = BOSS, dead = true, isPlayer = false })
     forge.openLoot({ { id = 20513 }, { id = 21281 } })
     forge.advance(0.5, 0.25)
-    expect(forge.findText("LOOT (2)")).toBeTruthy()
+    expect(forge.findText(forge.L("LOOT (2)"))).toBeTruthy()
     forge.closeLoot()
     forge.unit("mouseover", false)
     forge.slash("/ledger clear")
@@ -88,11 +88,11 @@ test("FR-RL-001 two copies of one item on a corpse are both listed", function()
     forge.unit("target", { name = "Crimson Templar", guid = TRASH, dead = true, isPlayer = false })
     forge.openLoot({ { id = 21281 }, { id = 21281 } })
     forge.advance(0.5, 0.25)
-    expect(forge.findText("LOOT (2)")).toBeTruthy()
+    expect(forge.findText(forge.L("LOOT (2)"))).toBeTruthy()
     forge.closeLoot()
     forge.openLoot({ { id = 21281 }, { id = 21281 } })
     forge.advance(0.5, 0.25)
-    expect(forge.findText("LOOT (2)")).toBeTruthy()
+    expect(forge.findText(forge.L("LOOT (2)"))).toBeTruthy()
     forge.closeLoot()
     forge.unit("target", false)
     forge.slash("/ledger clear")
@@ -116,9 +116,9 @@ test("FR-RL-003 an item the master looter keeps for the winner is the winner's a
     GiveMasterLoot(1, 1)                         -- Tester keeps it to hand it over
     forge.advance(0.1)
     local record = db().history[1]
-    expect(record.recipient).toBe("Alice")
+    expect(forge.english(record.recipient)).toBe("Alice")
     expect(record.state ~= "held").toBe(true)
-    expect(record.spec).toBe("ms")
+    expect(forge.english(record.spec)).toBe("ms")
     expect(record.confirmed).toBe(true)
     expect(raidSaid("[Loot] " .. TOME .. " goes to Alice - main spec (pick it up from Tester).")).toBe(true)
     forge.closeLoot()
@@ -129,7 +129,7 @@ test("FR-RL-003 a completed trade changes no award", function()
     local id = db().history[1].id
     forge.trade("Bob", { TOME })
     expect(db().history[1].id).toBe(id)
-    expect(db().history[1].recipient).toBe("Alice")
+    expect(forge.english(db().history[1].recipient)).toBe("Alice")
     expect(db().lastTrade).toBeNil()
     for _, line in ipairs(forge.chat()) do expect(string.find(line, "trade recorded", 1, true)).toBeNil() end
 end)
@@ -143,9 +143,9 @@ test("FR-RL-004 an open item is listed in BEUTE only, until its roll is won", fu
     forge.advance(0.1)
     forge.closeLoot()
     forge.unit("target", false)
-    expect(db().history[1].state).toBe("parked")
-    expect(forge.findText("OPEN ITEMS (1)")).toBeTruthy()
-    expect(forge.findText("AWARDS (0)")).toBeTruthy()
+    expect(forge.english(db().history[1].state)).toBe("parked")
+    expect(forge.findText(forge.L("OPEN ITEMS (1)"))).toBeTruthy()
+    expect(forge.findText(forge.L("AWARDS (0)"))).toBeTruthy()
     forge.click("RaidLedgerTabButtonAwards")
     expect(forge.findText(BOOTS, true)).toBeNil()
     forge.click("RaidLedgerTabButtonLoot")
@@ -153,9 +153,9 @@ test("FR-RL-004 an open item is listed in BEUTE only, until its roll is won", fu
     forge.click("RaidLedgerStart")
     forge.roll("Alice", 77)
     forge.advance(31, 0.25)
-    expect(db().history[1].recipient).toBe("Alice")
-    expect(forge.findText("OPEN ITEMS (1)")).toBeNil()
-    expect(forge.findText("AWARDS (1)")).toBeTruthy()
+    expect(forge.english(db().history[1].recipient)).toBe("Alice")
+    expect(forge.findText(forge.L("OPEN ITEMS (1)"))).toBeNil()
+    expect(forge.findText(forge.L("AWARDS (1)"))).toBeTruthy()
     forge.click("RaidLedgerTabButtonAwards")
     expect(forge.findText(BOOTS, true)).toBeTruthy()
     forge.click("RaidLedgerTabButtonLoot")
@@ -169,9 +169,9 @@ test("FR-RL-005 the disenchanter roll takes /rnd 100 only and names the raid's d
     forge.roll("Bob", 87)
     forge.roll("Cara", 300, 1, 300)
     forge.advance(31, 0.25)
-    expect(db().disenchanter).toBe("Bob")
+    expect(forge.english(db().disenchanter)).toBe("Bob")
     expect(raidSaid("[Loot] Bob is the disenchanter for this raid (87).")).toBe(true)
-    expect(forge.findText("LOOT (0)")).toBeTruthy()   -- the roll leaves the loot list
+    expect(forge.findText(forge.L("LOOT (0)"))).toBeTruthy()   -- the roll leaves the loot list
 end)
 
 test("FR-RL-005 DE gives an unwanted item to the disenchanter, whatever the box holds", function()
@@ -182,12 +182,12 @@ test("FR-RL-005 DE gives an unwanted item to the disenchanter, whatever the box 
     forge.advance(31, 0.25)                      -- nobody rolled
     forge.type("RaidLedgerRecipient", "Alice")
     forge.click("RaidLedgerDisenchant")
-    expect(forge.awards()[table.getn(forge.awards())].candidate).toBe("Bob")
+    expect(forge.english(forge.awards()[table.getn(forge.awards())].candidate)).toBe("Bob")
     forge.advance(0.1)
     local record = db().history[1]
     expect(record.item).toBe(CREST)
-    expect(record.state).toBe("disenchanted")
-    expect(record.recipient).toBe("Bob")
+    expect(forge.english(record.state)).toBe("disenchanted")
+    expect(forge.english(record.recipient)).toBe("Bob")
     expect(record.spec).toBeNil()
     expect(raidSaid("[Loot] " .. CREST .. " will be disenchanted (Bob).")).toBe(true)
     forge.closeLoot()

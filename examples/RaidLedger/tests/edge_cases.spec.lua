@@ -9,7 +9,7 @@ end)
 
 local function sentTo(chatType, needle)
     for _, m in ipairs(forge.sent()) do
-        if m.chatType == chatType and string.find(m.message, needle, 1, true) then return true end
+        if forge.english(m.chatType) == chatType and string.find(forge.english(m.message), needle, 1, true) then return true end
     end
     return false
 end
@@ -21,7 +21,7 @@ test("a running roll still finishes while the ledger window is hidden", function
     expect("RaidLedgerFrame").toBeHidden()
     forge.roll("Alice", 61)
     forge.advance(31, 0.25)
-    expect(forge.chat()).toContain("won by Alice (61)")
+    expect(forge.english(forge.chat())).toContain("won by Alice (61)")
     forge.slash("/ledger")
 end)
 
@@ -29,7 +29,7 @@ test("an awarded item is not re-added while the loot window stays open", functio
     forge.click("RaidLedgerAward")
     forge.advance(1, 0.25)              -- OnUpdate re-scans the still-open loot window
     expect(forge.findText(CREST)).toBeNil()
-    expect(forge.saved("RaidLedgerDB").history[1].recipient).toBe("Alice")
+    expect(forge.english(forge.saved("RaidLedgerDB").history[1].recipient)).toBe("Alice")
     forge.closeLoot()
 end)
 
@@ -40,7 +40,7 @@ test("new loot during a running roll does not steal its rolls", function()
     forge.openLoot({ { id = 21281 } })  -- second corpse while the crest roll runs
     forge.roll("Bob", 77)
     forge.advance(31, 0.25)
-    expect(forge.chat()).toContain("[Abyssal Crest]|h|r won by Bob (77)")
+    expect(forge.english(forge.chat())).toContain("[Abyssal Crest]|h|r won by Bob (77)")
     expect(forge.findText(TOME)).toBeTruthy()   -- the new item is listed, not lost
     forge.closeLoot()
     forge.slash("/ledger clear")
@@ -52,7 +52,7 @@ test("rolls outside 1-100 are ignored", function()
     forge.roll("Cheater", 999, 1, 1000)
     forge.roll("Honest", 40)
     forge.advance(31, 0.25)
-    expect(forge.chat()).toContain("won by Honest (40)")
+    expect(forge.english(forge.chat())).toContain("won by Honest (40)")
     forge.closeLoot()
     forge.slash("/ledger clear")
 end)

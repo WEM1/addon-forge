@@ -17,7 +17,7 @@ local function raidSaid(needle)
     local sent = forge.sent()
     for i = mark + 1, #sent do
         local m = sent[i]
-        if m.chatType == "RAID" and string.find(m.message, needle, 1, true) then count = count + 1 end
+        if m.chatType == "RAID" and string.find(forge.english(m.message), needle, 1, true) then count = count + 1 end
     end
     return count
 end
@@ -26,13 +26,13 @@ local function rollRow(name)
     for _, prefix in ipairs({ "RaidLedgerRollLine", "RaidLedgerRoll" }) do
         for i = 1, 10 do
             local row = forge.frame(prefix .. i)
-            if row and row:IsVisible() and row.playerName == name then return row end
+            if row and row:IsVisible() and forge.english(row.playerName) == name then return row end
         end
     end
 end
 
 local function logOf(log, name)
-    for _, r in ipairs(log or {}) do if r.name == name then return r end end
+    for _, r in ipairs(log or {}) do if forge.english(r.name) == name then return r end end
 end
 
 local function fresh(id)
@@ -53,11 +53,11 @@ test("FR-RL-034 a roll after the end is logged as too late and does not count", 
     expect(raidSaid("won by Alice (80)")).toBe(1)
     forge.roll("Bob", 90)
     expect(raidSaid("won by Bob")).toBe(0)
-    expect(forge.text(rollRow("Bob"))).toContain("Bob  - ignored: too late")
-    expect(forge.findText("Bob rolled too late (90): right-click the roll to allow it.", true)).toBeTruthy()
+    expect(forge.english(forge.text(rollRow("Bob")))).toContain("Bob  - ignored: too late")
+    expect(forge.findText(forge.L("Bob rolled too late (90): right-click the roll to allow it."), true)).toBeTruthy()
     -- A late re-roll of a player who already rolled stays a re-roll.
     forge.roll("Alice", 99)
-    expect(forge.findText("Alice  - ignored: re-roll", true)).toBeTruthy()
+    expect(forge.findText(forge.L("Alice  - ignored: re-roll"), true)).toBeTruthy()
 end)
 
 test("FR-RL-034 right-click ALLOW counts the late roll and the winner is decided again", function()
@@ -111,14 +111,14 @@ test("FR-RL-034 a late roll on an award already handed out is allowed in VERGABE
     forge.click("RaidLedgerAward")
     forge.advance(0.1)
     local record = forge.saved("RaidLedgerDB").history[1]
-    expect(record.recipient).toBe("Alice")
+    expect(forge.english(record.recipient)).toBe("Alice")
     forge.roll("Bob", 75)
-    expect(logOf(record.rollLog, "Bob").note).toBe("too late")
+    expect(forge.english(logOf(record.rollLog, "Bob").note)).toBe("too late")
     forge.click("RaidLedgerTabButtonAwards")
     forge.click("RaidLedgerAwardLine1")
     forge.click(rollRow("Bob"), "RightButton")
     forge.click("RaidLedgerRollMenuAllow")
-    expect(record.recipient).toBe("Bob")
+    expect(forge.english(record.recipient)).toBe("Bob")
     expect(raidSaid("[Loot] " .. BRACERS .. " goes to Bob - main spec (corrected).")).toBe(1)
     expect(forge.errors()).toEqual({})
 end)

@@ -24,11 +24,11 @@ test("FR-RW-011 a shared older raid becomes a past raid and today stays followed
     receive("A;" .. MONDAY .. ";Kuehl;8;1;1792131100;20513;;Lead;given;1;os;40;1;100;Lead;1;;21:09;2")
     expect(db().raid.session).toBe(TODAY)
     expect(db().pastRaids[1].session).toBe(MONDAY)
-    expect(db().pastRaids[1].awards["kuehl:7"].recipient).toBe("Tester")
-    expect(forge.findText("RECEIVED")).toBeNil()          -- Monday's crest is not today's
+    expect(forge.english(db().pastRaids[1].awards["kuehl:7"].recipient)).toBe("Tester")
+    expect(forge.findText(forge.L("RECEIVED"))).toBeNil()          -- Monday's crest is not today's
     local told = 0
     for _, line in ipairs(forge.chat()) do
-        if string.find(line, "Lead shared the raid of", 1, true) then told = told + 1 end
+        if string.find(forge.english(line), "Lead shared the raid of", 1, true) then told = told + 1 end
     end
     expect(told).toBe(1)
     forge.click("RaidWishlistTabraid")
@@ -39,6 +39,6 @@ end)
 test("FR-RW-011 a shared newer raid does not take over either", function()
     receive("A;Lead-1793000000;Lead;3;1;1793000100;20513;;Lead;given;1;ms;30;1;100;Lead;1;;20:10;2")
     expect(db().raid.session).toBe(TODAY)
-    expect(db().pastRaids[1].session).toBe("Lead-1793000000")   -- date order, newest first
+    expect(forge.english(db().pastRaids[1].session)).toBe("Lead-1793000000")   -- date order, newest first
     expect(db().pastRaids[2].session).toBe(MONDAY)
 end)

@@ -85,7 +85,7 @@ test("an item won but not handed out yet counts in the next roll's 'so far'", fu
     forge.slash("/ledger start")
     forge.roll("Bob", 70)
     forge.advance(31, 0.25)
-    expect(said()).toContain("[Loot] " .. CREST .. " won by Bob (70) - main spec, 0 MS / 0 OS items so far.")
+    expect(forge.english(said())).toContain("[Loot] " .. CREST .. " won by Bob (70) - main spec, 0 MS / 0 OS items so far.")
     pick(TOME)
     forge.slash("/ledger start")
     forge.roll("Bob", 60)
@@ -93,7 +93,7 @@ test("an item won but not handed out yet counts in the next roll's 'so far'", fu
     forge.advance(31, 0.25)
     -- Bob's crest is not handed out yet but is his; Cara rolled off spec, so
     -- Bob still wins on main spec, with one item so far.
-    expect(said()).toContain("[Loot] " .. TOME .. " won by Bob (60) - main spec, 1 MS / 0 OS items so far.")
+    expect(forge.english(said())).toContain("[Loot] " .. TOME .. " won by Bob (60) - main spec, 1 MS / 0 OS items so far.")
     forge.closeLoot()
 end)
 
@@ -110,7 +110,7 @@ test("a pending win ranks the next roll: the player without items wins", functio
     forge.roll("Bob", 90)
     forge.roll("Cara", 20)
     forge.advance(31, 0.25)
-    expect(said()).toContain("[Loot] " .. TOME .. " won by Cara (20) - main spec, 0 MS / 0 OS items so far.")
+    expect(forge.english(said())).toContain("[Loot] " .. TOME .. " won by Cara (20) - main spec, 0 MS / 0 OS items so far.")
     forge.closeLoot()
 end)
 
@@ -120,14 +120,14 @@ test("the 'so far' count of an off-spec win shows the main-spec items too", func
     forge.click("RaidLedgerAward")
     forge.closeLoot()
     roll(21281, { { "Bob", 50, 1, 99 } })
-    expect(said()).toContain("[Loot] " .. TOME .. " won by Bob (50) - off spec, 1 MS / 0 OS items so far.")
+    expect(forge.english(said())).toContain("[Loot] " .. TOME .. " won by Bob (50) - off spec, 1 MS / 0 OS items so far.")
     forge.closeLoot()
 end)
 
 test("a roll nobody takes says so in chat and in the loot list", function()
     forge.slash("/ledger newraid confirm")
     roll(20513, {})
-    expect(said()).toContain("[Loot] " .. CREST .. " - nobody wanted it.")
-    expect(forge.findText("NOBODY")).toBeTruthy()
+    expect(forge.english(said())).toContain("[Loot] " .. CREST .. " - nobody wanted it.")
+    expect(forge.findText(forge.L("NOBODY"))).toBeTruthy()
     forge.closeLoot()
 end)

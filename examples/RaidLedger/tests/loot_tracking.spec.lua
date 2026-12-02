@@ -28,26 +28,26 @@ test("the award button hands the item to the roll winner and records the real re
     forge.advance(31, 0.25)
     forge.click("RaidLedgerAward")
     expect(forge.awards()[1].slot).toBe(1)
-    expect(forge.awards()[1].candidate).toBe("Bob")
+    expect(forge.english(forge.awards()[1].candidate)).toBe("Bob")
     expect(db().history[1]).toBeNil()
     forge.advance(0.1)
     local record = db().history[1]
-    expect(record.recipient).toBe("Bob")
-    expect(record.state).toBe("given")
+    expect(forge.english(record.recipient)).toBe("Bob")
+    expect(forge.english(record.state)).toBe("given")
     expect(record.confirmed).toBe(true)
     expect(record.itemID).toBe(20513)
     expect(record.npc).toBe(15209)
     expect(record.roll).toBe(88)
     expect(record.rolls).toBe(2)
     forge.click("RaidLedgerTabButtonAwards")
-    expect(forge.findText("GIVEN")).toBeTruthy()
+    expect(forge.findText(forge.L("GIVEN"))).toBeTruthy()
 end)
 
 test("the server's loot message confirms the handout", function()
     forge.advance(0.1)
     expect(db().history[1].confirmed).toBe(true)
-    expect(forge.findText("GIVEN")).toBeTruthy()
-    expect(forge.findText("Award #1 confirmed: Bob received the item.")).toBeTruthy()
+    expect(forge.findText(forge.L("GIVEN"))).toBeTruthy()
+    expect(forge.findText(forge.L("Award #1 confirmed: Bob received the item."))).toBeTruthy()
     forge.click("RaidLedgerTabButtonLoot")
     expect(forge.findText(CREST)).toBeNil()     -- gone from the active list, not re-added
     forge.closeLoot()
@@ -59,7 +59,7 @@ test("handouts from the default master-loot menu are recorded, and a reopened co
     lootTemplar({ { id = 21281 } })             -- the same corpse again
     GiveMasterLoot(1, 2)                        -- Alice, as the Blizzard menu would
     forge.advance(0.1)
-    expect(db().history[1].recipient).toBe("Alice")
+    expect(forge.english(db().history[1].recipient)).toBe("Alice")
     expect(db().history[1].itemID).toBe(21281)
     expect(table.getn(db().history)).toBe(2)
     expect(forge.findText(TOME)).toBeNil()      -- no duplicate row was left behind
@@ -76,7 +76,7 @@ test("a recipient who is no master-loot candidate is refused, not recorded", fun
     forge.click("RaidLedgerAward")
     expect(table.getn(forge.awards())).toBe(2)
     expect(table.getn(db().history)).toBe(2)
-    expect(forge.findText("Bob cannot receive this item (not a master-loot candidate).")).toBeTruthy()
+    expect(forge.findText(forge.L("Bob cannot receive this item (not a master-loot candidate)."))).toBeTruthy()
     forge.closeLoot()
     forge.slash("/ledger clear")
 end)
@@ -110,11 +110,11 @@ test("an item given to yourself for the roll winner is the winner's award (no tr
     GiveMasterLoot(1, 1)                        -- Tester keeps it for the winner, Alice
     forge.advance(0.1)
     local record = db().history[1]
-    expect(record.recipient).toBe("Alice")
-    expect(record.holder).toBe("Tester")
-    expect(record.state).toBe("given")
+    expect(forge.english(record.recipient)).toBe("Alice")
+    expect(forge.english(record.holder)).toBe("Tester")
+    expect(forge.english(record.state)).toBe("given")
     expect(record.confirmed).toBe(true)         -- by Tester's own loot line
     forge.closeLoot()
     forge.trade("Bob", { TOME })
-    expect(db().history[1].recipient).toBe("Alice")
+    expect(forge.english(db().history[1].recipient)).toBe("Alice")
 end)

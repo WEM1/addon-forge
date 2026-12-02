@@ -73,8 +73,12 @@ test("the window fits 25 raiders with long German names", function()
 end)
 ```
 
-Each spec file starts in a fresh world; tests in one file share it, in order. What the `forge` table can
-drive and observe:
+Each spec file starts in a fresh world; tests in one file share it, in order. Every spec file runs twice,
+in an English (enUS) and a German (deDE) world, and passes only when it passes in both. So never
+compare against words of one language: compare through your addon's own texts (`ns.L`) with
+`forge.english(text)` (the English wording of a shown text) or `forge.L(key)` (a key in the world's
+language); `forge.findText` finds a text by either. A spec that tests one language on purpose pins it
+with `forge.locale("deDE")` in `before_load`. What the `forge` table can drive and observe:
 
 | Area | Calls |
 |---|---|
@@ -85,6 +89,7 @@ drive and observe:
 | Chat and messages | `forge.chatEvent(event, text, sender)`, `forge.chat()`, `forge.lastChat()`, `forge.sent()`, `forge.addonMessages()` |
 | Calendar | `forge.calendarPlayers{...}`, `forge.calendarEvents()`, `forge.invites()` |
 | State | `forge.saved(name)`, `forge.setSaved(name, value)`, `forge.reload()`, `forge.text(name)`, `forge.findText(text)` |
+| Languages | `forge.english(text)`, `forge.L(key)`, `forge.ns()`, `forge.locale("deDE")` (in `before_load`) |
 | Protected and missing APIs | `forge.blocked()`, `forge.protectedCalls()`, `forge.stub(name, value)` |
 | Layout | `forge.layoutIssues(frame)`, `forge.sketch(name, frame)` |
 

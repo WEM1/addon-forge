@@ -41,7 +41,7 @@ end
 local function told(text)
     local n = 0
     for _, line in ipairs(forge.chat()) do
-        if string.find(line, text, 1, true) then n = n + 1 end
+        if string.find(forge.english(line), text, 1, true) then n = n + 1 end
     end
     return n
 end
@@ -63,9 +63,9 @@ test("FR-RL-029 a sync answer passes on the awards of a ledger that is not in th
     receive("Q;Kuehl-1793643041;Asker", "Asker")
     forge.advance(10, 0.25)
     local sent = table.concat(sentSince(before, "A;"), "\n")
-    expect(sent).toContain("A;Kuehl-1793643041;Kuehl;1;")
-    expect(sent).toContain("A;Kuehl-1793643041;Kuehl;2;")
-    expect(sent).toContain("A;Kuehl-1793643041;Tester;3;")
+    expect(forge.english(sent)).toContain("A;Kuehl-1793643041;Kuehl;1;")
+    expect(forge.english(sent)).toContain("A;Kuehl-1793643041;Kuehl;2;")
+    expect(forge.english(sent)).toContain("A;Kuehl-1793643041;Tester;3;")
 end)
 
 test("FR-RL-029 with Kühlesauge in the group, Kühlesauge's ledger answers for its awards", function()
@@ -75,7 +75,7 @@ test("FR-RL-029 with Kühlesauge in the group, Kühlesauge's ledger answers for 
     receive("Q;Kuehl-1793643041;Asker", "Asker")
     forge.advance(10, 0.25)
     local sent = table.concat(sentSince(before, "A;"), "\n")
-    expect(sent).toContain("A;Kuehl-1793643041;Tester;3;")
+    expect(forge.english(sent)).toContain("A;Kuehl-1793643041;Tester;3;")
     expect(string.find(sent, ";Kuehl;1;", 1, true)).toBeNil()
     forge.raid({ "Asker", "Bob" })
 end)
@@ -103,10 +103,10 @@ test("FR-RL-030 a shared raid is kept under VERLAUF in date order, told once, ne
     receive("L;Zed-1792000000;Zed;4;1;1;Bob,40,1,100,1,,0")
     receive("A;Zed-1792000000;Zed;5;1;1792000200;20513;;Asker;given;1;os;30;1;100;Asker;1;;20:01;2")
     expect(#db().raids).toBe(raids + 1)
-    expect(db().raids[2].session).toBe("Zed-1792000000")   -- older than Kuehl's saved raid
+    expect(forge.english(db().raids[2].session)).toBe("Zed-1792000000")   -- older than Kuehl's saved raid
     expect(#db().raids[2].history).toBe(2)
     expect(#db().raids[2].history[2].rollLog).toBe(1)
-    expect(db().session).toBe("Kuehl-1793643041")
+    expect(forge.english(db().session)).toBe("Kuehl-1793643041")
     expect(#db().history).toBe(3)
     expect(#forge.popups()).toBe(popups)
     expect(told("Bob shared the raid of")).toBe(1)
