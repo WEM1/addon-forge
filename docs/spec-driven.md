@@ -49,7 +49,7 @@ Markers: `UNKNOWN` (fact not given), `TO BE DECIDED` (decision not made),
    runner, bridge, realm fixtures, MCP, client setup). Only behaviour that code,
    tests or docs show becomes a requirement.
 2. **A2 Design.** `DESIGN.md` from the emulator's layout checks, the reference
-   addons (`examples/RaidLedger`, `examples/RaidWishlist`) and
+   addons (RaidLedger and RaidWishlist, in `wow-addons` since 2026-12-02) and
    live-run lessons.
 3. **A3 Architecture.** Turn `docs/architecture.md` into `ARCHITECTURE.md`, with
    a Mermaid trust-boundary diagram.

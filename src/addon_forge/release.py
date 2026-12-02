@@ -1,11 +1,11 @@
-"""forge release (FR-15): ship an addon only after every live plan passed.
+"""forge release (FR-15): tag an addon's wow-addons commit only after every live plan passed.
 
-The release runs each acceptance plan of the addon as a live session on the
-files being released, then copies them into the owner's wow-addons checkout
-and, when configured, syncs the raid-website's embedded addon bundle with the
-website's own `cmd/sync-addons`. Each repository gets a new branch, made in a
-temporary git worktree so the user's checkouts stay as they are. Nothing is
-pushed (SECURITY.md SC-020): the human or agent pushes and opens the PRs.
+The addon lives in the owner's wow-addons checkout (FR-14.7), whose main is the development
+state. The release runs each acceptance plan of the addon as a live session on exactly the
+committed files, then tags that commit `<Addon>-<version>`; a wow-addons workflow turns the
+pushed tag into a GitHub Release. When configured, it also syncs the raid-website's embedded
+addon bundle with the website's own `cmd/sync-addons` on a new branch in a temporary git
+worktree, so the user's checkouts stay as they are. Nothing is pushed (SECURITY.md SC-020).
 Git runs only as fixed argument lists, never through a shell.
 """
 from __future__ import annotations
@@ -90,13 +90,26 @@ def content_hash(addon: Path, files: list[str]) -> str:
     return digest.hexdigest()
 
 
-def _released_version(repo: Path, name: str) -> str | None:
-    shown = _git(repo, "show", f"origin/main:{name}/{name}.toc", check=False)
-    return _version(shown.stdout) if shown.returncode == 0 else None
+def _tag_exists(repo: Path, tag: str, *, remote: bool) -> bool:
+    """The tag in the checkout, or (remote) on its origin; ls-remote changes no local ref."""
+    if _git(repo, "rev-parse", "-q", "--verify", f"refs/tags/{tag}", check=False).returncode == 0:
+        return True
+    if remote:
+        listed = _git(repo, "ls-remote", "--tags", "origin", f"refs/tags/{tag}")
+        return bool(listed.stdout.strip())
+    return False
 
 
 def _branch_exists(repo: Path, branch: str) -> bool:
     return _git(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", check=False).returncode == 0
+
+
+def _not_committed(repo: Path, paths: list[str]) -> list[str]:
+    """Released files that differ from HEAD: changed, untracked, ignored or not in Git at all."""
+    status = _git(repo, "status", "--porcelain", "--untracked-files=all", "--ignored", "--", *paths).stdout
+    dirty = {line[3:].strip().strip('"') for line in status.splitlines() if line.strip()}
+    tracked = set(_git(repo, "ls-files", "--", *paths).stdout.splitlines())
+    return sorted(dirty | (set(paths) - tracked))
 
 
 def go_sync(website_tree: Path, addons_tree: Path) -> str:
@@ -106,6 +119,9 @@ def go_sync(website_tree: Path, addons_tree: Path) -> str:
     if done.returncode != 0:
         raise RuntimeError(f"cmd/sync-addons failed: {done.stderr.strip() or done.stdout.strip()}")
     return done.stdout.strip()
+
+
+BUNDLE = "internal/addons/bundle"
 
 
 class _Worktree:
@@ -131,6 +147,21 @@ def _commit(tree: Path, paths: list[str], message: str) -> str:
         raise RuntimeError(f"Nothing to commit in {tree.name}")
     _tree_git(tree, "commit", "-q", "-m", message)
     return _git(tree, "rev-parse", "HEAD").stdout.strip()
+
+
+def _sync_tree(site: Path, addon: Path, files: list[str], folder: Path) -> Path:
+    """What the website syncs from (FR-15.5): its own bundle of every other addon, and this
+    addon's released files, so an unreleased state on wow-addons main never reaches the site."""
+    tree = folder / "addons"
+    bundle = site / BUNDLE
+    for other in sorted(bundle.iterdir()) if bundle.is_dir() else []:
+        if other.is_dir() and other.name != addon.name:
+            shutil.copytree(other, tree / other.name)
+    for rel in files:
+        target = tree / addon.name / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        _copy_lf(addon / rel, target)   # the working copy may be CRLF (FR-15.5)
+    return tree
 
 
 def _summary(outcome: dict) -> dict:
@@ -160,6 +191,10 @@ def release(cfg: Config, addon: Path, *, approve: bool = False, session=None, sy
     name = addon.name
     if cfg.release_addons_repo is None:
         raise ValueError("Set [release] addons_repo (your wow-addons checkout) in forge.local.toml")
+    addons_repo = Path(cfg.release_addons_repo).resolve()
+    if not addon.is_relative_to(addons_repo) or addon == addons_repo:
+        raise ValueError(f"{name} is not in the wow-addons checkout {addons_repo}; "
+                         "addons are released from there (FR-15.1)")
     if not is_valid(check_addon(addon)):
         raise ValueError(f"{name} does not pass forge check")
     files = release_files(addon)
@@ -168,37 +203,41 @@ def release(cfg: Config, addon: Path, *, approve: bool = False, session=None, sy
         raise ValueError(f"{name}.toc has no ## Version")
     plans = addon_plans(addon)
     if not plans:
-        raise ValueError(f"{name} has no acceptance plans beside its folder")
-    addons_repo, website_repo = cfg.release_addons_repo, cfg.release_website_repo
-    branches = {"wow-addons": f"release/{name}-{version}"}
+        raise ValueError(f"{name} has no acceptance plans beside its folder or in forge/")
+    website_repo = cfg.release_website_repo
+    tag = f"{name}-{version}"
+    in_repo = [f"{addon.relative_to(addons_repo).as_posix()}/{rel}" for rel in files]
+    result = {"addon": name, "version": version, "plans": [p.name for p in plans], "files": files, "tag": tag}
     if website_repo:
-        branches["raid-website"] = f"addons/{name}-{version}"
-    result = {"addon": name, "version": version, "plans": [p.name for p in plans], "files": files,
-              "branches": branches}
+        result["branches"] = {"raid-website": f"addons/{name}-{version}"}
     if not approve:
         return {"status": "plan_only", **result,
-                "released_version": _released_version(addons_repo, name)}   # as of the last fetch
+                "already_tagged": _tag_exists(addons_repo, tag, remote=False)}   # as of the last fetch
 
-    # Refuse before spending live time (FR-15.4).
-    repos = {"wow-addons": addons_repo, **({"raid-website": website_repo} if website_repo else {})}
-    for label, repo in repos.items():
-        _git(repo, "fetch", "-q", "origin", "main")
-        if _branch_exists(repo, branches[label]):
-            return {"status": "refused", **result, "error": f"Branch {branches[label]} already exists in {label}"}
-    released = _released_version(addons_repo, name)
-    if released == version:
+    # Refuse before spending live time (FR-15.1, FR-15.4).
+    loose = _not_committed(addons_repo, in_repo)
+    if loose:
         return {"status": "refused", **result,
-                "error": f"{name} {version} is already on wow-addons main; raise the version in {name}.toc"}
-    if website_repo and sync is None:
-        if shutil.which("go") is None:
-            raise RuntimeError("The website sync needs Go (go run ./cmd/sync-addons)")
-        sync = go_sync
+                "error": "Commit these files first, a release is exactly a commit: " + ", ".join(loose)}
+    if _tag_exists(addons_repo, tag, remote=True):
+        return {"status": "refused", **result,
+                "error": f"{tag} is already tagged in wow-addons; raise the version in {name}.toc"}
+    if website_repo:
+        _git(website_repo, "fetch", "-q", "origin", "main")
+        if _branch_exists(website_repo, result["branches"]["raid-website"]):
+            return {"status": "refused", **result,
+                    "error": f"Branch {result['branches']['raid-website']} already exists in raid-website"}
+        if sync is None:
+            if shutil.which("go") is None:
+                raise RuntimeError("The website sync needs Go (go run ./cmd/sync-addons)")
+            sync = go_sync
     if session is None:
         from functools import partial
         from .agent_session import run_session
         session = partial(run_session, entry="release")   # logged as the release's runs (FR-6.12)
 
     # Every plan, live, on these files (FR-15.2); old result files are never read.
+    head = _git(addons_repo, "rev-parse", "HEAD").stdout.strip()
     before = content_hash(addon, files)
     plan_results, failed = [], []
     for plan in plans:
@@ -216,49 +255,43 @@ def release(cfg: Config, addon: Path, *, approve: bool = False, session=None, sy
     result["plan_results"] = plan_results
     if failed:
         return {"status": "failed", **result, "failed_plans": failed}
-    if content_hash(addon, files) != before:
-        return {"status": "refused", **result, "error": f"{name} changed during the live runs; release again"}
+    if (content_hash(addon, files) != before or _not_committed(addons_repo, in_repo)
+            or _git(addons_repo, "rev-parse", "HEAD").stdout.strip() != head):
+        return {"status": "refused", **result,
+                "error": f"{name} or the wow-addons commit changed during the live runs; release again"}
 
     runs = "\n".join(f"- {p['plan']}: {p['run_id']}" for p in plan_results)
+    branch = (result.get("branches") or {}).get("raid-website")
     try:
-        with _Worktree(addons_repo, branches["wow-addons"]) as tree:
-            target = (tree / name).resolve()
-            if not target.is_relative_to(tree.resolve()):
-                raise ValueError("Addon target escapes the wow-addons worktree")
-            shutil.rmtree(target, ignore_errors=True)   # files the new .toc no longer lists go
-            for rel in files:
-                (target / rel).parent.mkdir(parents=True, exist_ok=True)
-                _copy_lf(addon / rel, target / rel)   # the working copy may be CRLF (FR-15.1)
-            result["commits"] = {"wow-addons": _commit(tree, [name], (
-                f"{name} {version}\n\nReleased with forge release after every live plan passed on these files"
-                f" ({released or 'new'} -> {version}):\n{runs}\n"))}
-            if website_repo:
-                with _Worktree(website_repo, branches["raid-website"]) as site:
-                    synced = sync(site, tree)
-                    result["website_sync"] = synced
-                    # The website syncs every bundled addon; only this one may change, or
-                    # an unmerged release of another addon would be undone.
-                    _tree_git(site, "add", "-A", "--", "internal/addons/bundle")
-                    changed = _tree_git(site, "diff", "--cached", "--name-only").stdout.split()
-                    others = [path for path in changed if not path.startswith(f"internal/addons/bundle/{name}/")]
-                    if others:
-                        raise RuntimeError("The website sync would also change " + ", ".join(others)
-                                           + ": merge the open release PRs of the other addon first")
-                    result["commits"]["raid-website"] = _commit(site, ["internal/addons/bundle"], (
-                        f"feat: ship {name} {version}\n\nSynced from wow-addons branch {branches['wow-addons']}"
-                        f" with cmd/sync-addons (forge release).\n\n{synced}\n"))
-                    listed = _git(site, "grep", "-l", "-F", name, "--", WEBSITE_PAGES, check=False).stdout
-                    result["website_files_to_review"] = sorted(line for line in listed.splitlines() if line)
+        _git(addons_repo, "tag", "-a", tag, "-m",
+             f"{name} {version}\n\nReleased with forge release after every live plan passed on this commit:\n"
+             f"{runs}\n", head)
+        result["commit"] = head
+        if website_repo:
+            with _Worktree(website_repo, branch) as site, tempfile.TemporaryDirectory(prefix="forge-sync-") as tmp:
+                synced = sync(site, _sync_tree(site, addon, files, Path(tmp)))
+                result["website_sync"] = synced
+                # The sync tree holds the bundle's own copy of every other addon; only this one may change.
+                _tree_git(site, "add", "-A", "--", BUNDLE)
+                changed = _tree_git(site, "diff", "--cached", "--name-only").stdout.split()
+                others = [path for path in changed if not path.startswith(f"{BUNDLE}/{name}/")]
+                if others:
+                    raise RuntimeError("The website sync would also change " + ", ".join(others))
+                result["website_commit"] = _commit(site, [BUNDLE], (
+                    f"feat: ship {name} {version}\n\nSynced from wow-addons tag {tag} ({head[:12]})"
+                    f" with cmd/sync-addons (forge release).\n\n{synced}\n"))
+                listed = _git(site, "grep", "-l", "-F", name, "--", WEBSITE_PAGES, check=False).stdout
+                result["website_files_to_review"] = sorted(line for line in listed.splitlines() if line)
     except Exception:
-        # No half release: drop the branches this run made, then report the error.
-        for label, repo in repos.items():
-            if _branch_exists(repo, branches[label]):
-                _git(repo, "branch", "-D", branches[label], check=False)
+        # No half release: drop the tag and the branch this run made, then report the error.
+        _git(addons_repo, "tag", "-d", tag, check=False)
+        if branch and _branch_exists(website_repo, branch):
+            _git(website_repo, "branch", "-D", branch, check=False)
         raise
 
-    steps = [f"git -C {addons_repo} push -u origin {branches['wow-addons']}"]
+    steps = [f"git -C {addons_repo} push origin {tag}   (the wow-addons workflow makes the GitHub Release)"]
     if website_repo:
-        steps.append(f"git -C {website_repo} push -u origin {branches['raid-website']}")
+        steps.append(f"git -C {website_repo} push -u origin {branch}")
         steps.append("Before the website PR: update the addon pages and the changelog (web/src/release.ts) "
                      "in the files listed under website_files_to_review")
     return {"status": "released", **result, "next_steps": steps}

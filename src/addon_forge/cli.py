@@ -41,9 +41,9 @@ def make_parser():
     lookup = api_sub.add_parser("lookup", help="Does a global or Widget:Method exist on 3.3.5a?")
     lookup.add_argument("names", nargs="+")
     api_sub.add_parser("fonts", help="Record the client's font object sizes for offline layout (wow/api/fonts.json)")
-    rel = sub.add_parser("release", help="Run every live plan of an addon, then commit it to wow-addons and the website bundle (no push)")
-    rel.add_argument("addon", type=Path, help="Addon folder, e.g. examples/RaidLedger")
-    rel.add_argument("--approve-fixtures", action="store_true", help="Run the live plans and write the release branches")
+    rel = sub.add_parser("release", help="Run every live plan of an addon, then tag its wow-addons commit and sync the website bundle (no push)")
+    rel.add_argument("addon", type=Path, help="Addon folder in your wow-addons checkout, e.g. RaidLedger")
+    rel.add_argument("--approve-fixtures", action="store_true", help="Run the live plans, then write the tag and the website branch")
     mcp = sub.add_parser("mcp", help="Serve Forge tools to an agent over MCP (stdio)")
     mcp.add_argument("--projects", type=Path, default=Path("projects"))
     mcp.add_argument("--allow-fixtures", action="store_true",

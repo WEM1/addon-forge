@@ -1,7 +1,7 @@
 # Agent playbook: building 3.3.5a addons that actually work
 
-Hard-won knowledge from building and live-verifying
-[`examples/RaidLedger`](../examples/RaidLedger) (October 2026), the reference addon:
+Hard-won knowledge from building and live-verifying RaidLedger (October 2026), the reference
+addon, which lives in [robinschweitz/wow-addons](https://github.com/robinschweitz/wow-addons) since 2026-12-02:
 its specs and acceptance plan show every technique below in use. Read this before creating, repairing or testing an addon, and
 before changing the Forge test pipeline. Facts here were observed on the real
 isolated test client (German `deDE`, build 12340) unless marked otherwise.

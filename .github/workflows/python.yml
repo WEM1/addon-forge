@@ -11,7 +11,16 @@ jobs:
         with:
           python-version: '3.13'
       - run: python -m pip install -e . pytest
+      # The reference addons live in wow-addons (FR-14.7); their specs keep testing the emulator
+      # (FR-4.3). Pinned: moving it on is a deliberate commit.
+      - uses: actions/checkout@v4
+        with:
+          repository: robinschweitz/wow-addons
+          ref: d4b7a8556d1fb105af99da535510dbe1cf27aeab
+          path: wow-addons
       - run: python -m pytest -q
+        env:
+          FORGE_WOW_ADDONS: ${{ github.workspace }}/wow-addons
   windows:
     runs-on: windows-2022
     steps:
