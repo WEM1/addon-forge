@@ -39,8 +39,16 @@ def ale_folder(realm: Path) -> Path:
     return folder
 
 
+_INSTALL_LOCK = __import__("threading").Lock()   # lanes install at once (FR-16.21)
+
+
 def install(realm: Path, *, source: Path = SOURCE) -> list[str]:
     """Copy Forge's scripts into the realm; return the names it wrote (unchanged ones are left alone)."""
+    with _INSTALL_LOCK:
+        return _install(realm, source)
+
+
+def _install(realm: Path, source: Path) -> list[str]:
     folder = ale_folder(realm)
     written = []
     for script in scripts(source):

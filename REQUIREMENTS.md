@@ -1204,6 +1204,37 @@ harder (ARCHITECTURE.md DR-10).
   `BrowserClient.reload_ui`, `forge agent session PLAN PLAN ...`;
   `test_browser_batch.py` (7 tests). Decided 2026-12-02 by the owner ("do
   all of them"): client start, login and logout cost about 9 s per plan*
+- **FR-16.20** A plan's step and check strings MAY name its characters as
+  `{character}` and `{member}`; Forge fills them in from the plan's
+  `character` and `member` before it validates the plan, so the filled-in
+  text obeys every limit. `{member}` in a plan without `member` is refused.
+  Forge MAY run a plan as another character (a lane, FR-16.21); then
+  `{character}` names that character. A plan whose steps or checks still
+  write its character's name literally never runs as another character.
+  *IMPLEMENTED (offline; the example plans still write "Test" until they
+  are converted): `scenario_plan._fill`, `load_plan(character=...)`,
+  `literal_character`; `test_lanes.py::test_placeholders_name_the_plans_characters_and_obey_every_limit`.
+  Decided 2026-12-02 by the owner ("do all of them"): the plans wrote
+  "Test" 104 times, which tied every plan to one character*
+- **FR-16.21** `forge agent session --lanes N PLAN ...` MUST run the plans
+  on up to N browser clients at once, one per lane. Lane 1 is the plans'
+  own character with the `main` credentials; lane k > 1 is the k-1st entry
+  of `[browser] lanes` in `forge.local.toml` (`"slot:Character"`: a vault
+  slot with its own test account, whose only character is that one). Only
+  plans that can move (no `member`, no literal character name, FR-16.20)
+  go to other lanes; the rest stay in lane 1. Plans are spread so the
+  lanes' summed time limits stay even; each lane runs as one batch
+  (FR-16.19). Each result names its lane; the results keep the order of
+  the plans given. `--lanes` greater than the configured lanes plus one is
+  refused before anything starts. The run log, the spec cache and the
+  server-script install are safe for lanes running at once.
+  *IMPLEMENTED (offline; no live lanes yet): `browser_session.run_browser_lanes`,
+  `config._lanes`, vault slots `lane2`-`lane4`; `test_lanes.py` (5 more
+  tests). Decided 2026-12-02 by the owner ("do all of them"):
+  plans ran one after another although the realm and the machine can run
+  two clients. Needs a second test account and character on the realm
+  (`forge local-realm create-player --slot lane2 --character ...`), which
+  the owner creates or approves*
 
 
 ### 17. Easy start (`forge`, `forge test`)

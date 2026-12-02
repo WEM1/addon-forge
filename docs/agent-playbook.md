@@ -50,6 +50,12 @@ isolated test client (German `deDE`, build 12340) unless marked otherwise.
   share one browser client, with `ReloadUI` before each further plan. Each
   plan still gets its own run ID, result file and run-log entry; the output
   starts with a short `plans` summary.
+- `--lanes N` runs on up to N browser clients at once (FR-16.21). Lane 2+
+  needs its own test account whose only character is the lane's, saved in
+  a vault slot (`forge local-realm create-player --slot lane2 --character
+  Testzwei --account-name ...`, a realm change: ask the owner) and listed in
+  `forge.local.toml`: `[browser] lanes = ["lane2:Testzwei"]`. Only plans that
+  write `{character}` (and have no `member`) move to other lanes (FR-16.20).
 
 ## Who runs live sessions
 

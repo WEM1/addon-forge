@@ -13,7 +13,8 @@ import re
 import sys
 
 TEST_MARKER = ".addon-forge-test-copy.json"
-SLOTS = ("main", "member")
+LANE_SLOTS = ("lane2", "lane3", "lane4")   # FR-16.21
+SLOTS = ("main", "member", *LANE_SLOTS)
 
 
 def _client_binary(wow_dir: Path) -> Path:

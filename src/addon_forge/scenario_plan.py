@@ -183,6 +183,10 @@ def _check(item: dict, peers: int) -> dict:
 
 
 def validate_plan(data: dict) -> dict:
+    if isinstance(data, dict) and isinstance(data.get("character"), str):
+        names = {"{character}": data["character"],
+                 "{member}": data.get("member") if isinstance(data.get("member"), str) else None}
+        data = {**data, **{key: _fill(data[key], names) for key in ("steps", "checks") if key in data}}
     if not isinstance(data, dict) or not {"version", "addon", "character", "peers", "checks"}.issubset(data) or set(data) - TOP_KEYS:
         raise ValueError(f"Plan needs version, addon, character, peers and checks; optional observer and fixtures; no other keys")
     if data["version"] != 1 or not NAME.fullmatch(str(data["addon"])):
@@ -305,12 +309,42 @@ def _split_client(item, member, what):
     return item, client
 
 
-def load_plan(path: Path) -> dict:
+def load_plan(path: Path, *, character: str | None = None) -> dict:
+    """Load and validate a plan; `character` runs it as another character (a lane, FR-16.21)."""
     if path.suffix.lower() != ".json" or not path.is_file():
         raise ValueError("Scenario must be an existing JSON file")
     if path.stat().st_size > 20_000:
         raise ValueError("Scenario is too large")
-    return validate_plan(json.loads(path.read_text(encoding="utf-8")))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if character is not None:
+        if not isinstance(data, dict) or not CHARACTER.fullmatch(character):
+            raise ValueError("A lane's character must be a test character name (2-12 letters)")
+        data["character"] = character
+    return validate_plan(data)
+
+
+def literal_character(data: dict) -> bool:
+    """True when a raw plan writes its character's name in a step or check instead of {character}:
+    such a plan is tied to that character and never runs in another lane (FR-16.20)."""
+    name = str(data.get("character", ""))
+    text = json.dumps([data.get("steps", []), data.get("checks", [])], ensure_ascii=False)
+    return bool(name) and re.search(r"\b" + re.escape(name) + r"\b", text) is not None
+
+
+def _fill(value, names: dict):
+    """{character} and {member} in every string of a step or check (FR-16.20)."""
+    if isinstance(value, str):
+        for token, name in names.items():
+            if token in value:
+                if name is None:
+                    raise ValueError(f"{token} needs the plan's member")
+                value = value.replace(token, name)
+        return value
+    if isinstance(value, list):
+        return [_fill(v, names) for v in value]
+    if isinstance(value, dict):
+        return {k: _fill(v, names) for k, v in value.items()}
+    return value
 
 
 def _list(value):

@@ -27,7 +27,8 @@ def create_member_account(cfg, account: str, character: str, *, run=None, save=N
     Windows Credential Manager slot once the fixture succeeded. Returns the
     character name the realm accepted.
     """
-    if slot not in ("main", "member"):
+    from .vault import SLOTS
+    if slot not in SLOTS:
         raise ValueError("slot must be main or member")
     import json
     import secrets

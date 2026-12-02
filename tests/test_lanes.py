@@ -1,0 +1,119 @@
+"""FR-16.20 character placeholders and FR-16.21 parallel lanes."""
+import json
+import threading
+
+import pytest
+
+from addon_forge.config import Config, load_config
+from addon_forge.scenario_plan import load_plan, validate_plan
+from test_browser_backend import EXAMPLE, FakeClient, _plan
+
+BASE = {"version": 1, "addon": "X1", "character": "Testchar", "peers": 0, "observer": "bridge"}
+
+
+def test_placeholders_name_the_plans_characters_and_obey_every_limit(tmp_path):
+    plan = validate_plan({**BASE, "steps": [{"type": "wait_until", "value": ["chat", "gewonnen von {character} (", 5]}],
+                          "checks": [{"type": "global_equals", "path": "DB.chars.{character}.won", "value": "{character}"},
+                                     {"type": "chat_contains", "value": "{member} rolls"}],
+                          "member": "Raidmember"})
+    assert plan["steps"][0]["value"][1] == "gewonnen von Testchar ("
+    assert plan["checks"][0] == {"type": "global_equals", "path": "DB.chars.Testchar.won", "value": "Testchar"}
+    assert plan["checks"][1]["value"] == "Raidmember rolls"
+    with pytest.raises(ValueError, match="member"):
+        validate_plan({**BASE, "checks": [{"type": "chat_contains", "value": "{member} rolls"}]})
+    with pytest.raises(ValueError):   # the filled-in text must still fit its limit
+        validate_plan({**BASE, "checks": [{"type": "chat_contains", "value": "x" * 113 + "{character}"}]})
+    path = tmp_path / "p.json"
+    path.write_text(json.dumps({**BASE, "checks": [{"type": "chat_contains", "value": "{character} wins"}]}))
+    assert load_plan(path)["checks"][0]["value"] == "Testchar wins"
+    lane = load_plan(path, character="Zweitest")
+    assert lane["character"] == "Zweitest" and lane["checks"][0]["value"] == "Zweitest wins"
+    with pytest.raises(ValueError):
+        load_plan(path, character="not a name")
+
+
+def test_lanes_are_read_from_the_browser_section(tmp_path):
+    toml = tmp_path / "forge.toml"
+    toml.write_text('[client]\nwow_dir = "wow"\n[browser]\nlanes = ["lane2:Zweitest", "lane3:Dritttest"]\n')
+    assert load_config(toml).browser_lanes == (("lane2", "Zweitest"), ("lane3", "Dritttest"))
+    for bad in ('["member:Zweitest"]', '["lane2:x y"]', '["lane2"]', '["lane9:Zweitest"]'):
+        toml.write_text(f'[client]\nwow_dir = "wow"\n[browser]\nlanes = {bad}\n')
+        with pytest.raises(ValueError, match="lanes"):
+            load_config(toml)
+
+
+class LaneClient(FakeClient):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.thread = threading.current_thread().name
+
+    def reload_ui(self, character, *, page="1"):
+        self.entered.append((page, "reload:" + character))
+
+
+def _plans(tmp_path, count, literal=()):
+    cfg, first = _plan(tmp_path, checks=[{"type": "chat_contains", "value": "{character} is here"}])
+    paths = [first]
+    for n in range(1, count):
+        body = json.loads(first.read_text())
+        if n in literal:
+            body["checks"] = [{"type": "chat_contains", "value": "Forgechar is here"}]
+        path = tmp_path / f"ForgeExample-{n}-acceptance.json"
+        path.write_text(json.dumps(body))
+        paths.append(path)
+    return cfg, paths
+
+
+def _credentials(slot):
+    return {"main": ("FORGETEST", "a"), "lane2": ("FORGELANE2", "b")}[slot]
+
+
+def test_movable_plans_spread_over_the_lanes_and_literal_ones_stay_in_lane_one(tmp_path, monkeypatch):
+    from addon_forge import browser_session
+    from addon_forge.browser_session import run_browser_lanes
+    cfg, paths = _plans(tmp_path, 4, literal=(3,))
+    cfg = Config(**{**cfg.__dict__, "browser_lanes": (("lane2", "Zweitest"),)})
+    monkeypatch.setattr(browser_session, "evaluate", lambda plan, report, slot: {"status": "passed", "checks": []})
+    FakeClient.instances.clear()
+    results = run_browser_lanes(cfg, paths, lanes=2, approve=True, credentials=_credentials,
+                                checkout=lambda _: "c0ffee", client_factory=lambda **kw: LaneClient(**kw))
+    assert [r["status"] for r in results] == ["passed"] * 4
+    assert [r["lane"]["index"] for r in results][3] == 1, "a plan with a literal name never moves"
+    lanes = {r["lane"]["index"] for r in results}
+    assert lanes == {1, 2}
+    clients = sorted(FakeClient.instances, key=lambda c: c.kwargs["logins"]["1"][0])
+    assert [c.kwargs["logins"]["1"][0] for c in clients] == ["FORGELANE2", "FORGETEST"]
+    assert clients[0].entered[0] == ("1", "Zweitest") and clients[1].entered[0] == ("1", "Forgechar")
+    for result in results:
+        expected = "Zweitest" if result["lane"]["index"] == 2 else "Forgechar"
+        assert result["lane"]["character"] == expected and result["plan"]["character"] == expected
+        assert result["plan"]["checks"][0]["value"] in (f"{expected} is here", "Forgechar is here")
+    log = (tmp_path / ".forge-runs" / "run-log.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(log) == 4 and all(json.loads(line)["status"] == "passed" for line in log)
+
+
+def test_more_lanes_than_configured_are_refused_before_anything_starts(tmp_path):
+    from addon_forge.browser_session import run_browser_lanes
+    cfg, paths = _plans(tmp_path, 2)
+    with pytest.raises(ValueError, match="lanes"):
+        run_browser_lanes(cfg, paths, lanes=2, approve=True, credentials=_credentials,
+                          checkout=lambda _: "c0ffee", client_factory=lambda **_: pytest.fail("started"))
+
+
+def test_one_lane_is_a_plain_batch(tmp_path):
+    from addon_forge.browser_session import run_browser_lanes
+    cfg, paths = _plans(tmp_path, 2)
+    FakeClient.instances.clear()
+    results = run_browser_lanes(cfg, paths, lanes=1, approve=True, credentials=_credentials,
+                                checkout=lambda _: "c0ffee", client_factory=lambda **kw: LaneClient(**kw))
+    assert len(FakeClient.instances) == 1 and all(r["lane"]["index"] == 1 for r in results)
+
+
+def test_the_cli_refuses_lanes_that_are_not_configured(tmp_path, capsys):
+    from addon_forge.cli import main
+    cfg, paths = _plans(tmp_path, 2)
+    toml = tmp_path / "forge.toml"
+    toml.write_text("[client]\nwow_dir = \"" + (tmp_path / "wow").as_posix() + "\"\n")
+    code = main(["--config", str(toml), "agent", "session", *map(str, paths), "--lanes", "2"])
+    assert code != 0
+    assert "[browser] lanes" in capsys.readouterr().err

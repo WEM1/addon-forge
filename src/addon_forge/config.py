@@ -17,6 +17,7 @@ class Config:
     browser_locale: str = "deDE"
     browser_auth_port: int = 3724
     browser_world_port: int = 8085
+    browser_lanes: tuple = ()   # FR-16.21: ((vault slot, character), ...) for lanes 2, 3, ...
 
 
 def load_config(path: Path) -> Config:
@@ -50,4 +51,22 @@ def load_config(path: Path) -> Config:
         browser_locale=locale,
         browser_auth_port=int(browser.get("auth_port", 3724)),
         browser_world_port=int(browser.get("world_port", 8085)),
+        browser_lanes=_lanes(browser.get("lanes", [])),
     )
+
+
+def _lanes(entries) -> tuple:
+    """`[browser] lanes = ["lane2:Character", ...]` (FR-16.21): each a vault slot and its one character."""
+    import re
+    from .vault import LANE_SLOTS
+    if not isinstance(entries, list):
+        raise ValueError('[browser] lanes must be a list such as ["lane2:Zweitest"]')
+    out = []
+    for entry in entries:
+        slot, _, character = str(entry).partition(":")
+        if slot not in LANE_SLOTS or not re.fullmatch(r"[A-Za-z]{2,12}", character):
+            raise ValueError(f'[browser] lanes entries are "slot:Character" with slot one of {LANE_SLOTS}, not {entry!r}')
+        out.append((slot, character))
+    if len({slot for slot, _ in out}) != len(out):
+        raise ValueError("[browser] lanes must use each slot once")
+    return tuple(out)

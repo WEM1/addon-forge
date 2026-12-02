@@ -112,6 +112,9 @@ def addons_hash(addons: list[Path]) -> str:
     return digest.hexdigest()
 
 
+_LOG_LOCK = threading.Lock()
+
+
 def _log_run(plan_path: Path, entry: str, addons: list[Path], result: dict, started: str) -> None:
     """FR-6.12 (SECURITY.md OD-008): one line per approved live run in `.forge-runs/run-log.jsonl`
     beside the plan: time, entry point, plan, the addons' content hash, run IDs and outcome."""
@@ -124,7 +127,7 @@ def _log_run(plan_path: Path, entry: str, addons: list[Path], result: dict, star
             "status": result.get("status"), "stage": result.get("stage"), "client_commit": result.get("client_commit")}
     log = plan_path.resolve().parent / ".forge-runs" / "run-log.jsonl"
     log.parent.mkdir(parents=True, exist_ok=True)
-    with log.open("a", encoding="utf-8") as stream:
+    with _LOG_LOCK, log.open("a", encoding="utf-8") as stream:   # lanes log at once (FR-16.21)
         stream.write(json.dumps(line) + "\n")
 
 
@@ -196,7 +199,7 @@ def run_browser_session(cfg: Config, plan_path: Path, *, approve: bool = False, 
 
 def run_browser_batch(cfg: Config, plan_paths: list[Path], *, approve: bool = False, client_factory=None,
                       credentials=None, checkout=check_checkout, entry: str = "cli",
-                      time_limit: float | None = None) -> list[dict]:
+                      time_limit: float | None = None, character: str | None = None) -> list[dict]:
     """FR-16.19: preview or run several plans; plans that can share a login share one browser client.
     Every approved plan gets its own result file and run-log entry (FR-6.12)."""
     if entry not in ENTRY_POINTS:
@@ -211,9 +214,10 @@ def run_browser_batch(cfg: Config, plan_paths: list[Path], *, approve: bool = Fa
             _log_run(path, entry, addons, result, started)
     for index, path in enumerate(plan_paths):
         started = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        logs[index] = (path, _addons(load_plan(path), path) if approve else None, started)
+        logs[index] = (path, _addons(load_plan(path, character=character), path) if approve else None, started)
         try:
-            done, prepared = _prepare(cfg, path, approve=approve, credentials=credentials, checkout=checkout)
+            done, prepared = _prepare(cfg, path, approve=approve, credentials=credentials, checkout=checkout,
+                                      character=character)
         except Exception as exc:
             log(index, {"status": "infrastructure_error", "error": str(exc)})
             raise
@@ -236,6 +240,59 @@ def run_browser_batch(cfg: Config, plan_paths: list[Path], *, approve: bool = Fa
     return results
 
 
+def run_browser_lanes(cfg: Config, plan_paths: list[Path], *, lanes: int = 1, approve: bool = False,
+                      client_factory=None, credentials=None, checkout=check_checkout, entry: str = "cli") -> list[dict]:
+    """FR-16.21: the plans on up to `lanes` browser clients at once. Lane 1 is the plans' own character;
+    lane k is `[browser] lanes[k-2]`. Only plans without a member or a literal character name move."""
+    from .scenario_plan import literal_character
+    if not 1 <= lanes <= 1 + len(cfg.browser_lanes):
+        raise ValueError(f"--lanes {lanes} needs {lanes - 1} entries in [browser] lanes; "
+                         f"forge.local.toml has {len(cfg.browser_lanes)}")
+    if credentials is None:
+        from .vault import _credentials
+        credentials = lambda slot: _credentials(cfg.wow_dir, slot)  # noqa: E731
+    raw = [json.loads(path.read_text(encoding="utf-8")) for path in plan_paths]
+    load = [0.0] * lanes
+    assigned: list[list[int]] = [[] for _ in range(lanes)]
+    order = sorted(range(len(plan_paths)), key=lambda i: -session_limit(load_plan(plan_paths[i])))
+    for index in order:
+        movable = not raw[index].get("member") and not literal_character(raw[index])
+        lane = min(range(lanes), key=lambda k: (load[k], k)) if movable else 0
+        assigned[lane].append(index)
+        load[lane] += session_limit(load_plan(plan_paths[index]))
+    lane_names = [None, *(character for _, character in cfg.browser_lanes)]
+    lane_slots = [None, *(slot for slot, _ in cfg.browser_lanes)]
+    results: list[dict] = [{} for _ in plan_paths]
+    if approve and lanes > 1:
+        # One offline run per addon before the lanes start, so they all reuse it (FR-16.16).
+        from .agent_workflow import _offline
+        for addon in {a for path in plan_paths for a in _addons(load_plan(path), path)}:
+            _offline(addon)
+
+    def run(lane: int) -> None:
+        indices = sorted(assigned[lane])
+        if not indices:
+            return
+        slot = lane_slots[lane]
+        lane_credentials = credentials if slot is None else (
+            lambda which, slot=slot: credentials(slot) if which == "main" else credentials(which))
+        try:
+            outcomes = run_browser_batch(cfg, [plan_paths[i] for i in indices], approve=approve,
+                                         client_factory=client_factory, credentials=lane_credentials,
+                                         checkout=checkout, entry=entry, character=lane_names[lane])
+        except Exception as exc:   # logged by the batch; the other lanes go on
+            outcomes = [{"status": "infrastructure_error", "error": f"{type(exc).__name__}: {exc}"} for _ in indices]
+        for index, outcome in zip(indices, outcomes):
+            outcome["lane"] = {"index": lane + 1, "character": lane_names[lane] or raw[index]["character"]}
+            results[index] = outcome
+    threads = [threading.Thread(target=run, args=(lane,), name=f"forge-lane-{lane + 1}") for lane in range(lanes)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    return results
+
+
 def _groups(ready: list[tuple[int, dict]]) -> list[list[tuple[int, dict]]]:
     """Plans share a login when they log in the same characters and load the same add-ons (FR-16.19)."""
     groups: dict[tuple, list] = {}
@@ -247,10 +304,11 @@ def _groups(ready: list[tuple[int, dict]]) -> list[list[tuple[int, dict]]]:
     return list(groups.values())
 
 
-def _prepare(cfg: Config, plan_path: Path, *, approve: bool, credentials, checkout) -> tuple[dict | None, dict | None]:
+def _prepare(cfg: Config, plan_path: Path, *, approve: bool, credentials, checkout,
+             character: str | None = None) -> tuple[dict | None, dict | None]:
     """Everything before the client starts: validation, preview, static checks, offline specs and the
     logins. Returns (final result, None) when the plan ends here, else (None, what the live run needs)."""
-    plan = load_plan(plan_path)
+    plan = load_plan(plan_path, character=character)
     addons = _addons(plan, plan_path)
     owners = tuple(a.name for a in addons)
     from .plan_steps import addon_slash_commands
