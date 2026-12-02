@@ -119,6 +119,16 @@ func TestLootRollFixture(t *testing.T) {
 		}
 		time.Sleep(time.Second)
 	}
+	// The boss_loot fixture (FR-10.19) kills nothing now: the plan's boss_kill,
+	// boss_target and chest_open steps bring the loot one at a time.
+	boss := os.Getenv("FORGE_LOOT_BOSS") == "1"
+	if boss {
+		if err := writeStateAtomic(ready, map[string]any{"status": "master_loot_ready", "item": 0, "corpse": 0, "names": []string{}}); err != nil {
+			t.Fatalf("could not publish loot readiness: %v", err)
+		}
+		serveCommands(t, bot, release, revive, true)
+		return
+	}
 	creature, item := e2eharness.CreatureGroupLootFixture, e2eharness.ItemGroupLootFixture
 	if os.Getenv("FORGE_LOOT_BOE") == "1" {
 		creature, item = boeLootCreature, boeLootItem
@@ -152,10 +162,20 @@ func TestLootRollFixture(t *testing.T) {
 	if err := writeStateAtomic(ready, map[string]any{"status": "master_loot_ready", "item": item, "corpse": corpse, "names": names}); err != nil {
 		t.Fatalf("could not publish loot readiness: %v", err)
 	}
-	// Plans may run steps (rolls, waits, peer actions) while the loot window
-	// stays open. Peer actions arrive as numbered command files.
+	serveCommands(t, bot, release, revive, false)
+}
+
+// serveCommands runs the plan's bot actions while the plan runs: steps (rolls,
+// waits, peer and boss actions) arrive as numbered command files, and each is
+// answered with its result (and what the client needs) until the release.
+func serveCommands(t *testing.T, bot *e2eharness.ScenarioBot, release string, revive func(), boss bool) {
 	commands := os.Getenv("FORGE_LOOT_COMMANDS")
+	// Boss steps spawn and kill (FR-10.19): the session's own limit (FR-16.14) ends it first.
 	deadline := time.Now().Add(240 * time.Second)
+	if boss {
+		deadline = time.Now().Add(560 * time.Second)
+	}
+	state := &bossState{living: map[uint32]uint64{}}
 	next := 1
 	for time.Now().Before(deadline) {
 		if _, err := os.Stat(release); err == nil {
@@ -165,10 +185,21 @@ func TestLootRollFixture(t *testing.T) {
 			path := filepath.Join(commands, fmt.Sprintf("cmd-%03d.json", next))
 			if data, err := os.ReadFile(path); err == nil {
 				armed := filepath.Join(commands, fmt.Sprintf("cmd-%03d.armed", next))
-				result := runPeerCommand(bot, data, func() { _ = writeStateAtomic(armed, map[string]any{"armed": true}) })
+				answer := map[string]any{}
+				var result string
+				if boss && isBossAction(data) {
+					var extra map[string]any
+					result, extra = runBossCommand(t, bot, data, state, revive, os.Getenv("FORGE_CLIENT_LOCALE"))
+					for key, value := range extra {
+						answer[key] = value
+					}
+				} else {
+					result = runPeerCommand(bot, data, func() { _ = writeStateAtomic(armed, map[string]any{"armed": true}) })
+				}
+				answer["result"] = result
 				t.Logf("peer command %d: %s -> %s", next, data, result)
 				done := filepath.Join(commands, fmt.Sprintf("cmd-%03d.done.json", next))
-				if err := writeStateAtomic(done, map[string]any{"result": result}); err != nil {
+				if err := writeStateAtomic(done, answer); err != nil {
 					t.Fatalf("could not publish peer command result: %v", err)
 				}
 				next++

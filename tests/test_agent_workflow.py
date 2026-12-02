@@ -495,3 +495,28 @@ def test_errors_are_attributed_by_where_they_were_raised():
     plan = validate_plan({**BASE, "addon": "ForgeExample", "checks": [{"type": "no_lua_errors", "value": True}]})
     assert evaluate(plan, {"completed": True, "errors": [disguised], "errorSources": sources,
                            "snapshot": {}})["status"] == "failed"
+
+
+def test_boss_loot_steps_are_validated():
+    # FR-5.3, FR-5.4, FR-10.19: fixed boss and chest names, only with the boss_loot fixture.
+    checks = [{"type": "player_in_world", "value": True}]
+    fixtures = ["master_loot", "boss_loot"]
+    ok = validate_plan({**BASE, "fixtures": fixtures, "steps": [
+        {"type": "boss_kill", "value": "blood_prince_council"},
+        {"type": "boss_target", "value": "gunship_battle"},
+        {"type": "chest_open", "value": "gunship_armory"}], "checks": checks})
+    assert [s["type"] for s in ok["steps"]] == ["boss_kill", "boss_target", "chest_open"]
+    for kind, bad in (("boss_kill", "36612"), ("boss_kill", "the_lich_king"), ("boss_target", "lord_marrowgar"),
+                      ("chest_open", 201959), ("chest_open", "gunship_armory; .gm on")):
+        with pytest.raises(ValueError, match=kind):
+            validate_plan({**BASE, "fixtures": fixtures, "steps": [{"type": kind, "value": bad}], "checks": checks})
+    with pytest.raises(ValueError, match="boss_loot"):
+        validate_plan({**BASE, "fixtures": ["master_loot"], "steps": [{"type": "boss_kill", "value": "rotface"}],
+                       "checks": checks})
+    with pytest.raises(ValueError, match="master_loot"):
+        validate_plan({**BASE, "fixtures": ["boss_loot"], "checks": checks})
+    with pytest.raises(ValueError, match="boe_loot"):
+        validate_plan({**BASE, "fixtures": ["master_loot", "boss_loot", "boe_loot"], "checks": checks})
+    with pytest.raises(ValueError, match="main client"):
+        validate_plan({**BASE, "member": "Raidmember", "fixtures": fixtures, "checks": checks,
+                       "steps": [{"type": "chest_open", "value": "dreamwalker_cache", "client": "member"}]})
