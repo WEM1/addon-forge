@@ -61,11 +61,16 @@ isolated test client (German `deDE`, build 12340) unless marked otherwise.
   - Ask the browser client only for APIs it has. It lacks `IsLoggedIn`,
     which made the first reload wait run out.
 - `--lanes N` runs on up to N browser clients at once (FR-16.21). Lane 2+
-  needs its own test account whose only character is the lane's, saved in
-  a vault slot (`forge local-realm create-player --slot lane2 --character
-  Testzwei --account-name ...`, a realm change: ask the owner) and listed in
-  `forge.local.toml`: `[browser] lanes = ["lane2:Testzwei"]`. Only plans that
-  write `{character}` (and have no `member`) move to other lanes (FR-16.20).
+  needs its own test account whose only character is the lane's:
+  `forge local-realm create-lanes --count N` creates the missing ones
+  (`FORGELANE<k>`, characters `Laneaa`, `Laneab`, ...; a realm change: ask
+  the owner) and prints the `[browser] lanes` line for `forge.local.toml`
+  (FR-16.22). Only plans that write `{character}` (and have no `member`)
+  move to other lanes (FR-16.20).
+- Use `--lanes 2` on the owner's PC: it ran 13 plans in 4 min 58 s
+  instead of 9 min 5 s. Four lanes overloaded it: two browser logins
+  timed out after 45 s and fixtures took 54-80 s, so more lanes cost
+  passes and saved little time (2026-12-02).
 
 ## Who runs live sessions
 

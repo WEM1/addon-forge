@@ -1263,7 +1263,11 @@ harder (ARCHITECTURE.md DR-10).
   duplicate account).
   *IMPLEMENTED (live 2026-12-02: 13 plans on two lanes, Test and Laneaa,
   all passed in 4 min 58 s instead of 9 min 5 s in one lane, runs
-  `14587ac5661b` to `6d452658cb52`): `browser_session.run_browser_lanes`,
+  `14587ac5661b` to `6d452658cb52`; four lanes on the owner's PC, 32 GB
+  and 12 threads, took 4 min 21 s but two logins timed out after 45 s and
+  fixtures took 54-80 s instead of 13-23 s, so 9 of 13 passed, runs
+  `385243a688d6` to `6aa4a2272612`: two lanes is the useful limit there):
+  `browser_session.run_browser_lanes`,
   `config._lanes`, vault slots `lane2`-`lane40` (FR-16.22); `test_lanes.py`
   (5 more tests). The first live run on two lanes (2026-12-02, 5 min 21 s
   for 13 plans instead of 9 min 5 s) passed 11 plans; two failed in the
