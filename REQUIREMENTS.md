@@ -1528,6 +1528,36 @@ commands and test an addon without reading the specs.
   `test_workbench.py::test_live_plans_run_only_with_approval_as_batches_over_lanes`.
   Not run live through `forge test` yet; it calls the same `run_browser_lanes`
   as `agent session --lanes` (FR-16.21, live)*
+- **FR-17.9** `forge setup` (FR-17.7) and live tests on the browser backend
+  MUST work on Linux (any distribution with glibc; Nix not required), as on
+  Windows:
+  - **Vault:** test passwords go to the Secret Service; plaintext keyrings
+    are refused (SC-011, as FR-11.11 decided).
+  - **Docker:** the user's own rootless Docker socket counts as local; every
+    port stays bound to 127.0.0.1 (SC-012). The code for both points is on the
+    branch `linux-rootless-realm` (PR #14).
+  - **Node:** a system Node >= 22.18 is used as it is. Otherwise setup
+    downloads the official Node tarball of a version pinned in Forge's code
+    (`linux-x64` or `linux-arm64`) from nodejs.org into `.forge-tools/node`,
+    checks it against a SHA-256 recorded in Forge's code and refuses on a
+    mismatch, and puts it first on the path only for wotlk-client's commands.
+    It downloads only with `--install-prereqs` or after asking once (SC-017).
+    No sudo, nothing installed system-wide. Where the tarball cannot run
+    (musl, NixOS), setup says so and asks the user to install Node >= 22.18
+    themselves. Changing the pinned version is an explicit commit.
+  - **Chromium libraries:** setup never runs `playwright install-deps`
+    (sudo). After installing Chromium it checks that it starts headless; when
+    system libraries are missing it stops, names them and prints the one
+    command for the distribution (`/etc/os-release`) for the user to run. This
+    is the one manual step on Linux that FR-17.7 allows.
+  - **Finding the client:** without `--wow`, setup looks in the home folder,
+    its `Games` folder and `/opt`.
+  Windows keeps winget for Node for now; the pinned download is meant to
+  become the single path on every system once macOS follows (NFR-1.13).
+  *NOT IMPLEMENTED: decided 2026-12-02 (issue #142; user: plan Linux support; Node path
+  worked out with Fable, "wir koennen nicht davon ausgehen das jeder nix
+  nutzt"). Risk: the pinned Node gets no security updates by itself; a
+  version bump is needed for each relevant Node release*
 
 ## Non-Functional Requirements
 
