@@ -254,6 +254,8 @@ def _run_browser_session(cfg: Config, plan_path: Path, *, approve: bool, client_
             return {"status": "failed", "stage": "offline", **preview, "offline": {**offline, "addon": checked.name},
                     "error": "Offline specs failed; fix them before spending a live run",
                     "timings": {**timings, "offline": took(offline_started), "total": took(started)}}
+        if offline.get("cached"):
+            preview.setdefault("offline_cached", []).append(checked.name)
     timings["offline"] = took(offline_started)
     if cfg.browser_client_dir is None:
         raise ValueError("Set [browser] client_dir in forge.toml to a wotlk-client checkout (forge browser setup)")

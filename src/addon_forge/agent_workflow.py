@@ -16,6 +16,12 @@ BRIDGE_SRC = Path(__file__).resolve().parents[2] / "wow" / "ForgeTestBridge"
 
 
 def _offline(addon: Path) -> dict:
+    """The live run's offline gate; reuses a passing run for byte-identical inputs (FR-16.16)."""
+    from .spec_cache import offline_gate
+    return offline_gate(addon, run=_run_offline)
+
+
+def _run_offline(addon: Path) -> dict:
     from .headless import run_specs
     result = run_specs(addon)
     # Keep the agent-facing summary small; full runs are available via 'forge spec'.
