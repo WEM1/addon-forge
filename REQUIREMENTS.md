@@ -554,9 +554,14 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   revives the character. `chest_open` (`gunship_armory`: 201873 for an
   Alliance character, 202178 for a Horde one; `deathbringers_cache` 202239;
   `dreamwalker_cache` 201959; the 10-player normal chests, AzerothCore
-  `icecrown_citadel.h`): the bot spawns the chest, and the client right-clicks it
-  through the real input path (wotlk-client casts the lock's opening spell)
-  until the master-loot window opens. Loot is the realm's own 10-player
+  `icecrown_citadel.h`): the bot spawns the chest 3.5 yards from the
+  character and unlocks it with Forge's server script `forge_boss_chests.lua`
+  (FR-10.13), which clears the chest's `GO_FLAG_NOT_SELECTABLE` (0x10) as the
+  instance script does when the boss dies; every boss chest carries that flag
+  in `gameobject_template_addon`, so no client can use one spawned outside the
+  instance (live run `b92960fcf828`). The client then right-clicks it through
+  the real input path, at a point of it no window covers (wotlk-client casts
+  the lock's opening spell), until the master-loot window opens. Loot is the realm's own 10-player
   normal loot. Names and IDs are fixed in the fixture; the plan names only
   the step's value. Every creature and chest the fixture spawns is removed
   when the fixture ends. AzerothCore's Icecrown Citadel scripts attach only
@@ -565,7 +570,7 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   chest's location in the instance (the open world has none) and a real
   boss fight (targeting is what RaidLedger reads).
   *NOT IMPLEMENTED: decided 2026-12-01 (the owner: "the chests also need to
-  work"); needs wotlk-client `431ad8e` (chest opening)*
+  work"); needs wotlk-client `f4ebc05` (chest opening)*
 - **FR-10.2** `master_loot` MUST revive the graphical and member characters
   before and after the kill, and confirm that the corpse is gone from the
   world.
@@ -660,9 +665,18 @@ handling, sandbox limits, loopback-only binding, input validation) are in
 - **FR-10.13** Server Lua scripts of named fixtures MUST live in this
   repository and be reviewed there. Forge MUST copy them into the realm's
   `lua_scripts` folder; that folder holds only these, plus scratch files while
-  a new fixture is being written.
+  a new fixture is being written. The scripts are `realm/lua_scripts/forge_*.lua`.
+  An approved fixture run that needs one copies them into
+  `<[realm] source_dir>/env/dist/lua_scripts` (the folder the realm's
+  `docker-compose.override.yml` mounts with `AC_ALE_ENABLED` and
+  `AC_ALE_AUTO_RELOAD`), replacing only Forge's own files there and never
+  touching another; it refuses symlinks, and it fails the fixture as
+  `infrastructure_error` when mod-ale is not set up that way. Another
+  project's script in the folder (today raid-guide's `raidguide_szenen.lua`)
+  stays as it is.
   *NOT IMPLEMENTED: decided 2026-10-21 (SECURITY.md OD-010, THREAT_MODEL.md
-  T-018)*
+  T-018); the first script is `forge_boss_chests.lua` (FR-10.19, decided
+  2026-12-02)*
 
 ### 11. Local realm and test client setup
 

@@ -379,6 +379,9 @@ BOSS_PLAN_CHANGES = [
     "Citadel bosses next to the character, boss_target steps spawn a living boss for the client to "
     "target and remove it, and chest_open steps spawn a boss chest for the client to open",
     "Revives the graphical character after each boss kill and target (a level-83 boss can hit it)",
+    "Copies Forge's reviewed server script forge_boss_chests.lua into the realm's mod-ale lua_scripts "
+    "(only Forge's own files) and unlocks each spawned chest with it: it clears the chest's "
+    "not-selectable flag, as the instance script does when the boss dies",
     "Removes every boss and chest it spawned when the fixture ends"]
 BOSS_LIMITATIONS = ["Open world, not the instance: no chest location, no real boss fight",
                     "10-player normal loot, the realm's own"]
@@ -429,6 +432,12 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
     output.mkdir(parents=True, exist_ok=True)
     realm = cfg.realm_dir.resolve()
     password, port = _preflight(realm)
+    # boss_loot unlocks its chests with Forge's reviewed server script (FR-10.13, FR-10.19);
+    # mod-ale reloads a changed script by itself.
+    scripts = []
+    if boss:
+        from .realm_scripts import install
+        scripts = install(realm)
     if member_pid:
         rpc("lua.evaluate", {"code": LEAVE_PARTY_CODE}, expected_pid=member_pid)
     left = rpc("lua.evaluate", {"code": LEAVE_PARTY_CODE}, expected_pid=pid)
@@ -476,7 +485,8 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
                     log.seek(0)
                     tail = log.read()[-4000:].decode("utf-8", "replace")
                     raise RuntimeError(str(exc) + "\nFixture log:\n" + tail) from exc
-                yield {**fixture_plan(boe=boe, boss=boss), "item": state.get("item"), "corpse_name": corpse,
+                yield {**fixture_plan(boe=boe, boss=boss), **({"server_scripts_written": scripts} if boss else {}),
+                       "item": state.get("item"), "corpse_name": corpse,
                        "loot_items": items, "screenshot": str(image), "invite_screenshot": str(invite_image),
                        "peer": FixturePeer(folder, proc, invited.get("bot"), client=client)}
             finally:

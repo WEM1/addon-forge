@@ -275,6 +275,11 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   `chest_spawn`, FR-10.19) take a name from a fixed list; the bot maps it to
   its own creature and chest IDs and spawns only those, never an ID or a GM
   command from a plan, and removes every spawn when the fixture ends.
+  To unlock a chest it sends only the fixed `.forgechest unlock`; Forge's
+  server script `forge_boss_chests.lua` (FR-10.13) answers it only for a GM
+  character, and only clears `GO_FLAG_NOT_SELECTABLE` on Forge's four chest
+  entries within 30 yards of that character; it creates, deletes and writes
+  nothing else, and touches no database.
   Fixture logs MUST redact passwords; soft passes MUST be disabled.
   Fixtures use the MySQL `root` account of the loopback realm (accepted risk,
   OD-003). Plans MUST

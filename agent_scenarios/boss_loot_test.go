@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"strconv"
 	"testing"
 	"time"
 
@@ -132,6 +135,57 @@ func chestSpot(x, y float32) (float32, float32) {
 	return x + chestOffset, y
 }
 
+// smsgMessageChat is SMSG_MESSAGECHAT (3.3.5a 0x096): the server script's answer
+// arrives as a system message to the bot.
+const smsgMessageChat = 0x096
+
+// chestUnlockAnswer is the reply of Forge's server script forge_boss_chests.lua
+// (realm/lua_scripts, FR-10.13) to ".forgechest unlock".
+var chestUnlockAnswer = regexp.MustCompile(`\[ForgeChest\] unlocked ([0-9]{1,3})`)
+
+// unlockedCount reads how many chests the script unlocked from a chat packet,
+// or -1 when the packet is not its answer.
+func unlockedCount(data []byte) int {
+	if !bytes.Contains(data, []byte("[ForgeChest]")) {
+		return -1
+	}
+	m := chestUnlockAnswer.FindSubmatch(data)
+	if m == nil {
+		return -1
+	}
+	n, err := strconv.Atoi(string(m[1]))
+	if err != nil {
+		return -1
+	}
+	return n
+}
+
+// unlockChest asks the server script to clear the spawned chest's
+// GO_FLAG_NOT_SELECTABLE (the instance script does that when the boss dies) and
+// waits for its answer; false when no script answered or it unlocked nothing.
+func unlockChest(bot *e2eharness.ScenarioBot) bool {
+	answers := make(chan int, 4)
+	cancel := bot.World.AddPacketHook(func(opcode uint16, data []byte) {
+		if opcode != smsgMessageChat {
+			return
+		}
+		if n := unlockedCount(data); n >= 0 {
+			select {
+			case answers <- n:
+			default:
+			}
+		}
+	})
+	defer cancel()
+	_ = bot.World.SendGMCommand(".forgechest unlock")
+	select {
+	case n := <-answers:
+		return n >= 1
+	case <-time.After(5 * time.Second):
+		return false
+	}
+}
+
 // bossState keeps what boss_spawn placed, so boss_remove takes it away again.
 type bossState struct {
 	living map[uint32]uint64
@@ -187,6 +241,10 @@ func runBossCommand(t *testing.T, bot *e2eharness.ScenarioBot, data []byte, stat
 		time.Sleep(1000 * time.Millisecond)
 		if spawned == 0 {
 			return "chest_not_spawned", nil
+		}
+		// Every boss chest is spawned not selectable (FR-10.19); Forge's server script clears that.
+		if !unlockChest(bot) {
+			return "chest_locked", nil
 		}
 		// The bot steps out of GM mode so the chest is the client's to open.
 		_ = bot.World.SendGMCommand(".gm off")

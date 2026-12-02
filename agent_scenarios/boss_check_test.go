@@ -49,3 +49,19 @@ func TestTheChestStandsBesideTheCharacter(t *testing.T) {
 		t.Fatalf("chest at (%v, %v): %v yards squared from the character", x, y, d)
 	}
 }
+
+// TestTheChestUnlockAnswerIsReadFromTheScriptsMessage needs no realm (FR-10.19):
+// only the server script's own answer counts, and "unlocked 0" is no unlock.
+func TestTheChestUnlockAnswerIsReadFromTheScriptsMessage(t *testing.T) {
+	cases := map[string]int{
+		"\x00\x00[ForgeChest] unlocked 1\x00": 1,
+		"[ForgeChest] unlocked 0":             0,
+		"[ForgeChest] loaded":                 -1,
+		"Test says: unlocked 5":               -1,
+	}
+	for text, want := range cases {
+		if got := unlockedCount([]byte(text)); got != want {
+			t.Fatalf("%q: got %d, want %d", text, got, want)
+		}
+	}
+}
