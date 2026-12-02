@@ -58,8 +58,9 @@ def is_client(folder: Path) -> bool:
 
 
 def search_roots() -> list[Path]:
+    """Windows: every drive. Elsewhere: the home folder (and its Games folder) and /opt (FR-17.9)."""
     if sys.platform != "win32":
-        return [Path.home()]
+        return [root for root in (Path.home(), Path("/opt")) if root.is_dir()]
     return [Path(f"{letter}:/") for letter in string.ascii_uppercase if Path(f"{letter}:/").exists()]
 
 
