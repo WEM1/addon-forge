@@ -542,3 +542,34 @@ def test_wait_until_runs_on_the_browser_backend(tmp_path):
     assert result["steps"][0]["result"] == "ok"
     assert any("ForgeTestBridge.frames" in sent[1] and "Ready" in sent[1]
                for sent in FakeClient.instances[0].sent if len(sent) == 2)
+
+
+def test_missing_chromium_libraries_stop_setup_with_the_distro_command(tmp_path, monkeypatch):
+    """FR-17.9: on Linux setup checks Chromium's libraries with ldd and never installs them itself."""
+    from addon_forge import browser_setup
+    assert browser_setup.install_hint('ID=ubuntu\nID_LIKE=debian\n') == browser_setup.DISTRO_HINTS["debian"]
+    assert browser_setup.install_hint('ID="linuxmint"\nID_LIKE="ubuntu debian"\n').startswith("sudo npx playwright@")
+    assert browser_setup.install_hint("ID=fedora\n").startswith("sudo dnf install")
+    assert browser_setup.install_hint("ID=endeavouros\nID_LIKE=arch\n").startswith("sudo pacman")
+    assert browser_setup.install_hint("ID=alpine\n") is None
+    (tmp_path / "c" / ".git").mkdir(parents=True)
+    (tmp_path / "realm" / "src" / "server").mkdir(parents=True)
+    chrome = tmp_path / "chrome"
+    chrome.write_text("")
+    cfg = Config(wow_dir=tmp_path / "wow", browser_client_dir=tmp_path / "c", realm_dir=tmp_path / "realm",
+                 browser_chromium=chrome)
+    monkeypatch.setattr(browser_setup.sys, "platform", "linux")
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append(argv)
+        if argv[-1] == "--version":
+            return subprocess.CompletedProcess(argv, 0, stdout="v22.23.5\n", stderr="")
+        if argv[0] == "ldd":
+            return subprocess.CompletedProcess(argv, 0, stderr="", stdout=(
+                "\tlibnss3.so => not found\n\tlibc.so.6 => /lib/libc.so.6 (0x1)\n\tlibgbm.so.1 => not found\n"))
+        return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+    with pytest.raises(RuntimeError, match="libgbm.so.1, libnss3.so") as failure:
+        browser_setup.setup(cfg, approve=True, run=run)
+    assert "never runs sudo" in str(failure.value)
+    assert not any("sudo" in argv or "install-deps" in argv for argv in calls)

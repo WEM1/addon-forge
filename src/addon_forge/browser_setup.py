@@ -9,7 +9,8 @@ Without --approve-local-setup it only reports what it would do. With it:
   4. its generated tables: the protocol from the realm's own AzerothCore source and the game
      messages from the test copy's Wow.exe (both stay git-ignored there; they are GPL-derived or
      client-derived);
-  5. the pinned Chromium build (Playwright's installer at a pinned version);
+  5. the pinned Chromium build (Playwright's installer at a pinned version); on Linux its system
+     libraries are checked with ldd, never installed (FR-17.9);
   6. checks: the marked test copy has the locale's MPQs, and the realm answers.
 The realm and the WoW client stay the user's own; nothing is written into Forge's Git.
 """
@@ -36,6 +37,33 @@ DEFAULT_CHECKOUT = Path(__file__).resolve().parents[2] / ".forge-tools" / "wotlk
 
 def _node_version(run) -> tuple[int, int] | None:
     return node_runtime.version(run)
+
+
+# FR-17.9: the one manual step on Linux; Forge never runs these itself (they need sudo).
+DISTRO_HINTS = {
+    "debian": f"sudo npx playwright@{PLAYWRIGHT_VERSION} install-deps chromium",
+    "fedora": "sudo dnf install nss atk at-spi2-atk cups-libs libdrm libxkbcommon libXcomposite libXdamage "
+              "libXrandr mesa-libgbm pango alsa-lib",
+    "arch": "sudo pacman -S --needed nss atk at-spi2-core libcups libdrm libxkbcommon libxcomposite libxdamage "
+            "libxrandr mesa pango alsa-lib",
+}
+
+
+def missing_libraries(chrome: Path, run=subprocess.run) -> list[str]:
+    """The shared libraries Chromium needs that this Linux system lacks (from `ldd`)."""
+    out = run(["ldd", str(chrome)], capture_output=True, text=True)
+    return sorted({line.split("=>")[0].strip() for line in out.stdout.splitlines() if "not found" in line})
+
+
+def install_hint(os_release: str) -> str | None:
+    """The command for the distribution named in /etc/os-release, or None for one Forge does not know."""
+    fields = dict(line.split("=", 1) for line in os_release.splitlines() if "=" in line)
+    names = " ".join(fields.get(key, "").strip('"').lower() for key in ("ID", "ID_LIKE")).split()
+    for name in names:
+        for family, hint in DISTRO_HINTS.items():
+            if name == family or (family == "debian" and name == "ubuntu"):
+                return hint
+    return None
 
 
 def _port_open(port: int) -> bool:
@@ -109,6 +137,15 @@ def setup(cfg: Config, *, approve: bool = False, install_prereqs: bool = False, 
          what="generate the game message table")
     # 5. The pinned Chromium.
     step([npx, "--yes", f"playwright@{PLAYWRIGHT_VERSION}", "install", "chromium"], cwd=checkout, what=f"Chromium {CHROMIUM_REVISION}")
+    if sys.platform.startswith("linux"):
+        from .browser_client import find_chromium
+        lacking = missing_libraries(find_chromium(cfg.browser_chromium), run)
+        if lacking:
+            release = Path("/etc/os-release")
+            hint = install_hint(release.read_text(encoding="utf-8", errors="replace") if release.is_file() else "")
+            raise RuntimeError("Chromium needs system libraries this PC lacks: " + ", ".join(lacking) + ". "
+                               + (f"Install them with: {hint}" if hint else "Install them with your package manager")
+                               + "; then rerun setup (Forge never runs sudo).")
     # 6. Checks.
     problems = []
     if not list(locale_dir.glob("*.MPQ")) and not list(locale_dir.glob("*.mpq")):

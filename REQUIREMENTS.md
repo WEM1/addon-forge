@@ -1564,10 +1564,14 @@ commands and test an addon without reading the specs.
     the real linux-x64 tarball matched the recorded hash and passed the
     archive checks); `test_node_runtime.py`; not run on Linux yet*
   - **Chromium libraries:** setup never runs `playwright install-deps`
-    (sudo). After installing Chromium it checks that it starts headless; when
-    system libraries are missing it stops, names them and prints the one
-    command for the distribution (`/etc/os-release`) for the user to run. This
-    is the one manual step on Linux that FR-17.7 allows.
+    (sudo). After installing Chromium it checks its system libraries with
+    `ldd`; when some are missing it stops, names them and prints the one
+    command for the distribution (`/etc/os-release`: Debian/Ubuntu, Fedora,
+    Arch; others get the list) for the user to run. This is the one manual
+    step on Linux that FR-17.7 allows.
+    *IMPLEMENTED (offline, 2026-12-02): `browser_setup.missing_libraries`,
+    `browser_setup.install_hint`; `test_browser_backend.py::test_missing_chromium_libraries_stop_setup_with_the_distro_command`;
+    not run on Linux yet*
   - **Finding the client:** without `--wow`, setup looks in the home folder,
     its `Games` folder and `/opt`.
   Windows keeps winget for Node for now; the pinned download is meant to
