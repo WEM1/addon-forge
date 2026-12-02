@@ -405,3 +405,26 @@ def test_boss_target_falls_back_to_a_click_on_the_boss(tmp_path):
     (tmp_path / "x" / "cmd-001.done.json").write_text('{"result": "ok", "names": ["Muradin Bronzebart"], "entry": 36948}')
     (tmp_path / "x" / "cmd-002.done.json").write_text('{"result": "ok"}')
     assert never.boss_target("gunship_battle") == "not_targeted", "no click without a client that can click"
+
+
+def test_forge_boss_steps_ask_the_bot_with_fixed_values_only(tmp_path):
+    # FR-10.8: the step reaches the bot as a fixed action; anything else never does.
+    clock, sleep = fake_clock()
+    peer = loot_scenario.FixturePeer(tmp_path, Proc(), "Flobot", clock=clock, sleep=sleep)
+    for bad in ("phase_1", "phase2 Testchar", 3):
+        with pytest.raises(ValueError):
+            peer.forge_boss(bad)
+    assert not (tmp_path / "cmd-001.json").exists(), "nothing reaches the bot"
+    (tmp_path / "cmd-001.done.json").write_text('{"result": "ok"}')
+    assert peer.forge_boss("phase_2") == "ok"
+    assert json.loads((tmp_path / "cmd-001.json").read_text()) == {"action": "forge_boss", "value": "phase_2"}
+    (tmp_path / "cmd-002.done.json").write_text('{"result": "no_script_answer"}')
+    assert peer.forge_boss("phase_3") == "no_script_answer"
+
+
+def test_boss_fight_fixture_plan_names_its_changes():
+    plan = loot_scenario.fixture_plan(fight=True)
+    text = " ".join(plan["changes"])
+    assert plan["fixture"] == "boss_fight" and "9500001" in text and "forge_boss_fight.lua" in text
+    assert "worldserver restart" in text and "INSERT IGNORE" in text
+    assert "Crimson Templar" not in text and "at most 8 kills" not in text

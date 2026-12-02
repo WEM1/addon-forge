@@ -25,8 +25,8 @@ from .validate import check_addon, is_valid
 
 # Steps and fixtures the browser backend performs; peers and the SDK observer it does not.
 STEPS = {"slash", "roll", "wait", "wait_until", "click", "hardware_click", "paste", "screenshot", "peer_roll", "peer_trade", "peer_say",
-         "boss_kill", "boss_target", "chest_open"}
-FIXTURES = {"master_loot", "raid_lead", "boe_loot", "boss_loot"}
+         "boss_kill", "boss_target", "chest_open", "forge_boss"}
+FIXTURES = {"master_loot", "raid_lead", "boe_loot", "boss_loot", "boss_fight"}
 PAGES = {"main": "1", "member": "2"}
 
 
@@ -137,6 +137,7 @@ def _log_run(plan_path: Path, entry: str, addons: list[Path], result: dict, star
 SESSION_BASE_SECONDS = 240
 MARROWGAR_SECONDS = 600
 BOSS_STEP_SECONDS = 45   # TO BE DECIDED after one measured browser run of a lord_marrowgar plan
+FIGHT_START_SECONDS, FIGHT_STEP_SECONDS = 60, 30   # boss_fight (FR-10.8): ASSUMPTION until measured live
 
 
 def session_limit(plan: dict) -> float:
@@ -145,7 +146,9 @@ def session_limit(plan: dict) -> float:
     steps = plan.get("steps", [])
     # A boss_loot step spawns and kills or opens (FR-10.19): 45 s each (ASSUMPTION until measured live).
     boss = sum(BOSS_STEP_SECONDS for s in steps if s["type"] in ("boss_kill", "boss_target", "chest_open"))
-    return SESSION_BASE_SECONDS + sum(s["value"] for s in steps if s["type"] == "wait") + boss
+    fight = (FIGHT_START_SECONDS if "boss_fight" in plan.get("fixtures", []) else 0) + sum(
+        FIGHT_STEP_SECONDS for s in steps if s["type"] == "forge_boss")
+    return SESSION_BASE_SECONDS + sum(s["value"] for s in steps if s["type"] == "wait") + boss + fight
 
 
 class _Watchdog:
@@ -538,7 +541,8 @@ def _run(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...]
                 fixture = stack.enter_context(master_loot_fixture(
                     cfg, character=plan["character"], output=own, member=plan.get("member"), lane=lane,
                     lead="raid_lead" in plan["fixtures"], boe="boe_loot" in plan["fixtures"],
-                    boss="boss_loot" in plan["fixtures"], client=fixture_client))
+                    boss="boss_loot" in plan["fixtures"], fight="boss_fight" in plan["fixtures"],
+                    client=fixture_client))
             except RuntimeError as exc:
                 return {"status": "infrastructure_error", "stage": "fixture", "error": f"master_loot fixture failed: {exc}",
                         **_evidence(client, evidence_dir, run_id, pages, since)}

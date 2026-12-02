@@ -202,6 +202,19 @@ confirms the drop with a fixed read-only query and fails if the realm's loot
 table no longer guarantees it. The Rake's stock world-loot reference may add a
 random extra item.
 
+Adding `"boss_fight"` (`"fixtures": ["master_loot", "boss_fight"]`) starts a
+three-phase fight with Forge's own creature, Forge Test Boss (deDE
+Forge-Testboss, entry 9500001), beside the GUI character (REQUIREMENTS.md
+FR-10.8). Forge's server script `realm/lua_scripts/forge_boss_fight.lua` steers
+it: the boss attacks, yells in the character's language and casts Frostbolt;
+`{"type": "forge_boss", "value": "phase_2"}` and `"phase_3"` set its health to
+65% or 32%, and it yells and switches to Fireball or Shadow Bolt; `"kill"`
+kills it without loot. The steps go forward only. The fixture writes the
+creature row once from `agent_scenarios/sql/forge_boss_fight.sql`
+(`INSERT IGNORE`); the worldserver must then be restarted once
+(`docker restart ac-worldserver`), and the first run says so. Example:
+`examples/forge-boss-fight-scenario.json`.
+
 `peer_roll`, `peer_trade` and `peer_say` need `"fixtures": ["master_loot"]`. A step the
 client or bot does not perform (missing command, hidden button, trade not
 completed) fails the plan with `stage: "steps"` and a log of the steps run.

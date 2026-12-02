@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 from .agent_realm import _go_environment, _preflight
-from .scenario_plan import BOSS_STEPS, SAY_TEXT
+from .scenario_plan import BOSS_STEPS, FIGHT_STEPS, SAY_TEXT
 
 CHARACTER = re.compile(r"[A-Za-z]{2,12}\Z")
 
@@ -194,7 +194,8 @@ class FixturePeer:
     ``cmd-NNN.done.json``; actions are fixed (roll, open_trade, accept_trade, say).
     """
 
-    ACTIONS = {"roll", "open_trade", "accept_trade", "say", "boss_kill", "boss_spawn", "boss_remove", "chest_spawn"}
+    ACTIONS = {"roll", "open_trade", "accept_trade", "say", "boss_kill", "boss_spawn", "boss_remove", "chest_spawn",
+               "forge_boss"}
 
     def __init__(self, folder: Path, proc, name: str, *, clock=time.monotonic, sleep=time.sleep, client=None):
         if not CHARACTER.fullmatch(name or ""):
@@ -279,6 +280,13 @@ class FixturePeer:
     def _faction(self) -> str | None:
         faction = self._lua("return (UnitFactionGroup('player'))")
         return faction if faction in ("Alliance", "Horde") else None
+
+    def forge_boss(self, value: str) -> str:
+        """The boss_fight step (FR-10.8): the bot asks Forge's server script for the next phase, or
+        kills the boss; "ok" or the bot's reason."""
+        if value not in FIGHT_STEPS["forge_boss"]:
+            raise ValueError("Unknown forge_boss value")
+        return self.wait(self.send("forge_boss", value=value), timeout=60)
 
     def boss_kill(self, name: str) -> str:
         if name not in BOSS_STEPS["boss_kill"]:
@@ -410,8 +418,29 @@ BOSS_LIMITATIONS = ["Open world, not the instance: no chest location, no real bo
                     "10-player normal loot, the realm's own"]
 
 
-def fixture_plan(*, boe: bool = False, boss: bool = False) -> dict:
+FIGHT_PLAN_CHANGES = [
+    "Kills no creature at the start (boss_fight): writes Forge's own creature Forge Test Boss (entry "
+    "9500001, deDE Forge-Testboss) once to the realm's world database from the reviewed "
+    "agent_scenarios/sql/forge_boss_fight.sql (INSERT IGNORE only; a new entry needs one worldserver "
+    "restart)",
+    "Copies Forge's reviewed server script forge_boss_fight.lua into the realm's mod-ale lua_scripts "
+    "(only Forge's own files); it steers the boss: phase 1 at the start, the plan's forge_boss steps "
+    "set its health just below 66% or 33%, and it yells and switches spell (Frostbolt, Fireball, "
+    "Shadow Bolt, rank 1) in the client's language",
+    "Spawns the boss beside the graphical character, where it attacks the character; forge_boss kill "
+    "kills it (no loot)",
+    "Removes the boss and revives the graphical character when the fixture ends, also when the plan fails"]
+FIGHT_LIMITATIONS = ["Phases change by plan steps, not by real damage",
+                     "One yell language per fight: the graphical character's"]
+
+
+def fixture_plan(*, boe: bool = False, boss: bool = False, fight: bool = False) -> dict:
     """What the fixture changes, for the plan preview and the result."""
+    if fight:
+        changes = [c for c in PLAN["changes"] if "Crimson Templar" not in c and "Abyssal Crest" not in c
+                   and "(at most 8 kills)" not in c]
+        return {**PLAN, "fixture": "boss_fight", "changes": changes[:1] + FIGHT_PLAN_CHANGES + changes[1:],
+                "limitations": PLAN["limitations"] + FIGHT_LIMITATIONS}
     if boss:
         changes = [c for c in PLAN["changes"] if "Crimson Templar" not in c and "Abyssal Crest" not in c
                    and "(at most 8 kills)" not in c]
@@ -441,7 +470,8 @@ class FixtureClient:
 
 @contextmanager
 def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None = None, lead: bool = False,
-                        boe: bool = False, boss: bool = False, client: FixtureClient, lane: int = 1):
+                        boe: bool = False, boss: bool = False, fight: bool = False, client: FixtureClient,
+                        lane: int = 1):
     """Hold a real master-loot window open on the graphical client for the duration.
 
     `client` is the backend's FixtureClient (the browser session builds it).
@@ -460,8 +490,10 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
     password, port = _preflight(realm)
     # boss_loot unlocks its chests with Forge's reviewed server script (FR-10.13, FR-10.19);
     # mod-ale reloads a changed script by itself.
+    if fight and (boss or boe):
+        raise ValueError("boss_fight brings its own boss; use it without boss_loot and boe_loot")
     scripts = []
-    if boss:
+    if boss or fight:   # boss_fight's boss is steered by forge_boss_fight.lua (FR-10.8)
         from .realm_scripts import install
         scripts = install(realm)
     if member_pid:
@@ -484,13 +516,14 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
                     "FORGE_LEAD_TO_TARGET": "1" if lead else "",
                     "FORGE_LOOT_BOE": "1" if boe else "",
                     "FORGE_LOOT_BOSS": "1" if boss else "",
+                    "FORGE_BOSS_FIGHT": "1" if fight else "",
                     "FORGE_LANE": str(int(lane)),   # FR-16.21: the lane's own fixture spot
                     "FORGE_CLIENT_LOCALE": locale if isinstance(locale, str) and locale.isalpha() else "enUS"})
         with (output / "loot-fixture.log").open("wb+") as log:
             from .go_runner import command, remove
             argv, child, container, cwd = command(
                 ["test", "-tags=e2e", "-run", "^TestLootRollFixture$", "-count=1", "-v",
-                 "-timeout", "600s" if boss else "420s", "-p", "1", "-parallel", "1"], env,
+                 "-timeout", "600s" if boss or fight else "420s", "-p", "1", "-parallel", "1"], env,
                 module=Path(__file__).resolve().parents[2] / "agent_scenarios", folder=folder,
                 runner=getattr(cfg, "fixtures", "docker"))
             proc = subprocess.Popen(argv, cwd=cwd, env=child, stdout=log, stderr=subprocess.STDOUT)
@@ -507,7 +540,7 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
                     state = _wait_for_status(ready, "master_loot_ready", proc, timeout=80)
                     corpse, items = None, 0
                     try:
-                        if not boss:   # boss_loot: the plan's steps bring the corpses and chests
+                        if not (boss or fight):   # boss_loot / boss_fight: no corpse at the start
                             corpse, items = _open_corpse(
                                 _corpse_names(state, "The Rake" if boe else "Crimson Templar"), pid, rpc=rpc,
                                 interact=client.interact)
@@ -518,7 +551,8 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
                     log.seek(0)
                     tail = log.read()[-4000:].decode("utf-8", "replace")
                     raise RuntimeError(str(exc) + "\nFixture log:\n" + tail) from exc
-                yield {**fixture_plan(boe=boe, boss=boss), **({"server_scripts_written": scripts} if boss else {}),
+                yield {**fixture_plan(boe=boe, boss=boss, fight=fight),
+                       **({"server_scripts_written": scripts} if boss or fight else {}),
                        "item": state.get("item"), "corpse_name": corpse,
                        "loot_items": items, "screenshot": str(image), "invite_screenshot": str(invite_image),
                        "peer": FixturePeer(folder, proc, invited.get("bot"), client=client)}
