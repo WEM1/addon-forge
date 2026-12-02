@@ -52,7 +52,7 @@ test("an award counts for its winner", function()
     lacks(t, "Bob:")
 end)
 
-test("/ledger set moves the count to the new recipient", function()
+test("FR-RL-051 /ledger set moves the count to the new recipient", function()
     forge.slash("/ledger set 1 Bob")
     expect(forge.english(record(1).recipient)).toBe("Bob")
     expect(forge.english(record(1).spec)).toBe("ms")
@@ -83,7 +83,7 @@ test("an off-spec award keeps its spec and moves to the other player's off-spec 
     lacks(t, "Cara:")
 end)
 
-test("reassigning back and forth never counts an award twice", function()
+test("FR-RL-051 reassigning back and forth never counts an award twice", function()
     forge.slash("/ledger set 1 Cara")
     forge.slash("/ledger set 1 Bob")
     forge.slash("/ledger set 1 Cara")

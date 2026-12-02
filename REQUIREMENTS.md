@@ -846,28 +846,47 @@ handling, sandbox limits, loopback-only binding, input validation) are in
 - **FR-14.1** `forge new` MUST also create `<root>/<Name>-requirements.md`
   beside the acceptance plan (never inside the addon folder, so it is never
   deployed), with `FR-`, `NFR-` and `OQ-` sections and a status for each
-  requirement.
-  *NOT IMPLEMENTED: `docs/spec-driven.md` (Track B); location decided
-  2026-10-20*
+  requirement. The format is the one RaidLedger's and RaidWishlist's files
+  use: a `### FR-<ADDON>-NNN - title` or `### NFR-<ADDON>-NNN - title` heading
+  with a `- **Status:**` line, and open questions as `- **OQ-<ADDON>-N**`
+  lines (an answered one says "Answered").
+  *IMPLEMENTED (2026-12-02): `scaffold.REQUIREMENTS_FILE`, `requirement_prefix`;
+  `test_addon_requirements.py::test_forge_new_writes_a_requirements_file_beside_the_plan`.
+  Location decided 2026-10-20*
 - **FR-14.2** Plan checks MUST be able to name the addon requirements they
   cover (`"covers": ["FR-1.2"]`), and spec tests MUST be able to name them in
-  their titles.
-  *NOT IMPLEMENTED: `docs/spec-driven.md`*
+  their titles. `covers` is optional on every check type and lists 1-10
+  addon requirement IDs (`FR-`/`NFR-<ADDON>-NNN`).
+  *IMPLEMENTED (2026-12-02): `scenario_plan._check` (`covers`), `requirements.spec_titles`;
+  `test_addon_requirements.py::test_plan_checks_may_name_the_requirements_they_cover`*
 - **FR-14.3** `forge check` MUST fail when an addon requirement has no offline
   spec, or when a spec or plan names an ID that does not exist. It MUST list
   open `OQ-` items. A plan check per requirement is optional (some behaviour,
   such as ties, cannot be forced live). Addons without a requirements file
-  are not checked; `forge new` creates one, so new addons are.
-  *NOT IMPLEMENTED: decided 2026-10-20; exemption decided 2026-10-21 (second question pass)*
+  are not checked; `forge new` creates one, so new addons are. The file is
+  `<Name>-requirements.md` beside the addon folder. A requirement whose status
+  says it is not built yet (Not implemented, Removed, Deferred, To be decided)
+  needs no spec and is listed as open instead, since no spec of unbuilt
+  behaviour can pass (decided 2026-12-02 while building it).
+  *IMPLEMENTED (2026-12-02): `requirements.diagnostics`, called by `validate.check_addon`;
+  `test_addon_requirements.py::test_every_built_requirement_needs_a_spec_that_names_it`,
+  `::test_a_fully_named_addon_passes_and_one_without_a_file_is_not_checked`,
+  `::test_an_unknown_id_in_a_spec_or_a_plan_fails`. Decided 2026-10-20;
+  exemption decided 2026-10-21 (second question pass)*
 - **FR-14.4** A run-plan result MUST list pass or fail for each covered addon
-  requirement.
-  *NOT IMPLEMENTED: `docs/spec-driven.md`*
+  requirement: a requirement passes when every check that covers it passed.
+  *IMPLEMENTED (2026-12-02, offline; no plan names `covers` yet, so not seen
+  live): `requirements.covered_results`, `browser_session._judge`
+  (`result["requirements"]`); `test_addon_requirements.py::test_a_result_lists_each_covered_requirement`*
 - **FR-14.5** RaidLedger and RaidWishlist MUST be the first addons with
   requirements files, holding every loot rule the user chose, each covered by
   an offline spec.
-  *NOT IMPLEMENTED: decided 2026-10-20. `examples/RaidWishlist-requirements.md`
-  exists; `examples/RaidLedger-requirements.md` was started on 2026-10-26 with
-  the raid-feedback rules only (FR-RL-001 to FR-RL-005)*
+  *IMPLEMENTED (2026-12-02): both files pass `forge check` (FR-14.3). The core
+  loot rules of 2026-10-15 to 2026-10-19 were added to RaidLedger's file as
+  FR-RL-044 to FR-RL-058 from the recorded decisions and named in 48 spec
+  titles; RaidWishlist's specs now name FR-RW-001 to FR-RW-008 and NFR-RW-001
+  (32 titles). The owner has not yet read the wording of FR-RL-044 to
+  FR-RL-058. Decided 2026-10-20*
 - **FR-14.6** An addon's requirements file MUST list each addon message kind
   and import format the addon accepts. `forge check` MUST fail when one of
   them lacks an offline spec for a malformed input or one for an unauthorized

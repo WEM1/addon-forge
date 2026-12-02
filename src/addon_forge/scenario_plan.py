@@ -13,6 +13,8 @@ import re
 NAME = re.compile(r"[a-zA-Z][a-zA-Z0-9_]{0,39}\Z")
 CHARACTER = re.compile(r"[A-Za-z]{2,12}\Z")
 EVENT = re.compile(r"[A-Z][A-Z0-9_]{2,63}\Z")
+# An addon requirement's ID (FR-14.2): FR-RL-001, NFR-RW-001.
+REQUIREMENT_ID = re.compile(r"(?:FR|NFR)-[A-Z]{1,6}-\d{3}\Z")
 PATH = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}(?:\.[A-Za-z0-9_]{1,64}){0,5}\Z")
 ALLOWED_SUITE = {"smoke", "peer"}
 # raid_lead extends master_loot: the fixture bot then hands party leadership
@@ -129,8 +131,14 @@ def _check(item: dict, peers: int) -> dict:
     kind = item["type"]
     if kind not in CHECK_KEYS:
         raise ValueError(f"Unsupported independent check {kind!r}")
-    if set(item) != CHECK_KEYS[kind] | {"type"}:
-        raise ValueError(f"{kind} requires exactly the keys {sorted(CHECK_KEYS[kind] | {'type'})}")
+    # FR-14.2: any check may name the addon requirements it covers.
+    covers = item.get("covers")
+    if "covers" in item and (not isinstance(covers, list) or not 1 <= len(covers) <= 10
+                             or len(set(covers)) != len(covers)
+                             or any(not isinstance(c, str) or not REQUIREMENT_ID.fullmatch(c) for c in covers)):
+        raise ValueError("covers must list 1-10 different addon requirement IDs such as FR-RL-001")
+    if set(item) - {"covers"} != CHECK_KEYS[kind] | {"type"}:
+        raise ValueError(f"{kind} requires exactly the keys {sorted(CHECK_KEYS[kind] | {'type'})} (and optional covers)")
     value = item["value"]
     if kind == "frame_visible":
         if not isinstance(value, str) or not NAME.fullmatch(value):
@@ -157,7 +165,10 @@ def _check(item: dict, peers: int) -> dict:
     elif kind == "event_fired":
         if not isinstance(value, str) or not EVENT.fullmatch(value):
             raise ValueError("event_fired value must be an event name such as LOOT_OPENED")
-    return {k: item[k] for k in ["type", *sorted(CHECK_KEYS[kind])]}
+    clean = {k: item[k] for k in ["type", *sorted(CHECK_KEYS[kind])]}
+    if covers:
+        clean["covers"] = list(covers)
+    return clean
 
 
 def validate_plan(data: dict) -> dict:
@@ -387,6 +398,8 @@ def evaluate(plan: dict, report: dict, client: str = "main") -> dict:
             result["path"] = chk["path"]
         if client != "main":
             result["client"] = client
+        if chk.get("covers"):
+            result["covers"] = list(chk["covers"])
         results.append(result)
     return {"status": "passed" if all(x["passed"] for x in results) else "failed",
             "checks": results}

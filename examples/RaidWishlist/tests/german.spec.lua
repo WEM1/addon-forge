@@ -40,7 +40,7 @@ test("the roll prompt is German and fits", function()
     expect(forge.chat()).toContain("RaidWishlist: /wish auto on|off - automatisch auf Wünsche würfeln (z. B. wenn du kurz weg bist)")
 end)
 
-test("every German editor and settings button fits its panel", function()
+test("NFR-RW-001 every German editor and settings button fits its panel", function()
     forge.slash("/wish edit")
     expect(forge.layoutIssues("RaidWishlistEditorPanel")).toEqual({})
     expect("RaidWishlistEditorPoints").toBeHidden()

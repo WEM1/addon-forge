@@ -40,7 +40,7 @@ local function tokenRoll(copies, rolls)
     forge.advance(31, 0.25)
 end
 
-test("identical tokens from one corpse are one row with their count", function()
+test("FR-RL-056 identical tokens from one corpse are one row with their count", function()
     forge.raid({ "Tester", "Alice", "Bob", "Cara", "Dora" })
     forge.openLoot({ { id = 52025 }, { id = 52025 }, { id = 20513 }, { id = 52025 } })
     expect(forge.findText("3x " .. TOKEN)).toBeTruthy()
@@ -48,7 +48,7 @@ test("identical tokens from one corpse are one row with their count", function()
     forge.closeLoot()
 end)
 
-test("one roll: the best three win a token each, announced together", function()
+test("FR-RL-056 one roll: the best three win a token each, announced together", function()
     forge.masterLoot({ "Tester", "Alice", "Bob", "Cara", "Dora" })
     tokenRoll(3, { { "Alice", 90 }, { "Bob", 80 }, { "Cara", 70 }, { "Dora", 60 } })
     expect(raidSaid("[Loot] 3x " .. TOKEN .. " - /rnd now! 30 seconds. /rnd 100 main spec (enhanced: 1+X to 100+X, X up to 50), /rnd 99 off spec.")).toBe(true)

@@ -33,7 +33,7 @@ local function rollFor(id, rolls)
     return db().history[1]
 end
 
-test("the roll announcement explains main spec, enhanced and off spec", function()
+test("FR-RL-046 the roll announcement explains main spec, enhanced and off spec", function()
     forge.raid({ "Alice", "Bob", "Cara", "Dora" })
     forge.openLoot({ { id = 20513 } })
     forge.slash("/ledger start")
@@ -41,7 +41,7 @@ test("the roll announcement explains main spec, enhanced and off spec", function
     forge.closeLoot()
 end)
 
-test("main spec beats off spec whatever the roll", function()
+test("FR-RL-046 main spec beats off spec whatever the roll", function()
     local award = rollFor(20513, { { "Alice", 99, 1, 99 }, { "Bob", 3 } })
     expect(forge.english(award.recipient)).toBe("Bob")
     expect(forge.english(award.spec)).toBe("ms")
@@ -49,7 +49,7 @@ test("main spec beats off spec whatever the roll", function()
     expect(sentTo("won by Bob (3) - main spec, 0 MS / 0 OS items so far.")).toBe(true)
 end)
 
-test("EP enhance main spec by any X from 1 to 50 (1+X..100+X up to 51-150)", function()
+test("FR-RL-047 EP enhance main spec by any X from 1 to 50 (1+X..100+X up to 51-150)", function()
     local award = rollFor(21281, {
         { "Alice", 140, 41, 140 },     -- X = 41: counts
         { "Bob", 139, 50, 149 },       -- X = 49: counts
@@ -66,7 +66,7 @@ test("EP enhance main spec by any X from 1 to 50 (1+X..100+X up to 51-150)", fun
     expect(sentTo("won by Alice (140) - main spec 41-140, 0 MS / 0 OS items so far.")).toBe(true)
 end)
 
-test("within main spec the player with fewer items wins over a higher roll", function()
+test("FR-RL-046 within main spec the player with fewer items wins over a higher roll", function()
     -- Bob already has one main-spec item (the crest), Alice one too (the tome).
     local award = rollFor(20513, { { "Bob", 98 }, { "Cara", 4 } })
     expect(forge.english(award.recipient)).toBe("Cara")
@@ -77,7 +77,7 @@ test("within main spec the player with fewer items wins over a higher roll", fun
     expect(log[2].tally).toBe(1)
 end)
 
-test("off spec has its own tally", function()
+test("FR-RL-046 off spec has its own tally", function()
     -- Bob, Alice and Cara each have one main-spec item but no off-spec item yet.
     local award = rollFor(20513, { { "Bob", 20, 1, 99 }, { "Dora", 10, 1, 99 } })
     expect(forge.english(award.recipient)).toBe("Bob")
@@ -88,7 +88,7 @@ test("off spec has its own tally", function()
     expect(sentTo("won by Dora (2) - off spec, 0 MS / 0 OS items so far.")).toBe(true)
 end)
 
-test("tokens do not count in the tally", function()
+test("FR-RL-048 tokens do not count in the tally", function()
     local award = rollFor(47242, { { "Eve", 50 } })
     expect(forge.english(award.recipient)).toBe("Eve")
     expect(award.token).toBe(true)
@@ -97,7 +97,7 @@ test("tokens do not count in the tally", function()
     expect(forge.english(award.recipient)).toBe("Eve")
 end)
 
-test("tokens have their own tally: fewest tokens first", function()
+test("FR-RL-048 tokens have their own tally: fewest tokens first", function()
     -- Eve has 1 main-spec token, Bob has main-spec items but no token.
     local award = rollFor(47242, { { "Eve", 99 }, { "Bob", 5 } })
     expect(forge.english(award.recipient)).toBe("Bob")
@@ -109,7 +109,7 @@ test("tokens have their own tally: fewest tokens first", function()
     expect(log[2].tally).toBe(1)
 end)
 
-test("a tie needs the same spec, tally and roll", function()
+test("FR-RL-045 a tie needs the same spec, tally and roll", function()
     forge.slash("/ledger newraid confirm")
     forge.slash("/ledger clear")
     forge.openLoot({ { id = 20513 } })
@@ -121,7 +121,7 @@ test("a tie needs the same spec, tally and roll", function()
     forge.closeLoot()
 end)
 
-test("removed awards do not count and a new raid resets the tally", function()
+test("FR-RL-049 removed awards do not count and a new raid resets the tally", function()
     forge.slash("/ledger newraid confirm")
     local first = rollFor(20513, { { "Alice", 50 } })
     forge.slash("/ledger del " .. first.id)
@@ -132,7 +132,7 @@ test("removed awards do not count and a new raid resets the tally", function()
     expect(forge.english(award.recipient)).toBe("Alice")   -- new raid: everyone back to 0
 end)
 
-test("the export carries spec and roll range for the website", function()
+test("FR-RL-057 the export carries spec and roll range for the website", function()
     forge.slash("/ledger newraid confirm")
     rollFor(20513, { { "Alice", 130, 31, 130 } })
     rollFor(21281, { { "Bob", 12, 1, 99 } })

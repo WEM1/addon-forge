@@ -323,6 +323,96 @@ them here is open work (REQUIREMENTS.md FR-14.5).
 - **Acceptance criteria:** Given drops from Lord Marrowgar (2) and Rotface (1) and open items (a token bundle whose first copy is Marrowgar's, a ring from Rotface), then by default no boss heading shows. With the grouping on, each boss heading is followed by that boss's drops; under `OPEN ITEMS (3)` follow `Lord Marrowgar (1)`, `2x <token>`, `Rotface (1)`, `<ring>`, and the heading reads `LOOT (3)  |  3 OPEN`. A click on a boss heading selects nothing; a click on a drop selects it, without Lua errors. The BOSS button in VERGABEN turns the grouping of BEUTE off again.
 - **Evidence:** Code: `byBoss` and `lootLines` in `examples/RaidLedger/LootTab.lua`. Specs: `examples/RaidLedger/tests/loot_grouping.spec.lua`; `forge spec examples/RaidLedger` 385/385 passed on 2026-11-30 (user's machine). Offline only.
 
+### FR-RL-044 - The first roll counts, and only 1-100
+- **Status:** Implemented (offline)
+- **Source:** User decision, 2026-10-15 (the core loot rules, listed here on 2026-12-02 for Addon Forge FR-14.5).
+- **Statement:** A player's first `/rnd` during a roll MUST count and every re-roll MUST be ignored. Only rolls of 1-100 (99 for off spec) and the enhanced ranges of FR-RL-047 count; any other range is ignored.
+- **Verification:** `roll_rules.spec.lua`, `loot_flow.spec.lua`, `edge_cases.spec.lua`
+
+### FR-RL-045 - Ties are broken among the tied players
+- **Status:** Implemented (offline)
+- **Source:** User decision, 2026-10-15 (the core loot rules, listed here on 2026-12-02 for Addon Forge FR-14.5).
+- **Statement:** A shared top result MUST start a tie-break that only the tied players may roll in, announced to the group; a tie-break that ties again repeats. A tie needs the same spec, tally and roll.
+- **Verification:** `roll_rules.spec.lua`, `roll_specs.spec.lua`
+
+### FR-RL-046 - Main spec first, then fewest items
+- **Status:** Implemented (offline)
+- **Source:** User decision, 2026-10-16 (the core loot rules, listed here on 2026-12-02 for Addon Forge FR-14.5).
+- **Statement:** A main-spec roll (`/rnd 100`) MUST beat any off-spec roll (`/rnd 99`). Within a spec the player with fewer items this raid MUST win, then the higher roll. Main spec and off spec keep separate tallies.
+- **Verification:** `roll_specs.spec.lua`
+
+### FR-RL-047 - Enhanced main-spec rolls
+- **Status:** Implemented (offline)
+- **Source:** User decision, 2026-10-16 (the core loot rules, listed here on 2026-12-02 for Addon Forge FR-14.5).
+- **Statement:** A main-spec roll of 1+X..100+X with X from 1 to 50 MUST count as an enhanced roll (the website's rule X = min(EP, 50)); the addon trusts the range and the website deducts the points.
+- **Verification:** `roll_specs.spec.lua`
+
+### FR-RL-048 - Tokens have their own tally
+- **Status:** Implemented (offline)
+- **Source:** User decision, 2026-10-16 (the core loot rules, listed here on 2026-12-02 for Addon Forge FR-14.5).
+- **Statement:** Tokens MUST NOT count in the item tally; token rolls rank by a separate token tally (fewest tokens first).
+- **Verification:** `roll_specs.spec.lua`, `fairness.spec.lua`
+
+### FR-RL-049 - The tally belongs to one raid
+- **Status:** Implemented (offline)
+- **Source:** User decision, 2026-10-16 (the core loot rules, listed here on 2026-12-02 for Addon Forge FR-14.5).
+- **Statement:** The tallies MUST start empty with each new raid (NEW RAID), and removed awards do not count.
+- **Verification:** `roll_specs.spec.lua`
+
+### FR-RL-050 - Announcements reach the group
+- **Status:** Implemented (offline)
+- **Source:** User decision, 2026-10-15 (the core loot rules, listed here on 2026-12-02 for Addon Forge FR-14.5).
+- **Statement:** Roll starts, results and awards MUST be announced to the raid in a raid, to the party in a party, and in local chat when alone.
+- **Verification:** `edge_cases.spec.lua`, `fairness.spec.lua`
+
+### FR-RL-051 - The recipient can always be corrected
+- **Status:** Implemented (offline)
+- **Source:** User decision, 2026-10-16 (the core loot rules, listed here on 2026-12-02 for Addon Forge FR-14.5).
+- **Statement:** The master looter MUST always be able to change an award's recipient (`/ledger set`, or in the window), and the tallies follow the correction.
+- **Verification:** `corrections_export.spec.lua`, `reassign_tally.spec.lua`
+
+### FR-RL-052 - The roll time is set by the raid
+- **Status:** Implemented (offline)
+- **Source:** User decision, 2026-10-17 (the core loot rules, listed here on 2026-12-02 for Addon Forge FR-14.5).
+- **Statement:** The roll and tie-break lengths MUST be configurable (`/ledger timer <s> [tie s]`, default 30 and 15 seconds, saved), and reminders come at half and a quarter of the time.
+- **Verification:** `roll_timer.spec.lua`
+
+### FR-RL-053 - A free roll for unwanted bind-on-equip items
+- **Status:** Implemented (offline)
+- **Source:** User decision, 2026-10-17 (the core loot rules, listed here on 2026-12-02 for Addon Forge FR-14.5).
+- **Statement:** When nobody rolls on a bind-on-equip item, the master looter MUST be offered a free roll for any character: only `/rnd 100` counts, the highest roll wins whatever the tallies, and the award counts for nobody.
+- **Verification:** `boe_free_roll.spec.lua`
+
+### FR-RL-054 - Passes and roll corrections
+- **Status:** Implemented (offline)
+- **Source:** User decision, 2026-10-17 (the core loot rules, listed here on 2026-12-02 for Addon Forge FR-14.5).
+- **Statement:** The master looter MUST be able to strike a roll as a pass (the next-best roll then wins, also after the award) and recount a roll as main spec, enhanced (with corrected points), off spec or not counted.
+- **Verification:** `pass_and_correct.spec.lua`
+
+### FR-RL-055 - Editors run the ledger
+- **Status:** Implemented (offline)
+- **Source:** User decision, 2026-10-19 (the core loot rules, listed here on 2026-12-02 for Addon Forge FR-14.5).
+- **Statement:** The ledger MUST accept awards, rolls and corrections only from the editors on its shared list; off the list a ledger only watches. An empty list means everyone may change the ledger.
+- **Verification:** `access.spec.lua`
+
+### FR-RL-056 - Identical tokens roll together
+- **Status:** Implemented (offline)
+- **Source:** User decision, 2026-10-19 (the core loot rules, listed here on 2026-12-02 for Addon Forge FR-14.5).
+- **Statement:** Identical tokens from one corpse MUST be one row with their count and one roll, which the best N rollers win (one copy each).
+- **Verification:** `token_bundles.spec.lua`
+
+### FR-RL-057 - The website export
+- **Status:** Implemented (offline)
+- **Source:** User decision, 2026-10-16 (the core loot rules, listed here on 2026-12-02 for Addon Forge FR-14.5).
+- **Statement:** The ledger MUST export its awards in the `;`-separated RS2 format for the guild website, oldest first, with deleted awards as tombstones and the spec and roll range of each.
+- **Verification:** `corrections_export.spec.lua`, `roll_specs.spec.lua`
+
+### FR-RL-058 - The ledger is shared with the group
+- **Status:** Implemented (offline)
+- **Source:** User decision, 2026-10-16 (the core loot rules, listed here on 2026-12-02 for Addon Forge FR-14.5).
+- **Statement:** Awards and corrections MUST be shared with the other RaidLedger users in the group, and a ledger that lost its awards gets them back from the group.
+- **Verification:** `shared_ledger.spec.lua`
+
 ## Non-Functional Requirements
 
 ### NFR-RL-001 - Saved data stays small enough

@@ -376,7 +376,12 @@ def _judge(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ..
         checks += judged["checks"]
         if judged["status"] != "passed":
             status = "failed" if status == "passed" else status
-    return {**out, "status": status, "test": tests, "independent": {"status": status, "checks": checks}}
+    from .requirements import covered_results
+    result = {**out, "status": status, "test": tests, "independent": {"status": status, "checks": checks}}
+    covered = covered_results(checks)
+    if covered:
+        result["requirements"] = covered     # FR-14.4
+    return result
 
 
 def _evidence(client: BrowserClient, evidence_dir: Path, run_id: str, pages: dict[str, str]) -> dict:

@@ -248,6 +248,9 @@ def check_addon(directory: Path) -> list[Diagnostic]:
     if dump is None:
         diagnostics.append(Diagnostic("info", "No 3.3.5a client global dump; only known-modern APIs are "
                                               "checked (a recorded client dump in wow/api/ would add unknown-global warnings)."))
+    # FR-14.3: the addon's own requirements, each covered by an offline spec.
+    from .requirements import diagnostics as requirement_diagnostics
+    diagnostics.extend(Diagnostic(severity, message) for severity, message in requirement_diagnostics(directory))
     return diagnostics
 
 

@@ -26,7 +26,7 @@ local function tooltipHas(needle)
     return false
 end
 
-test("a hand-recorded award is announced to the raid", function()
+test("FR-RL-050 a hand-recorded award is announced to the raid", function()
     forge.raid({ "Alice", "Bob" })
     forge.openLoot({ { id = 20513 } })
     forge.slash("/ledger start")
@@ -50,7 +50,7 @@ test("a master-loot handout is announced once the loot message confirms it", fun
     forge.closeLoot()
 end)
 
-test("corrections and hand-overs are announced too", function()
+test("FR-RL-050 corrections and hand-overs are announced too", function()
     forge.slash("/ledger set 1 Cara")
     expect(raidSaid("[Loot] " .. CREST .. " goes to Cara - main spec (corrected).")).toBe(true)
     forge.openLoot({ { id = 47242 } })
@@ -79,7 +79,7 @@ test("an item the master looter keeps counts for its roll winner", function()
     expect(forge.english(forge.chat())).toContain("RaidLedger: Bob: 1 main spec, 1 off spec")
 end)
 
-test("/ledger tally keeps items and tokens in separate lists", function()
+test("FR-RL-048 /ledger tally keeps items and tokens in separate lists", function()
     expect(forge.english(forge.chat())).toContain("RaidLedger: Cara: 1 main spec, 0 off spec")
     expect(forge.english(forge.chat())).toContain("RaidLedger: tokens this raid:")
     expect(forge.english(forge.chat())).toContain("RaidLedger: Alice: 1 main spec, 0 off spec (tokens)")
