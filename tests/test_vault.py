@@ -121,3 +121,22 @@ def test_the_main_test_player_is_created_the_same_way(tmp_path, monkeypatch):
     assert cli.main(["local-realm", "create-player", "--account-name", "FORGETEST", "--character", "Test"]) == 0
     assert cli.main(["local-realm", "create-member", "--account-name", "FORGEMEMBER", "--character", "Raidmember"]) == 0
     assert calls == ["main", "member"]
+
+
+def test_vault_refuses_plaintext_backends_on_linux(monkeypatch):
+    """FR-17.9, SC-011: on Linux only the Secret Service or KWallet; a plaintext keyring is refused."""
+    import sys
+    import types
+    fake = types.ModuleType("keyring")
+    monkeypatch.setitem(sys.modules, "keyring", fake)
+    monkeypatch.setattr(vault_module.sys, "platform", "linux")
+    for module in ("keyrings.alt.file", "keyring.backends.fail", "keyring.backends.Windows"):
+        fake.get_keyring = lambda module=module: type("Keyring", (), {"__module__": module})()
+        with pytest.raises(RuntimeError, match="plaintext"):
+            vault_module._vault()
+    for module in ("keyring.backends.SecretService", "keyring.backends.kwallet"):
+        fake.get_keyring = lambda module=module: type("Keyring", (), {"__module__": module})()
+        assert vault_module._vault() is fake
+    monkeypatch.setattr(vault_module.sys, "platform", "sunos5")
+    with pytest.raises(RuntimeError, match="Linux desktop vault"):
+        vault_module._vault()

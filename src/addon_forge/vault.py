@@ -1,4 +1,5 @@
-"""The marked test copy and the test accounts' credentials in Windows Credential Manager.
+"""The marked test copy and the test accounts' credentials in the OS vault: Windows Credential
+Manager, or on Linux the desktop's Secret Service or KWallet (FR-17.9; plaintext keyrings refused).
 
 The browser backend reads the client files of the marked test copy (FR-16.13) and
 logs in with these credentials (FR-16.4); a password is never typed, logged or put
@@ -49,22 +50,27 @@ def _vault_service(wow_dir: Path, slot: str = "main") -> str:
     return service if slot == "main" else service + "-" + slot
 
 
+# Encrypted OS vaults only (SC-011): Windows Credential Manager, and on Linux the desktop's
+# Secret Service (GNOME Keyring, KWallet through ksecretd) or KWallet directly.
+VAULT_BACKENDS = {"win32": ("keyring.backends.Windows",),
+                  "linux": ("keyring.backends.SecretService", "keyring.backends.kwallet")}
+
+
 def _vault():
-    if sys.platform != "win32":
-        raise RuntimeError("The test-account vault is Windows Credential Manager, available on native Windows only.")
+    allowed = VAULT_BACKENDS.get(sys.platform)
+    if not allowed:
+        raise RuntimeError("The test-account vault needs Windows Credential Manager or a Linux desktop vault "
+                           "(Secret Service, KWallet).")
     try:
         import keyring
     except ImportError as exc:
-        raise RuntimeError(
-            "Windows Credential Manager support missing; run "
-            r'.\.venv\Scripts\python.exe -m pip install -e ".[windows]"'
-        ) from exc
+        hint = (r'.\.venv\Scripts\python.exe -m pip install -e ".[windows]"' if sys.platform == "win32"
+                else "'.venv/bin/pip install -e \".[linux]\"'")
+        raise RuntimeError("Credential vault support missing; run " + hint) from exc
     backend = keyring.get_keyring()
-    if not type(backend).__module__.startswith("keyring.backends.Windows"):
-        raise RuntimeError(
-            "Expected Windows Credential Manager keyring backend; "
-            "refusing to store credentials in a fallback/plaintext backend."
-        )
+    if not type(backend).__module__.startswith(allowed):
+        raise RuntimeError("Expected an encrypted OS keyring backend (" + ", ".join(allowed) + "); "
+                           "refusing to store credentials in a fallback/plaintext backend.")
     return keyring
 
 
@@ -82,8 +88,8 @@ def save_credentials(wow_dir: Path, account: str, *, read_password=None, slot: s
         keyring.set_password(service, "password", password)
     finally:
         password = ""
-    print("Saved test-account credentials in Windows Credential Manager. "
-          "Nothing was written to forge.local.toml or PowerShell history.")
+    print("Saved test-account credentials in the OS credential vault. "
+          "Nothing was written to forge.local.toml or the shell history.")
 
 
 def _credentials(wow_dir: Path, slot: str = "main") -> tuple[str, str]:

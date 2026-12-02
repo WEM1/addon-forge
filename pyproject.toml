@@ -13,6 +13,7 @@ dependencies = ["lupa>=2.2"]  # embedded Lua 5.1 for checks and offline specs
 
 [project.optional-dependencies]
 windows = ["keyring>=25"]
+linux = ["keyring>=25"]  # Secret Service / KWallet (FR-17.9)
 
 [project.scripts]
 forge = "addon_forge.cli:main"
