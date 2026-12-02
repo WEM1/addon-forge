@@ -874,7 +874,9 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   client then counts exactly `peers` party members. When the plan ends, the
   bots dissolve the group and log out, the client leaves any party, and the
   result records the client's party count after the cleanup.
-  *PARTIAL (2026-12-02, offline only; no live run yet): `party_scenario.py`,
+  *IMPLEMENTED (live, 2026-12-02, run `f8c960fbe823` on wotlk-client `9f64ae3`:
+  four bots, the client counted 4 party members and drew 4 party frames,
+  and 0 after the cleanup): `party_scenario.py`,
   `agent_scenarios/party_test.go`, browser backend (`browser_session`);
   `test_party_scenario.py`, `test_browser_backend.py::test_party_fixture_runs_peers_on_the_browser`,
   `agent_scenarios/party_check_test.go`. Decided 2026-10-20 (OQ-11)*
