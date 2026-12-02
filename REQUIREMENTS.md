@@ -1306,7 +1306,16 @@ harder (ARCHITECTURE.md DR-10).
   moves to its own spot, 30 yards apart on a grid of six per row south of
   the Northshire start (`.go xyz`, ground height from the map), so the
   corpse a lane's client targets by name is never another lane's. Lane 1
-  keeps the start spot. Lane k > 1's fixture bots are named from their own
+  keeps the start spot. A lane's fixture clears, spawns and removes only
+  creatures on its own spot (within 10 yards of its bot), never another
+  lane's: the harness's `SpawnKillLootable` first deletes every creature of
+  that kind within 100 yards, which took lane 1's live corpse when lane 2
+  spawned its own (found 2026-12-02, runs `ebadf19d6be3` and
+  `35ebc11f10a1`: the master-loot award got no answer from the server;
+  fixed and verified live the same day: `pass-award` in lane 1 and `pass`
+  in lane 2 at once both passed, runs `9a9d54bfdb32` and `9653c1d42b02`,
+  each deleting only its own spawn; `lane_spawn_test.go`).
+  Lane k > 1's fixture bots are named from their own
   prefix (`F` and two letters: `Faaot`, `Fabot`, ...; lane 1 keeps
   `FLoot`), because the harness names a bot from its prefix and the clock,
   which two lanes share when they start together (run `4edaeaadbe54`:
