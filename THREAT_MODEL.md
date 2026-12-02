@@ -133,7 +133,7 @@ evidence, and the gaps. Controls are in [SECURITY.md](SECURITY.md) (`SC-`,
 - Controls: agents must not fake passes (`AGENTS.md`); SC-026: `forge check`
   rejects bridge and error-handler tampering (FR-2.10, built 2026-12-01);
   errors attributed by the stack they were raised on, not their text
-  (FR-6.13, built 2026-12-01).
+  (FR-6.13, built 2026-12-01; live run `ee4e65b9f826`, 2026-12-02).
 - Status: MITIGATED. Residual: names built at run time (`_G[...]`,
   `getfenv`) escape the static check; an addon that tampers that way could
   still change the bridge; and an addon can draw misleading UI, so

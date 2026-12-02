@@ -465,7 +465,8 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
 
 **SC-026 - Addons leave the test bridge alone**
 - **Status:** ACTIVE (`forge check`, FR-2.10; error attribution by
-  source, FR-6.13, built 2026-12-01, not run live yet)
+  source, FR-6.13, built 2026-12-01; live: run `ee4e65b9f826`, 2026-12-02,
+  a disguised error was counted as the raising addon's own)
 - **Rule:** Addon code MUST NOT change the test bridge beyond calling
   `RegisterFrame` and `RegisterTest` (and `Assert` and `Read` in its tests),
   and MUST NOT replace the Lua error handler; `forge check` reports both as
