@@ -203,3 +203,21 @@ def test_cli_previews_setup(tmp_path, capsys, monkeypatch):
                  "--realm-dir", str(tmp_path / "ac")])
     assert code == 0
     assert json.loads(capsys.readouterr().out)["status"] == "plan_only"
+
+
+def test_an_adopted_test_copy_needs_no_source_client(tmp_path):
+    """Found live 2026-12-02: an adopted copy (marker source null) made setup search the drives and
+    refuse because two other 3.3.5 clients exist; the copy alone is enough."""
+    copy = fake_exe(tmp_path / "wow_second")
+    (copy / "Data" / "enGB").mkdir()
+    (copy / ".addon-forge-test-copy.json").write_text(json.dumps({"source": None, "adopted": True}))
+    fake_exe(tmp_path / "other1")
+    fake_exe(tmp_path / "other2")
+    config = tmp_path / "forge.local.toml"
+    config.write_text(f'[client]\nwow_dir = {json.dumps(copy.as_posix())}\n\n[realm]\nsource_dir = "C:/R"\n\n'
+                      '[browser]\nlocale = "enGB"\n')
+    world = World(tmp_path)
+    result = forge_setup.run(config=config, ops=world.ops(), roots=[tmp_path])
+    assert result["status"] == "plan_only"
+    assert result["client"] is None and result["test_copy"] == str(copy.resolve())
+    assert result["locale"] == "enGB"   # the configured one, not the first folder in Data

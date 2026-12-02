@@ -199,12 +199,13 @@ def run(*, wow: Path | None = None, config: Path = Path("forge.local.toml"), tes
     config = config.expanduser().resolve()
     existing = _toml(config)
     have_wow = (existing.get("client") or {}).get("wow_dir")
-    if wow is None and have_wow:
-        marker = Path(have_wow) / TEST_MARKER
-        if marker.is_file():   # the copy knows the client it was made from
-            source = json.loads(marker.read_text(encoding="utf-8")).get("source")
-            wow = Path(source) if source else None
-    if wow is None:
+    copy = Path(have_wow).expanduser().resolve() if have_wow else None
+    if copy is not None and not (copy / TEST_MARKER).is_file():
+        copy = None
+    if wow is None and copy is not None:   # a marked test copy needs no source client (FR-17.7)
+        source = json.loads((copy / TEST_MARKER).read_text(encoding="utf-8")).get("source")
+        wow = Path(source) if source and is_client(Path(source)) else None
+    elif wow is None:
         clients = find_clients(roots)
         if not clients:
             raise ValueError("No 3.3.5 client found; name its folder with --wow")
@@ -212,11 +213,13 @@ def run(*, wow: Path | None = None, config: Path = Path("forge.local.toml"), tes
             raise ValueError("Several 3.3.5 clients found; pick one with --wow: "
                              + ", ".join(str(c) for c in clients))
         wow = clients[0]
-    wow = wow.expanduser().resolve()
-    if not is_client(wow) and not (have_wow and Path(have_wow).resolve() == wow):
-        raise ValueError(f"{wow} holds no 3.3.5 client (Wow.exe with file version {VERSION}.x)")
-    locale = client_locale(wow)
-    test_wow = (test_wow or (Path(have_wow) if have_wow else wow.with_name(wow.name + "-Forge-Test"))).expanduser().resolve()
+    if wow is not None:
+        wow = wow.expanduser().resolve()
+        if not is_client(wow):
+            raise ValueError(f"{wow} holds no 3.3.5 client (Wow.exe with file version {VERSION}.x)")
+    test_wow = (test_wow or copy or wow.with_name(wow.name + "-Forge-Test")).expanduser().resolve()
+    configured = (existing.get("browser") or {}).get("locale")
+    locale = configured if configured in BROWSER_LOCALES else client_locale(wow or test_wow)
     realm = (realm or Path((existing.get("realm") or {}).get("source_dir") or
                            Path(__file__).resolve().parents[3] / "azerothcore-wotlk")).expanduser().resolve()
 
@@ -278,7 +281,7 @@ def run(*, wow: Path | None = None, config: Path = Path("forge.local.toml"), tes
             progress(f"setup: font sizes not recorded ({exc}); offline specs use the standard sizes")
 
     steps = [
-        ("realm", f"realm in {realm} and test copy {test_wow} of {wow} ({locale})", realm_done, do_realm),
+        ("realm", f"realm in {realm} and test copy {test_wow} of {wow or 'its source'} ({locale})", realm_done, do_realm),
         ("players", "test players FORGETEST/Test (main) and FORGEMEMBER/Raidmember (member)", players_done, do_players),
         ("lanes", "one lane player (FORGELANE2/Laneaa) for two browser clients at once", lanes_done, do_lanes),
         ("browser", "browser client (wotlk-client, Node packages, Chromium)", browser_done, do_browser),
@@ -286,7 +289,7 @@ def run(*, wow: Path | None = None, config: Path = Path("forge.local.toml"), tes
     ]
     plan = [{"step": name, "what": what, "done": bool(done())} for name, what, done, _ in steps]
     if not approve:
-        return {"status": "plan_only", "client": str(wow), "test_copy": str(test_wow), "realm": str(realm),
+        return {"status": "plan_only", "client": str(wow) if wow else None, "test_copy": str(test_wow), "realm": str(realm),
                 "locale": locale, "config": str(config), "steps": plan,
                 "check": f"forge doctor checks and the live plan {CHECK_PLAN.name}",
                 "next": "rerun with --approve-local-setup (it also approves that one live plan)"}
