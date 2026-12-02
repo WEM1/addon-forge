@@ -104,13 +104,29 @@ def test_open_corpse_reports_which_step_failed(monkeypatch):
     monkeypatch.setattr(loot_scenario.time, "sleep", lambda s: None)
     rpc, calls = fake_rpc()
     with pytest.raises(RuntimeError, match="Could not target"):
-        loot_scenario._open_corpse(["Purpurroter Templer", "Crimson Templar"], 7, rpc=rpc, loot_timeout=0)
+        loot_scenario._open_corpse(["Purpurroter Templer", "Crimson Templar"], 7, rpc=rpc, loot_timeout=0,
+                                   target_timeout=0)
     assert not any(c.startswith("InteractUnit") for c in calls)
     rpc, _ = fake_rpc(target_ok_for="Crimson Templar", loot_items=0)
     with pytest.raises(RuntimeError, match="Targeted corpse 'Crimson Templar', but InteractUnit"):
         loot_scenario._open_corpse(["Purpurroter Templer", "Crimson Templar"], 7, rpc=rpc, loot_timeout=0)
     rpc, _ = fake_rpc(target_ok_for="Purpurroter", loot_items=2)
     assert loot_scenario._open_corpse(["Purpurroter Templer"], 7, rpc=rpc) == ("Purpurroter Templer", 2)
+
+
+def test_a_slow_client_gets_time_to_see_the_corpse(monkeypatch):
+    """Found 2026-12-02 (runs 689e079a4f93, 67aa4cf2dbf2): one try failed on a slow client."""
+    monkeypatch.setattr(loot_scenario.time, "sleep", lambda s: None)
+    tries = []
+
+    def rpc(method, params=None, *, expected_pid):
+        code = params["code"]
+        if code.startswith("TargetUnit("):
+            tries.append(code)
+            return {"ok": True, "result": 1 if len(tries) >= 5 and "Crimson" in code else 0}
+        return {"ok": True, "result": True if code.startswith("InteractUnit") else 1}
+    assert loot_scenario._open_corpse(["Purpurroter Templer", "Crimson Templar"], 7, rpc=rpc) == ("Crimson Templar", 1)
+    assert len(tries) == 6, "both names, three rounds"
 
 
 def test_leave_party_is_best_effort():

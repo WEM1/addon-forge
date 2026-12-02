@@ -548,14 +548,19 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   window on the client, and hold it open for the plan. Afterwards it MUST
   remove the creature and the party. The handshake files between Forge and
   the fixture MUST survive Windows briefly refusing a rename (another process
-  holding the file): both sides retry for up to 5 s.
+  holding the file): both sides retry for up to 5 s. The client MUST keep
+  trying to target the corpse for up to 10 s, because a slow client learns of
+  it later than the bot kills it.
   *IMPLEMENTED (live): `loot_scenario.py`, `agent_scenarios/loot_roll_test.go`;
   `test_loot_scenario.py` (21 tests, retry:
   `::test_command_files_survive_a_briefly_held_target`),
   `agent_scenarios/rename_test.go::TestStateFileSurvivesABrieflyHeldTarget`.
   Found 2026-12-01: run `5340b29bd823` ended as `infrastructure_error` with
   "rename ... ready.json: Access is denied."; with the retry the same plan passed
-  live (run `494725f3f8a6`, 13 of 13 checks, 2026-12-01)*
+  live (run `494725f3f8a6`, 13 of 13 checks, 2026-12-01). Found 2026-12-02:
+  in the container measurement (OQ-15) one targeting try failed twice (runs
+  `689e079a4f93`, `67aa4cf2dbf2`); retry offline:
+  `test_loot_scenario.py::test_a_slow_client_gets_time_to_see_the_corpse`*
 - **FR-10.15** The corpse that `master_loot` (and `boe_loot`) hands to the plan
   MUST hold no item at or above the master-loot threshold (uncommon) other
   than the fixture's item, so a plan's roll always lands on that item. The
