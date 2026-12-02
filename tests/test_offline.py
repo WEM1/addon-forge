@@ -214,10 +214,10 @@ def test_spec_files_are_not_deployed_or_loaded(tmp_path):
 
 # The reference addons live in robinschweitz/wow-addons since 2026-12-02 (FR-14.7); CI checks
 # out a pinned commit of it, so the emulator keeps running their specs (FR-4.3).
-WOW_ADDONS = os.environ.get("FORGE_WOW_ADDONS")
+WOW_ADDONS = os.environ.get("REFERENCE_ADDONS")
 
 
-@pytest.mark.skipif(not WOW_ADDONS, reason="set FORGE_WOW_ADDONS to a wow-addons checkout (CI pins one)")
+@pytest.mark.skipif(not WOW_ADDONS, reason="set REFERENCE_ADDONS to a wow-addons checkout (CI pins one)")
 @pytest.mark.parametrize("name", ["RaidLedger", "RaidWishlist"])
 def test_the_reference_addons_pass_all_specs(name):
     result = run_specs(Path(WOW_ADDONS) / name)

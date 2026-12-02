@@ -20,7 +20,7 @@ jobs:
           path: wow-addons
       - run: python -m pytest -q
         env:
-          FORGE_WOW_ADDONS: ${{ github.workspace }}/wow-addons
+          REFERENCE_ADDONS: ${{ github.workspace }}/wow-addons
   windows:
     runs-on: windows-2022
     steps:
