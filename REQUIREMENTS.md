@@ -307,7 +307,7 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `no_lua_errors`, `player_in_world`, `target_player` (needs a peer) and
   `party_count_at_least` (0-4).
   *IMPLEMENTED: `test_agent_workflow.py::test_new_checks_are_strict_about_keys_and_values`*
-- **FR-5.3** The system MUST support at most 20 steps with at most 180 s of
+- **FR-5.3** The system MUST support at most 30 steps with at most 180 s of
   waiting in total: `slash`, `roll` and `peer_roll` (1 <= low <= high <= 10000),
   `wait` (0-60 s), `wait_until` (FR-16.17), `click`, `hardware_click`, `paste` (registered edit box,
   1-1000 printable ASCII characters without `|`), `screenshot`,
@@ -317,6 +317,9 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `boss_kill`, `boss_target` and `chest_open`, each naming one of FR-10.19's
   fixed bosses or chests (added 2026-12-01).
   *IMPLEMENTED (`peer_say` live: session `d26c83592992`, bridge run `4b80e79fb9ad`, 2026-10-26):
+  `test_scenario_plan.py::test_a_plan_may_have_up_to_30_steps_and_no_more`
+  (raised from 20 by the owner on 2026-12-02: setting the 3 s roll timer
+  needed a 21st step in two plans),
   `test_agent_workflow.py::test_steps_are_strictly_validated`,
   `::test_peer_say_steps_are_validated`,
   `::test_peer_and_screenshot_steps_are_validated`,
@@ -1164,10 +1167,16 @@ harder (ARCHITECTURE.md DR-10).
   step budget (FR-5.3). The text follows the check rules (one line, up to 120
   characters). The bridge counts every chat line it records (`chatTotal`), so
   a line that was already in its buffer before the step never ends it.
-  *IMPLEMENTED (offline; no live run yet): `scenario_plan._step`,
+  *IMPLEMENTED (live 2026-12-02 on the browser backend: 13 roll plans,
+  each roll seen after 2-4 s instead of a fixed 12 s, for example runs
+  `fa98ae74286a`, `cece15ff332d`, `0dafd7ae9431`, tally `f0d59594ddc1`,
+  chests `c71b519a55e9`): `scenario_plan._step`,
   `plan_steps._wait_until`, bridge `chatTotal`;
   `test_wait_until.py` (4 tests, the step's Lua run in Lua 5.1),
-  `wow/ForgeTestBridge/tests/bridge.spec.lua` (chat count).
+  `wow/ForgeTestBridge/tests/bridge.spec.lua` (chat count),
+  `test_browser_backend.py::test_wait_until_runs_on_the_browser_backend`
+  (found 2026-12-02: the browser backend's step list lacked `wait_until`,
+  so the first live batch refused every plan before any client started).
   Decided 2026-12-02 by the owner (speed-ups for live tests): the plans'
   fixed waits add up to 1235 s, mostly waiting for roll
   timers and loot lines that often arrive much sooner*

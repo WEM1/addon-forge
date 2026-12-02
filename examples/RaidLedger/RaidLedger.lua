@@ -15,7 +15,7 @@ local MAX_ACTIVE = 10
 -- Default roll and tie-break lengths; /ledger timer changes them (saved).
 local ROLL_SECONDS = 30
 local TIE_SECONDS = 15
-local ROLL_LIMITS = { 10, 300 }
+local ROLL_LIMITS = { 3, 300 }
 local TIE_LIMITS = { 5, 120 }
 local EXPORT_FORMAT = "RS2"
 -- Tokens are not counted in the item tally (matched in the item link's name).

@@ -262,13 +262,15 @@ guild (README "Releasing an addon", REQUIREMENTS.md FR-15):
 - **Roll timers in plans** (decided 2026-12-02, to speed up live runs): a
   RaidLedger roll lasts 30 s by default, and RaidLedger keeps `/ledger timer`
   in its SavedVariables across sessions. A plan that does not test the
-  timer, the countdown or the tie-break sets `/ledger timer 10` right after
-  `/ledger newraid confirm` and waits 12 s for the roll to end. A plan whose
-  checks read the timer text (`30 Sekunden`, `noch 15 Sekunden`) sets
-  `/ledger timer reset` first, so a shortened timer from an earlier plan
-  never breaks it. Plans that are already at the 20-step limit
-  (`boss-loot-chests`, `tally`) keep their 33 s waits; they still pass with
-  either timer.
+  timer, the countdown or the tie-break sets `/ledger timer 3` (RaidLedger's
+  shortest since FR-RL-052 was changed on 2026-12-02) right after
+  `/ledger newraid confirm`, or `/ledger timer 6` when a screenshot or a
+  wishlist click must still land inside the roll. It ends each roll with
+  `wait_until ["chat", "gewonnen von", 10]` instead of a fixed wait. A plan
+  whose checks read the timer text (`30 Sekunden`, `noch 15 Sekunden`) sets
+  `/ledger timer reset` first. Plans at the 20-step limit (`boss-loot-chests`,
+  `tally`) set no timer and wait with `wait_until` up to 40 s, so they pass
+  with any timer.
 
 ## Browser backend facts (verified live, 2026-12-01)
 

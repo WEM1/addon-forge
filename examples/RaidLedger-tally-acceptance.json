@@ -13,11 +13,11 @@
     },
     {
       "type": "slash",
-      "value": "/ledger start"
+      "value": "/ledger timer 3"
     },
     {
-      "type": "wait",
-      "value": 1
+      "type": "slash",
+      "value": "/ledger start"
     },
     {
       "type": "roll",
@@ -27,8 +27,8 @@
       ]
     },
     {
-      "type": "wait",
-      "value": 33
+      "type": "wait_until",
+      "value": ["chat", "gewonnen von", 10]
     },
     {
       "type": "click",
@@ -54,8 +54,8 @@
       ]
     },
     {
-      "type": "wait",
-      "value": 33
+      "type": "wait_until",
+      "value": ["chat", "gewonnen von", 10]
     },
     {
       "type": "click",

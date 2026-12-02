@@ -150,7 +150,7 @@ Reports/screenshot evidence go into `examples\.forge-runs`.
 | `target_player` | `value: true` (needs `peers`) | the target is a player |
 
 `"steps"` act in the real client after fixtures and before the bridge suite
-(bridge observer only; at most 20 steps and 180 s of waits). Each type maps to
+(bridge observer only; at most 30 steps and 180 s of waits). Each type maps to
 one fixed SDK action:
 
 | Step | Value | Action |
