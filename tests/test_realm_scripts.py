@@ -80,7 +80,8 @@ function RegisterCreatureEvent(entry, event, fn) handlers[event] = fn; log[#log 
 function print() end
 local function unit(name, locale)
     local u = {name = name, health = 1000, max = 1000, alive = true, events = 0}
-    function u:GetDbcLocale() return locale end
+    function u:GetDbLocaleIndex() return locale end
+    function u:GetDbcLocale() return 0 end   -- live 7870d824e4aa: the server's DBC language, enUS
     function u:GetName() return self.name end
     return u
 end

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "addon": "ForgeExample",
+  "addon": "ForgeBossWatch",
   "character": "Test",
   "peers": 0,
   "fixtures": ["master_loot", "boss_fight"],
@@ -19,9 +19,12 @@
   "checks": [
     {"type": "player_in_world", "value": true},
     {"type": "event_fired", "value": "PLAYER_REGEN_DISABLED"},
-    {"type": "event_fired", "value": "CHAT_MSG_MONSTER_YELL"},
-    {"type": "event_fired", "value": "UNIT_SPELLCAST_START"},
     {"type": "event_fired", "value": "PLAYER_REGEN_ENABLED"},
+    {"type": "global_equals", "path": "ForgeBossWatch.casts.116", "value": true},
+    {"type": "global_equals", "path": "ForgeBossWatch.casts.133", "value": true},
+    {"type": "global_equals", "path": "ForgeBossWatch.casts.686", "value": true},
+    {"type": "global_equals", "path": "ForgeBossWatch.yells", "value": 3},
+    {"type": "global_equals", "path": "ForgeBossWatch.died", "value": true},
     {"type": "chat_contains", "value": "Phase"},
     {"type": "no_lua_errors", "value": true}
   ]

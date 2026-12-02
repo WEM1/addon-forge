@@ -213,7 +213,11 @@ kills it without loot. The steps go forward only. The fixture writes the
 creature row once from `agent_scenarios/sql/forge_boss_fight.sql`
 (`INSERT IGNORE`); the worldserver must then be restarted once
 (`docker restart ac-worldserver`), and the first run says so. Example:
-`examples/forge-boss-fight-scenario.json`.
+`examples/forge-boss-fight-scenario.json` with the observer addon
+`examples/ForgeBossWatch`, which records the boss's casts from the combat log
+(`UNIT_SPELLCAST_START` does not fire for a boss that is not the player's
+target). The browser client sends no combat-log `UNIT_DIED` yet, so that
+plan's `ForgeBossWatch.died` check fails there (run `60031aa5efc0`).
 
 `peer_roll`, `peer_trade` and `peer_say` need `"fixtures": ["master_loot"]`. A step the
 client or bot does not perform (missing command, hidden button, trade not

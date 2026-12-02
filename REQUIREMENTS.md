@@ -810,7 +810,9 @@ handling, sandbox limits, loopback-only binding, input validation) are in
     schools): Frostbolt 116, Fireball 133, Shadow Bolt 686.
   - **Yells in the client's language:** mod-ale cannot send a creature-text
     group in each listener's locale, so the script picks the text by the
-    character's client language (`GetDbcLocale`: deDE, otherwise English).
+    character's client language (`GetDbLocaleIndex`: deDE, otherwise English;
+    `GetDbcLocale` is the server's DBC language, enUS on this realm, and gave
+    English yells to a deDE client in run `7870d824e4aa`).
     One fight has one yell language, the plan character's. Texts: "Phase
     eins! Frost!", "Phase zwei! Feuer!", "Phase drei! Schatten!" and "Phase
     one! Frost!", "Phase two! Fire!", "Phase three! Shadow!".
@@ -821,7 +823,17 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   - **Rules:** `boss_fight` needs the bridge observer and `peers` = 0; the
     `forge_boss` step needs `boss_fight` and goes forward only (FR-5.3,
     FR-5.4). The spells do little or no harm to the test character.
-  *PARTIAL (offline): `agent_scenarios/boss_fight_test.go`,
+  *PARTIAL (live in the browser client, 2026-12-02: run `60031aa5efc0` of
+  `examples/forge-boss-fight-scenario.json` with the observer addon
+  `examples/ForgeBossWatch`: combat started and ended, all three phase steps
+  and the kill answered `ok`, the addon saw SPELL_CAST_START for 116, 133 and
+  686 in the combat log and three German yells, and the boss was removed. Two
+  browser-client gaps remain: it sends no combat-log `UNIT_DIED` for the kill
+  (the plan's `ForgeBossWatch.died` check fails), and it does not draw display
+  31119. `UNIT_SPELLCAST_START` does not fire for the boss in 3.3.5a either,
+  because the boss is not the player's target; addons read its casts from the
+  combat log. Run `f273735fcc62` wrote the creature row and asked for the
+  restart, as designed. Offline: `agent_scenarios/boss_fight_test.go`,
   `realm/lua_scripts/forge_boss_fight.lua`, `loot_scenario.FixturePeer.forge_boss`,
   `examples/forge-boss-fight-scenario.json`;
   `test_realm_scripts.py::test_the_fight_script_runs_the_three_phases_in_the_characters_language`

@@ -20,7 +20,7 @@ local CREATURE_EVENT_ON_LEAVE_COMBAT = 2
 local CREATURE_EVENT_ON_DIED = 4
 local CREATURE_EVENT_ON_REMOVE = 37
 local LANG_UNIVERSAL = 0
-local LOCALE_DEDE = 3               -- AzerothCore LocaleConstant
+local LOCALE_DEDE = 3               -- AzerothCore LocaleConstant; GetDbcLocale is the server's DBC language
 local CAST_EVERY_MS = 6000
 
 -- Rank-1 spells: little harm to the test character, three different schools.
@@ -51,7 +51,7 @@ local function enterPhase(boss, target, number)
     if number == 1 then
         boss:AttackStart(target)
     end
-    boss:SendUnitYell(target:GetDbcLocale() == LOCALE_DEDE and phase.deDE or phase.enUS, LANG_UNIVERSAL)
+    boss:SendUnitYell(target:GetDbLocaleIndex() == LOCALE_DEDE and phase.deDE or phase.enUS, LANG_UNIVERSAL)
     castPhaseSpell(0, 0, 0, boss)
     boss:RegisterEvent(castPhaseSpell, CAST_EVERY_MS, 0)
 end
