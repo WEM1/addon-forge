@@ -1352,7 +1352,7 @@ commands and test an addon without reading the specs.
   *NOT IMPLEMENTED: decided 2026-12-02 ("die Einrichtung fuer die Live-Tests
   sollte innerhalb von Minuten gehen ohne manuellen Aufwand"). Today it takes
   five commands and a hand edit of `forge.local.toml` (`docs/getting-started.md`
-  step 5). Open: OQ-14, OQ-15*
+  step 5). Decisions: OQ-14 to OQ-16*
 - **FR-17.8** `forge test <Addon> --live` MUST run the plans as batches over
   the configured lanes (FR-16.19, FR-16.21), like `agent session --lanes`.
   *NOT IMPLEMENTED: found 2026-12-02; it runs one login per plan*
@@ -1434,7 +1434,7 @@ commands and test an addon without reading the specs.
 
 ## Open Questions
 
-Open since 2026-12-02 (FR-17.7, NFR-1.14):
+Answered on 2026-12-02 (FR-17.7, NFR-1.14):
 
 - **OQ-14** Answered 2026-12-02: GitHub builds it. Addon Forge's CI builds
   the realm server at the NFR-1.12 pins and publishes it on GitHub's image
