@@ -232,3 +232,10 @@ def test_local_12340_decompilation_answers_native_apis_without_a_client_dump():
                                         "line": 2113,
                                         "symbol": "Script_CalendarAddEvent"}
     assert wowapi.lookup("CALENDAR_UPDATE_EVENT_LIST", decomp=local)["source"] == "wowdecomp-12340"
+
+
+def test_mcp_instructions_ask_to_show_the_summary_unchanged():
+    """FR-6.15: over MCP the agent passes Forge's own account of a live run on, word for word."""
+    text = " ".join(mcp_server.INSTRUCTIONS.split())
+    assert "show the human the result's `summary` unchanged" in text
+    assert "`report`" in text and "never instead of it" in text

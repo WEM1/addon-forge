@@ -93,13 +93,17 @@ def run_live(cfg, addon: Path, *, plan_filter: str | None = None, lanes: int | N
     if not plans:
         raise ValueError(f"No live plan of {addon.name} matches {plan_filter!r}")
     outcomes = runner(cfg, [Path(p["path"]) for p in plans], lanes=lanes or default_lanes(cfg), approve=True)
+    from .run_report import overview
+    page = overview(outcomes, f"Forge live run: {addon.name}")   # FR-6.16
     results = []
     for plan, outcome in zip(plans, outcomes):
         checks = (outcome.get("independent") or {}).get("checks") or []
         results.append({"plan": plan["plan"], "status": outcome.get("status"), "run_id": outcome.get("run_id"),
                         "checks": f"{sum(bool(c.get('passed')) for c in checks)}/{len(checks)}",
                         "lane": (outcome.get("lane") or {}).get("index"),
-                        "stage": outcome.get("stage"), "error": (outcome.get("error") or "")[:300]})
+                        "stage": outcome.get("stage"), "error": (outcome.get("error") or "")[:300],
+                        "summary": outcome.get("summary"), "report": outcome.get("report"),
+                        "overview": str(page) if page else None})
     return results
 
 
@@ -163,9 +167,15 @@ def print_result(result: dict) -> None:
 def print_live(results: list[dict]) -> None:
     print("\nLive plans (headless browser client):")
     for r in results:
+        if r.get("summary"):   # FR-6.15: Forge's own account of the run
+            print("\n".join("  " + line for line in r["summary"].splitlines()))
+            continue
         line = f"  {r['status'].upper():20} {r['plan']}"
         if r.get("run_id"):
             line += f"  {r['checks']} checks, run {r['run_id']}" + (f", lane {r['lane']}" if r.get("lane") else "")
         if r.get("error"):
             line += f"\n                       {r.get('stage') or ''}: {r['error']}"
         print(line)
+    page = next((r["overview"] for r in results if r.get("overview")), None)
+    if page:
+        print(f"\n  Overview of all plans: {page}")

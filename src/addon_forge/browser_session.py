@@ -19,6 +19,7 @@ from pathlib import Path
 
 from .browser_client import NOT_IMPLEMENTED, BrowserClient, BrowserError, check_checkout, stage_addon
 from .config import Config
+from .run_report import progress, summary, write_page
 from .scenario_plan import evaluate, load_plan, slash_commands, watch_paths
 from .validate import check_addon, is_valid
 
@@ -225,6 +226,8 @@ def run_browser_batch(cfg: Config, plan_paths: list[Path], *, approve: bool = Fa
             log(index, {"status": "infrastructure_error", "error": str(exc)})
             raise
         if done is not None:
+            if done.get("status") != "plan_only":
+                done["summary"] = summary(done)
             results[index] = done
             log(index, done)
         else:
@@ -343,7 +346,8 @@ def _prepare(cfg: Config, plan_path: Path, *, approve: bool, credentials, checko
     if plan.get("steps"):
         operations.append("Run steps: " + ", ".join(f"{s['type']} {s['value']}" for s in plan["steps"]))
     operations += ["Run in-game bridge suite", "Check independent snapshot assertions", "Log out and stop the browser client"]
-    preview = {"backend": "browser", "plan": plan, "addon_dir": str(addons[0]), "operations": operations}
+    preview = {"backend": "browser", "plan": plan, "plan_file": plan_path.name, "addon_dir": str(addons[0]),
+               "operations": operations}
     if missing:
         preview["unsupported"] = missing
     if not approve:
@@ -413,6 +417,14 @@ def _live(cfg: Config, batch: list[dict], *, client_factory, time_limit: float |
     watchdog = _Watchdog(limit, getattr(client, "close", lambda: None))
     starts: list[int] = []      # the first watchdog mark of each plan
     current = 0
+    prefix = f"lane {lane}: " if lane > 1 else ""
+
+    def say(line: str) -> None:   # FR-6.14
+        progress(f"{prefix}{batch[current]['plan_path'].name}: {line}")
+
+    def mark(stage: str) -> None:
+        watchdog.mark(stage)
+        say(stage)
     try:
         with watchdog, client:
             for n, prepared in enumerate(batch):
@@ -420,7 +432,7 @@ def _live(cfg: Config, batch: list[dict], *, client_factory, time_limit: float |
                 since: dict = {}     # the first plan sees its client's logs from the login on
                 if n == 0:
                     starts.append(0)
-                    watchdog.mark("deploy")
+                    mark("deploy")
                     for addon in (*prepared["addons"], BRIDGE_SRC):
                         stage_addon(addon, client.addons_dir)
                     if plan.get("member_addons"):
@@ -432,14 +444,14 @@ def _live(cfg: Config, batch: list[dict], *, client_factory, time_limit: float |
                             target.parent.mkdir(parents=True, exist_ok=True)
                             target.write_text("".join(f"{name}: disabled\r\n" for name in off), encoding="utf-8",
                                               newline="")
-                    watchdog.mark("login")
+                    mark("login")
                     for slot, page in pages.items():
                         client.wait_page(page)
                         client.enter_world(plan["character"] if slot == "main" else plan["member"], page=page)
                 else:
                     # A fresh Lua state, bridge and add-on files without a new login (FR-16.19).
                     starts.append(len(watchdog.marks))
-                    watchdog.mark("reload")
+                    mark("reload")
                     for addon in (*prepared["addons"], BRIDGE_SRC):
                         stage_addon(addon, client.addons_dir)
                     # Each plan starts without the saved data of the one before, like a new client.
@@ -458,8 +470,9 @@ def _live(cfg: Config, batch: list[dict], *, client_factory, time_limit: float |
                             pass
                         raise
                 results[n].update(_run(client, cfg, plan, prepared["owners"], run_ids[n], evidence[n], pages,
-                                       BRIDGE_VERSION, mark=watchdog.mark, lane=lane, since=since))
-            watchdog.mark("logout")
+                                       BRIDGE_VERSION, mark=mark, lane=lane, since=since, say=say))
+                say(results[n].get("status", "?"))
+            mark("logout")
             for page in pages.values():
                 client.logout(page=page)
     except BrowserError as exc:
@@ -487,13 +500,20 @@ def _live(cfg: Config, batch: list[dict], *, client_factory, time_limit: float |
             result["timings"] = {**prepared["timings"], **live,
                                  "total": round(prepared["prepared"] + sum(live.values()), 1)}
             found.mkdir(parents=True, exist_ok=True)
+            result["report"] = str(found / f"{run_id}.html")
+            try:
+                write_page(result)
+            except OSError as exc:   # the run's outcome stands; the page is only a view of it
+                result["report_error"] = str(exc)
+                result.pop("report")
+            result["summary"] = summary(result)
             (found / f"{run_id}.json").write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
     return results
 
 
 def _run(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...], run_id: str,
          evidence_dir: Path, pages: dict[str, str], bridge_version: int, mark=lambda stage: None,
-         lane: int = 1, since: dict | None = None) -> dict:
+         lane: int = 1, since: dict | None = None, say=lambda line: None) -> dict:
     pids = {slot: int(page) for slot, page in pages.items()}
     # This run's fixture log and fixture and step screenshots (lanes run at once, FR-16.21).
     own = evidence_dir / run_id
@@ -525,12 +545,12 @@ def _run(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...]
             peer = fixture.pop("peer", None)
             out["fixtures"] = {"master_loot": fixture}
         return _judge(client, cfg, plan, owners, run_id, evidence_dir, pages, bridge_version, rpc, pids, peer, out,
-                      mark, since)
+                      mark, since, say)
 
 
 def _judge(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...], run_id: str, evidence_dir: Path,
            pages: dict[str, str], bridge_version: int, rpc, pids: dict, peer, out: dict,
-           mark=lambda stage: None, since: dict | None = None) -> dict:
+           mark=lambda stage: None, since: dict | None = None, say=lambda line: None) -> dict:
     """Steps, the bridge suite on every page and the independent checks (fixtures held open by the caller)."""
     from .bridge import bridge_run, judge
     from .plan_steps import StepFailed, run_steps
@@ -542,7 +562,9 @@ def _judge(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ..
             return client.screenshot(evidence_dir / run_id / f"step-{name}{suffix}.png", page=pages[which])
         try:
             out["steps"] = run_steps(plan["steps"], pids["main"], rpc=rpc, pids={k: v for k, v in pids.items() if k != "main"},
-                                     screenshot=screenshot, hardware_click=browser_hardware_click(client), peer=peer)
+                                     screenshot=screenshot, hardware_click=browser_hardware_click(client), peer=peer,
+                                     progress=lambda i, count, step: say(
+                                         f"step {i}/{count} {step['type']} {str(step['value'])[:60]}"))
         except StepFailed as exc:
             return {**out, "status": "failed", "stage": "steps", "steps": getattr(exc, "log", []), "error": str(exc),
                     **_evidence(client, evidence_dir, run_id, pages, since)}
