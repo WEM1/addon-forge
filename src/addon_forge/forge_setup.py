@@ -20,7 +20,7 @@ from pathlib import Path
 
 from .run_report import progress
 
-BUILD = "3.3.5.12340"
+VERSION = "3.3.5"        # any 3.3.5 build counts; the build number is not checked (FR-17.7)
 TEST_MARKER = ".addon-forge-test-copy.json"
 BROWSER_LOCALES = ("deDE", "enGB")
 PLAYERS = (("main", "FORGETEST", "Test"), ("member", "FORGEMEMBER", "Raidmember"))
@@ -52,9 +52,9 @@ def _exe(folder: Path) -> Path | None:
 
 
 def is_client(folder: Path) -> bool:
-    """A 3.3.5a (12340) client that is not one of Forge's own test copies."""
+    """A 3.3.5 client that is not one of Forge's own test copies."""
     exe = _exe(folder)
-    return exe is not None and not (folder / TEST_MARKER).exists() and file_version(exe) == BUILD
+    return exe is not None and not (folder / TEST_MARKER).exists()         and (file_version(exe) or "").startswith(VERSION + ".")
 
 
 def search_roots() -> list[Path]:
@@ -64,7 +64,7 @@ def search_roots() -> list[Path]:
 
 
 def find_clients(roots: list[Path] | None = None) -> list[Path]:
-    """3.3.5a clients in each root, its Games and Program Files folders, one folder deep (FR-17.7)."""
+    """3.3.5 clients in each root, its Games and Program Files folders, one folder deep (FR-17.7)."""
     found: list[Path] = []
     for root in roots if roots is not None else search_roots():
         for sub in SEARCH_DIRS:
@@ -207,14 +207,14 @@ def run(*, wow: Path | None = None, config: Path = Path("forge.local.toml"), tes
     if wow is None:
         clients = find_clients(roots)
         if not clients:
-            raise ValueError("No 3.3.5a (12340) client found; name its folder with --wow")
+            raise ValueError("No 3.3.5 client found; name its folder with --wow")
         if len(clients) > 1:
-            raise ValueError("Several 3.3.5a clients found; pick one with --wow: "
+            raise ValueError("Several 3.3.5 clients found; pick one with --wow: "
                              + ", ".join(str(c) for c in clients))
         wow = clients[0]
     wow = wow.expanduser().resolve()
     if not is_client(wow) and not (have_wow and Path(have_wow).resolve() == wow):
-        raise ValueError(f"{wow} holds no 3.3.5a client (Wow.exe with file version {BUILD})")
+        raise ValueError(f"{wow} holds no 3.3.5 client (Wow.exe with file version {VERSION}.x)")
     locale = client_locale(wow)
     test_wow = (test_wow or (Path(have_wow) if have_wow else wow.with_name(wow.name + "-Forge-Test"))).expanduser().resolve()
     realm = (realm or Path((existing.get("realm") or {}).get("source_dir") or

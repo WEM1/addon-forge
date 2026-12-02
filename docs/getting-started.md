@@ -120,7 +120,7 @@ First see what it would do, then do it:
 .venv\Scriptsorge setup --approve-local-setup
 ```
 
-`forge setup` finds your client (a `Wow.exe` of build 3.3.5.12340; name it with `--wow "D:\WoW"` when
+`forge setup` finds your client (a `Wow.exe` of version 3.3.5; name it with `--wow "D:\WoW"` when
 there are several) and then, skipping every step that is already done:
 
 1. fetches AzerothCore and mod-ale at Forge's pinned versions, binds every port to 127.0.0.1, copies

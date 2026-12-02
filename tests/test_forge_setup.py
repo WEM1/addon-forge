@@ -25,12 +25,14 @@ def test_file_version_reads_the_version_resource(tmp_path):
     assert forge_setup.file_version(tmp_path / "x.exe") is None
 
 
-def test_find_clients_skips_other_builds_and_test_copies(tmp_path):
+def test_find_clients_takes_any_335_build_but_skips_other_versions_and_test_copies(tmp_path):
     good = fake_exe(tmp_path / "Games" / "WoW335")
+    other_build = fake_exe(tmp_path / "Games" / "WoW335b", (3, 3, 5, 12345))
     fake_exe(tmp_path / "Games" / "Cata", (4, 3, 4, 15595))
+    fake_exe(tmp_path / "Games" / "WoW33", (3, 3, 0, 9947))
     copy = fake_exe(tmp_path / "WoW335-Forge-Test")
     (copy / ".addon-forge-test-copy.json").write_text("{}")
-    assert forge_setup.find_clients([tmp_path]) == [good.resolve()]
+    assert forge_setup.find_clients([tmp_path]) == [good.resolve(), other_build.resolve()]
 
 
 def test_locale_must_be_one_the_browser_client_runs(tmp_path):

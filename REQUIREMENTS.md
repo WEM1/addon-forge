@@ -1490,8 +1490,9 @@ commands and test an addon without reading the specs.
   How (2026-12-02):
   - **Finding the client:** `--wow` names the client; without it, setup looks
     in each drive's root, `Games` and `Program Files` folders for a folder whose
-    `Wow.exe` carries file version 3.3.5.12340 (read from its version
-    resource), and refuses when it finds none or more than one (it lists them).
+    `Wow.exe` carries a file version starting with 3.3.5 (read from its
+    version resource; the build number is not checked, decided 2026-12-02),
+    and refuses when it finds none or more than one (it lists them).
     A Forge test copy (marked) is never a source.
   - **Defaults:** the test copy goes to `<client>-Forge-Test` beside the
     client, the realm to `azerothcore-wotlk` beside the Forge checkout, and the
