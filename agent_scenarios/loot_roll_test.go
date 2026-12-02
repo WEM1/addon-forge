@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -103,6 +104,7 @@ func TestLootRollFixture(t *testing.T) {
 			}
 		}
 	}
+	sweepBags(t, bot, characters) // FR-10.20: earlier runs' loot, e.g. boss_loot's
 	removeFixtureItems(t, bot, characters)
 	t.Cleanup(func() { removeFixtureItems(t, bot, characters) })
 	bot.SetLootMethod(t, client.LootMethodMasterLoot, master, e2eharness.LootThresholdUncommon)
@@ -561,6 +563,139 @@ func removeFixtureItems(t *testing.T, bot *e2eharness.ScenarioBot, characters []
 			}
 		}
 		t.Logf("item cleanup: fixture items %v removed from 0x%X", fixtureItems, guid)
+	}
+	_ = bot.World.SetTarget(0)
+}
+
+// bagItem is one row of a character's inventory as the server saved it:
+// Bag 0 holds the worn items (slots 0-18), the equipped bags (19-22), the
+// backpack (23-38), the bank (39-73) and the keyring (86-117); any other Bag
+// is the item GUID of the container the item lies in.
+type bagItem struct {
+	GUID  uint64
+	Entry uint32
+	Count int
+	Bag   uint64
+	Slot  int
+}
+
+// itemKind is an item's quality and class from item_template.
+type itemKind struct {
+	Quality int
+	Class   int
+}
+
+const (
+	itemClassContainer = 1
+	itemClassQuest     = 12
+	bagSweepQuality    = 2 // uncommon and better: what master loot hands out
+)
+
+// bagSweepCommands (FR-10.20, SC-014) removes earlier runs' loot from the
+// backpack and the equipped bags: uncommon or better, no container, no quest
+// item, nothing the character wears (the server may take the worn copy), and
+// never the bank or the keyring. One ".additem <id> -<count>" per item ID.
+func bagSweepCommands(items []bagItem, kinds map[uint32]itemKind) []string {
+	worn, bags := map[uint32]bool{}, map[uint64]bool{}
+	for _, it := range items {
+		if it.Bag == 0 && it.Slot >= 0 && it.Slot <= 18 {
+			worn[it.Entry] = true
+		}
+		if it.Bag == 0 && it.Slot >= 19 && it.Slot <= 22 {
+			bags[it.GUID] = true
+		}
+	}
+	counts := map[uint32]int{}
+	for _, it := range items {
+		inBags := (it.Bag == 0 && it.Slot >= 23 && it.Slot <= 38) || (it.Bag != 0 && bags[it.Bag])
+		kind, known := kinds[it.Entry]
+		if !inBags || !known || worn[it.Entry] || it.Count < 1 || kind.Quality < bagSweepQuality ||
+			kind.Class == itemClassContainer || kind.Class == itemClassQuest {
+			continue
+		}
+		counts[it.Entry] += it.Count
+	}
+	entries := make([]uint32, 0, len(counts))
+	for entry := range counts {
+		entries = append(entries, entry)
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i] < entries[j] })
+	commands := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		commands = append(commands, fmt.Sprintf(".additem %d -%d", entry, counts[entry]))
+	}
+	return commands
+}
+
+// readBags reads a character's saved inventory and the kinds of its items with
+// fixed read-only queries (FR-10.20).
+func readBags(character uint64) ([]bagItem, map[uint32]itemKind, error) {
+	chars, err := e2eharness.OpenCharDB()
+	if err != nil {
+		return nil, nil, err
+	}
+	defer chars.Close()
+	rows, err := chars.Query("SELECT ci.item, ii.itemEntry, ii.count, ci.bag, ci.slot FROM character_inventory ci "+
+		"JOIN item_instance ii ON ii.guid = ci.item WHERE ci.guid = ?", character&0xFFFFFFFF)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	var items []bagItem
+	for rows.Next() {
+		var it bagItem
+		if err := rows.Scan(&it.GUID, &it.Entry, &it.Count, &it.Bag, &it.Slot); err != nil {
+			return nil, nil, err
+		}
+		items = append(items, it)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	world, err := e2eharness.OpenWorldDB()
+	if err != nil {
+		return nil, nil, err
+	}
+	defer world.Close()
+	kinds := map[uint32]itemKind{}
+	for _, it := range items {
+		if _, seen := kinds[it.Entry]; seen {
+			continue
+		}
+		var kind itemKind
+		if world.QueryRow("SELECT Quality, class FROM item_template WHERE entry = ?", it.Entry).Scan(&kind.Quality, &kind.Class) == nil {
+			kinds[it.Entry] = kind
+		}
+	}
+	return items, kinds, nil
+}
+
+// sweepBags selects each character and removes earlier runs' loot from its
+// bags; a failure is logged, never fatal (it is cleanup).
+func sweepBags(t *testing.T, bot *e2eharness.ScenarioBot, characters []uint64) {
+	t.Helper()
+	for _, guid := range characters {
+		items, kinds, err := readBags(guid)
+		if err != nil {
+			t.Logf("bag sweep: could not read the bags of 0x%X: %v", guid, err)
+			continue
+		}
+		commands := bagSweepCommands(items, kinds)
+		if len(commands) == 0 {
+			t.Logf("bag sweep: no earlier loot in the bags of 0x%X", guid)
+			continue
+		}
+		if err := bot.World.SetTarget(guid); err != nil {
+			t.Logf("bag sweep: could not select 0x%X: %v", guid, err)
+			continue
+		}
+		time.Sleep(300 * time.Millisecond)
+		for _, command := range commands {
+			if err := bot.World.SendGMCommand(command); err != nil {
+				t.Logf("bag sweep: %s for 0x%X: %v", command, guid, err)
+			}
+		}
+		t.Logf("bag sweep: removed %d item IDs from the bags of 0x%X: %v", len(commands), guid, commands)
 	}
 	_ = bot.World.SetTarget(0)
 }

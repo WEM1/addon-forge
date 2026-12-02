@@ -581,6 +581,30 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   failed in the browser with "Inventar des Spielers ist voll" (run
   `469df67414fe`): the test character's bags had filled up from the day's
   fixture runs*
+- **FR-10.20** `master_loot` (and the fixtures built on it) MUST also empty
+  the plan's characters' bags of loot from earlier runs, right after the
+  party forms and before the FR-10.18 cleanup: every item of uncommon or
+  better quality in the backpack and in the equipped bags. It MUST keep
+  containers, quest items, grey and white items, items of unknown quality,
+  every item the character wears (also a copy of it in the bags, because the
+  server's removal may take the worn copy), and everything in the bank and the
+  keyring. The bot reads the bags with fixed read-only queries of the
+  characters and world databases (as the server saved them at the last
+  logout) and removes each item ID with the server's own
+  `.additem <item> -<count>` on the selected character, the count being the
+  copies found in the bags. It runs before every loot plan, so boss loot can
+  never fill the bags.
+  *IMPLEMENTED (live: before the boss_loot sessions `64e410aa63fd`,
+  `37a65e8d1459` and `94e4ac512b37` on 2026-12-02, all of which passed; the
+  fixture log of the last shows `bag sweep: removed 3 item IDs from the bags
+  of 0x2`, the previous plan's boss loot): `agent_scenarios/loot_roll_test.go`
+  (`bagSweepCommands`, `readBags`, `sweepBags`);
+  `agent_scenarios/loot_check_test.go::TestBagSweepRemovesOnlyLootFromTheBags`.
+  A read-only dry run against the owner's realm on 2026-12-02 found 21
+  inventory rows for Test and would remove 12 item IDs (14 items, Icecrown
+  loot and one Essence of Fire), nothing worn, no bag, nothing in the bank.
+  Decided 2026-12-02 by the owner ("Fixture empties bags") after the three boss_loot plans lost 5 of 9 hand-outs to full bags
+  (sessions `28a3a071c2bd`, `6e450e0020cb`, `e6e7d36ea303`)*
 - **FR-10.19** The `boss_loot` fixture (with `master_loot`) MUST form the
   party under master loot with the plan's character as master looter, kill no
   creature at the start, and run Icecrown Citadel's real bosses and chests
@@ -625,7 +649,15 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `test_loot_scenario.py`, `test_realm_scripts.py`,
   `agent_scenarios/boss_check_test.go`. The other bosses and chests
   (Deathbringer's Cache, Cache of the Dreamwalker) and a Horde character are
-  not run live. Decided 2026-12-01 (the owner: "the chests also need to
+  not run live; plans for every other boss and both chests exist, three bosses
+  each (20 steps, 180 s of waits): `RaidLedger-boss-loot-lower-spire-`,
+  `-plague-blood-` and `-chests-acceptance.json`. Their first live runs
+  (2026-12-02, sessions `28a3a071c2bd`, `6e450e0020cb`, `e6e7d36ea303`) lost
+  5 of 9 hand-outs to the Test character's full bags; after the bag sweep
+  (FR-10.20) all three passed on 2026-12-02 (sessions `64e410aa63fd`,
+  `37a65e8d1459`, `94e4ac512b37`, 9/9, 9/9 and 8/8 checks): every other boss
+  and both other chests were killed or opened and looted as master looter.
+  Still not run live: a Horde character. Decided 2026-12-01 (the owner: "the chests also need to
   work")*
 - **FR-10.2** `master_loot` MUST revive the graphical and member characters
   before and after the kill, and confirm that the corpse is gone from the
