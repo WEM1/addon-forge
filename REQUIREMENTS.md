@@ -1440,9 +1440,11 @@ Open since 2026-12-02 (FR-17.7, NFR-1.14):
   registry (ghcr.io); `forge setup` only downloads it, pinned by digest.
   No AzerothCore fork: the CI fetches upstream AzerothCore and mod-ale at
   their pins and applies Forge's build-argument patch (answered 2026-12-02).
-- **OQ-15** TO BE DECIDED: whether `forge setup` installs missing programs
-  (Go, Node) with winget, or runs everything but Docker Desktop in containers
-  (the owner's question, 2026-12-02). Measured the same day with wotlk-client
+- **OQ-15** Answered 2026-12-02: the realm (ready-built, OQ-14) and the Go
+  fixtures run in Docker, so no one installs Go; the browser client stays on
+  the PC, where it is fast enough for two lanes, and `forge setup` installs a
+  missing Node with winget after one question. A PC needs only Docker
+  Desktop, Python and the user's 3.3.5a client. Measured the same day with wotlk-client
   in a local Playwright 1.64.1 container on the realm's Docker network
   (Chromium without a GPU, so WebGL runs on the CPU; Chromium's own sandbox
   off, the container is the boundary): `RaidLedger-window` passed in 52.7 s
