@@ -845,6 +845,22 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   *REMOVED 2026-12-01 (OQ-13: the real-client path is gone; live runs use the browser backend, FR-16.12). Before: NOT IMPLEMENTED: decided 2026-10-21 (ARCHITECTURE.md AQ-1); unknown whether
   the SDK works under Wine*
 
+- **FR-11.14** Addon Forge's GitHub CI MUST build the realm server images
+  (`worldserver`, `authserver`, `db-import`, `client-data`) from AzerothCore
+  and mod-ale at their NFR-1.12 pins, with mod-ale on Lua 5.1 and Forge's
+  Dockerfile patch, and publish them as
+  `ghcr.io/robinschweitz/forge-realm-<target>:ac-<commit>-ale-<commit>`
+  (12-character commits). Each image MUST name its sources and both commits
+  in its labels (the AzerothCore licence asks for the source). The workflow
+  runs on `main` only, by hand or when the pins or the build change, and
+  skips a tag that is already published. An image MUST NOT hold client files
+  or anything made from them (SC-018). `forge setup` pulls these images by
+  digest (FR-17.7, OQ-14).
+  *PARTIAL: decided 2026-12-02 (OQ-14). `realm_images.py`,
+  `.github/workflows/realm-images.yml`; `test_realm_images.py` (6 tests);
+  `prepare` ran for real on 2026-12-02 (both pins, patch applied). The
+  workflow has not run yet, and `forge setup` does not pull the images yet*
+
 ### 12. MCP server (`forge mcp`)
 
 - **FR-12.1** The system MUST serve `forge_new`, `forge_check`, `forge_spec`,
