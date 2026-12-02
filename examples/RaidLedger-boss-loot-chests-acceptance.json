@@ -32,8 +32,8 @@
       ]
     },
     {
-      "type": "wait",
-      "value": 33
+      "type": "wait_until",
+      "value": ["chat", "gewonnen von", 40]
     },
     {
       "type": "click",
@@ -59,8 +59,8 @@
       ]
     },
     {
-      "type": "wait",
-      "value": 33
+      "type": "wait_until",
+      "value": ["chat", "gewonnen von", 40]
     },
     {
       "type": "click",
@@ -82,8 +82,8 @@
       ]
     },
     {
-      "type": "wait",
-      "value": 33
+      "type": "wait_until",
+      "value": ["chat", "gewonnen von", 40]
     },
     {
       "type": "click",

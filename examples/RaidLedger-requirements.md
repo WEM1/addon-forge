@@ -374,8 +374,9 @@ them here is open work (REQUIREMENTS.md FR-14.5).
 ### FR-RL-052 - The roll time is set by the raid
 - **Status:** Implemented (offline)
 - **Source:** User decision, 2026-10-17 (the core loot rules, listed here on 2026-12-02 for Addon Forge FR-14.5).
-- **Statement:** The roll and tie-break lengths MUST be configurable (`/ledger timer <s> [tie s]`, default 30 and 15 seconds, saved), and reminders come at half and a quarter of the time.
+- **Statement:** The roll and tie-break lengths MUST be configurable (`/ledger timer <s> [tie s]`, default 30 and 15 seconds, saved; roll 3-300 seconds, tie-break 5-120), and reminders come at half and a quarter of the time.
 - **Verification:** `roll_timer.spec.lua`
+- **Note:** The shortest roll was 10 s until 2026-12-02. The owner lowered it to 3 s so that live acceptance plans that do not test timing finish sooner (Addon Forge speed-ups); in a raid the default 30 s stays.
 
 ### FR-RL-053 - A free roll for unwanted bind-on-equip items
 - **Status:** Implemented (offline)
