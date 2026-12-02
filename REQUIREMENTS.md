@@ -1539,8 +1539,15 @@ commands and test an addon without reading the specs.
   - **Vault:** test passwords go to the Secret Service; plaintext keyrings
     are refused (SC-011, as FR-11.11 decided).
   - **Docker:** the user's own rootless Docker socket counts as local; every
-    port stays bound to 127.0.0.1 (SC-012). The code for both points is on the
-    branch `linux-rootless-realm` (PR #14).
+    port stays bound to 127.0.0.1 (SC-012). Under rootless Docker the realm's
+    services run as container root, written to Forge's marked compose
+    override blocks. The code for both points came from the branch
+    `linux-rootless-realm` (PR #14).
+    *IMPLEMENTED (offline, 2026-12-02): `local_realm.local_rootless_socket`,
+    `local_realm.run_as_container_root`;
+    `test_local_realm.py::test_rootless_socket_of_this_user_counts_as_local`,
+    `::test_rootless_docker_runs_the_realm_services_as_container_root`; not run
+    on Linux yet*
   - **Node:** a system Node >= 22.18 is used as it is. Otherwise setup
     downloads the official Node tarball of a version pinned in Forge's code
     (`linux-x64` or `linux-arm64`) from nodejs.org into `.forge-tools/node`,

@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import stat
 import subprocess
 import sys
 import tomllib
@@ -99,6 +100,36 @@ PREBUILT_BLOCKS = tuple(
     (service, PREBUILT_MARK, f"    {PREBUILT_MARK}\n    image: {realm_image(target)}\n", ("image:",),
      f"{service} image {realm_image(target)}")
     for service, target in REALM_SERVICES.items())
+# Rootless Docker (FR-17.9) maps container root to the host user who owns the checkout, while the
+# images' "acore" user maps to an unrelated sub-UID that cannot write env/dist (db-import failed with
+# "Permission denied" on 2026-10-20, PR #14), so these services run as container root there.
+ROOTLESS_MARK = "# Addon Forge: container root under rootless Docker (REQUIREMENTS.md FR-17.9)"
+ROOTLESS_BLOCKS = tuple(
+    (service, ROOTLESS_MARK, f"    {ROOTLESS_MARK}\n    user: \"0:0\"\n", ("user:",),
+     f"{service} as container root (rootless Docker)")
+    for service in ("ac-db-import", "ac-client-data-init", "ac-authserver", "ac-worldserver"))
+
+
+def local_rootless_socket(host: str) -> bool:
+    """True only for this user's own rootless Docker socket (/run/user/<uid>/docker.sock, owned by
+    this user); any other DOCKER_HOST may be a remote daemon (SECURITY.md SC-012)."""
+    if not hasattr(os, "getuid"):
+        return False
+    path = Path(f"/run/user/{os.getuid()}/docker.sock")
+    if host != f"unix://{path}":
+        return False
+    try:
+        info = path.lstat()
+    except OSError:
+        return False
+    return stat.S_ISSOCK(info.st_mode) and info.st_uid == os.getuid()
+
+
+def run_as_container_root(realm: Path) -> None:
+    """Under rootless Docker, the realm's services run as container root (ROOTLESS_BLOCKS)."""
+    if local_rootless_socket(os.environ.get("DOCKER_HOST", "")):
+        for what in _apply(realm, ROOTLESS_BLOCKS):
+            print(f"Added to {OVERRIDE}: {what}")
 
 
 def _read_override(realm: Path) -> tuple[str, str, list[str]]:
@@ -595,6 +626,7 @@ def start_existing(realm: Path, *, db_port: int | None = None,
                      approve_port_change=approve_port_change)
     if approve:
         pin_realm(realm)
+        run_as_container_root(realm)
     check_compose(realm)
     print("Resuming existing images and volumes; no rebuild or data deletion.")
     from .db_guard import verify_database_healthy
@@ -660,8 +692,10 @@ def check_tools() -> None:
     for binary in ("docker", "git"):
         if not shutil.which(binary):
             raise RuntimeError(f"Missing {binary}. Install Git and Docker Desktop first.")
-    if os.environ.get("DOCKER_HOST"):
-        raise RuntimeError("DOCKER_HOST is set: refusing possibly remote Docker daemon.")
+    host = os.environ.get("DOCKER_HOST")
+    if host and not local_rootless_socket(host):
+        raise RuntimeError("DOCKER_HOST is set: refusing possibly remote Docker daemon "
+                           "(only this user's own rootless socket counts as local).")
     context = _run(["docker", "context", "show"], capture=True).stdout.strip()
     if context not in ("default", "desktop-linux"):
         raise RuntimeError(f"Unexpected Docker context {context!r}; use local Docker Desktop.")
@@ -751,6 +785,7 @@ def setup(source: Path | None, target: Path, realm: Path, locale: str | None,
     install_mod_ale(realm)
     ensure_local_env(realm)
     pin_realm(realm)
+    run_as_container_root(realm)
     if not build_realm:
         use_prebuilt_images(realm)
     check_compose(realm)
