@@ -28,6 +28,8 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import node_runtime
+
 # The wotlk-client commit Forge drives (FR-16.1). Changing it is an explicit
 # change, like the WoWControlSDK pin.
 PINNED_COMMIT = "0c568a0b3741f8031cc3c05032d6a8b2f9efb68d"
@@ -127,7 +129,7 @@ class BrowserClient:
     logins: dict[str, tuple[str, str]]  # page -> (account, password)
     locale: str = "deDE"
     chromium: Path | None = None
-    node: str = "node"
+    node: str = field(default_factory=node_runtime.node_command)   # FR-17.9: Forge's own Node when installed
     popen: object = subprocess.Popen
     started: list[_Started] = field(default_factory=list)
 
@@ -140,7 +142,7 @@ class BrowserClient:
         return self.run_dir / "wtf"
 
     def _env(self, with_logins: bool) -> dict[str, str]:
-        env = {k: v for k, v in os.environ.items() if not k.startswith("TEST_")}
+        env = node_runtime.with_path({k: v for k, v in os.environ.items() if not k.startswith("TEST_")})
         env.update(CLIENT_DIR=str(self.client_files), AUTH_HOST=LOOPBACK, AUTH_PORT=str(self.realm[0]),
                    WORLD_HOST=LOOPBACK, WORLD_PORT=str(self.realm[1]), GATEWAY_HOST=LOOPBACK,
                    GATEWAY_PORT=str(self.gateway_port), ALLOWED_ORIGINS=self.origin,

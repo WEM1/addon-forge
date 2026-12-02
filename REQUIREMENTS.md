@@ -1560,6 +1560,9 @@ commands and test an addon without reading the specs.
     No sudo, nothing installed system-wide. Where the tarball cannot run
     (musl, NixOS), setup says so and asks the user to install Node >= 22.18
     themselves. Changing the pinned version is an explicit commit.
+    *IMPLEMENTED (offline, 2026-12-02): `node_runtime.install` (Node 22.23.5;
+    the real linux-x64 tarball matched the recorded hash and passed the
+    archive checks); `test_node_runtime.py`; not run on Linux yet*
   - **Chromium libraries:** setup never runs `playwright install-deps`
     (sudo). After installing Chromium it checks that it starts headless; when
     system libraries are missing it stops, names them and prints the one
