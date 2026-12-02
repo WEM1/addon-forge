@@ -23,10 +23,11 @@ from .run_report import progress, summary, write_page
 from .scenario_plan import evaluate, load_plan, slash_commands, watch_paths
 from .validate import check_addon, is_valid
 
-# Steps and fixtures the browser backend performs; peers and the SDK observer it does not.
+# Steps and fixtures the browser backend performs; peers only as the party fixture's bots (FR-10.11),
+# and not the SDK observer.
 STEPS = {"slash", "roll", "wait", "wait_until", "click", "hardware_click", "paste", "screenshot", "peer_roll", "peer_trade", "peer_say",
          "boss_kill", "boss_target", "chest_open", "forge_boss"}
-FIXTURES = {"master_loot", "raid_lead", "boe_loot", "boss_loot", "boss_fight"}
+FIXTURES = {"master_loot", "raid_lead", "boe_loot", "boss_loot", "boss_fight", "party"}
 PAGES = {"main": "1", "member": "2"}
 
 
@@ -36,7 +37,7 @@ def unsupported(plan: dict) -> list[str]:
     if plan.get("observer", "bridge") != "bridge":
         found.append(f"observer {plan['observer']}")
     found += [f"fixture {name}" for name in plan.get("fixtures", []) if name not in FIXTURES]
-    if plan.get("peers"):
+    if plan.get("peers") and "party" not in plan.get("fixtures", []):
         found.append(f"{plan['peers']} peer(s)")
     found += sorted({f"step {step['type']}" for step in plan.get("steps", []) if step["type"] not in STEPS})
     return found
@@ -548,6 +549,19 @@ def _run(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...]
                         **_evidence(client, evidence_dir, run_id, pages, since)}
             peer = fixture.pop("peer", None)
             out["fixtures"] = {"master_loot": fixture}
+        if "party" in plan.get("fixtures", []):
+            mark("fixture")
+            from .loot_scenario import FixtureClient
+            from .party_scenario import party_fixture
+            fixture_client = FixtureClient(rpc=rpc, pid=pids["main"], member_pid=None,
+                                           screenshot=lambda path, role="main": client.screenshot(path, page=pages[role]))
+            try:
+                out["fixtures"] = {"party": stack.enter_context(party_fixture(
+                    cfg, character=plan["character"], peers=plan["peers"], output=own, client=fixture_client,
+                    lane=lane))}
+            except RuntimeError as exc:
+                return {"status": "infrastructure_error", "stage": "fixture", "error": f"party fixture failed: {exc}",
+                        **_evidence(client, evidence_dir, run_id, pages, since)}
         return _judge(client, cfg, plan, owners, run_id, evidence_dir, pages, bridge_version, rpc, pids, peer, out,
                       mark, since, say)
 

@@ -87,3 +87,18 @@ def test_a_plan_may_have_up_to_30_steps_and_no_more():
     assert len(plan["steps"]) == 30
     with pytest.raises(ValueError, match="at most 30 steps"):
         validate_plan({**base, "steps": [{"type": "wait", "value": 1}] * 31})
+
+
+def test_party_fixture_needs_one_to_four_peers_and_stands_alone():
+    """FR-10.11, FR-5.4 (issue #36 AC-04): party is the one fixture with peers, and only alone."""
+    def party(**extra):
+        return {"version": 1, "addon": "SimpleClock", "character": "Forgechar", "peers": 4,
+                "fixtures": ["party"], "checks": [{"type": "party_count_at_least", "value": 4}], **extra}
+    assert validate_plan(party())["fixtures"] == ["party"]
+    assert validate_plan(party(peers=1))["peers"] == 1
+    for bad in (party(peers=0), party(fixtures=["party", "master_loot"]), party(member="Forgemember"),
+                party(observer="sdk")):
+        with pytest.raises(ValueError):
+            validate_plan(bad)
+    with pytest.raises(ValueError, match="peers=0"):   # every other fixture still needs peers=0
+        validate_plan({**party(), "fixtures": ["master_loot"]})

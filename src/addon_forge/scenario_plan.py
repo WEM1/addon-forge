@@ -25,7 +25,7 @@ ALLOWED_SUITE = {"smoke", "peer"}
 # boss_target and chest_open steps bring Icecrown Citadel's loot (FR-10.19).
 # boss_fight extends master_loot: Forge's own boss fights the character in three
 # phases; the plan's forge_boss steps change the phase and kill it (FR-10.8).
-FIXTURES = {"master_loot", "raid_lead", "boe_loot", "boss_loot", "boss_fight"}
+FIXTURES = {"master_loot", "raid_lead", "boe_loot", "boss_loot", "boss_fight", "party"}
 EXTENDS_MASTER_LOOT = ("raid_lead", "boe_loot", "boss_loot", "boss_fight")
 
 # type -> exact key set (besides "type")
@@ -220,7 +220,11 @@ def validate_plan(data: dict, *, lane: int = 1) -> dict:
     fixtures = data.get("fixtures", [])
     if not isinstance(fixtures, list) or len(set(fixtures)) != len(fixtures) or any(f not in FIXTURES for f in fixtures):
         raise ValueError(f"fixtures must be a list drawn from {sorted(FIXTURES)}")
-    if fixtures and (peers or observer != "bridge"):
+    if "party" in fixtures:
+        # FR-10.11: the party fixture's bots are the plan's peers, so it alone takes peers (1-4).
+        if fixtures != ["party"] or not 1 <= peers <= 4 or observer != "bridge" or data.get("member") is not None:
+            raise ValueError("The party fixture stands alone, with the bridge observer, peers 1-4 and no member")
+    elif fixtures and (peers or observer != "bridge"):
         raise ValueError("Fixtures run with the bridge observer and peers=0")
     for extension in EXTENDS_MASTER_LOOT:
         if extension in fixtures and "master_loot" not in fixtures:

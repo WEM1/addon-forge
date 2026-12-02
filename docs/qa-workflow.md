@@ -236,8 +236,19 @@ the fixed Crimson Templar. It targets the corpse by its client-locale name
 
 Plans with `"peers": 1-4` ran AzerothGhost peers next to the real client. That
 runner was removed on 2026-12-01 (OQ-13); the browser backend refuses peer
-plans before a run (REQUIREMENTS.md FR-10.5, FR-16.6). Two-player plans use the
-`member` second page instead.
+plans before a run (REQUIREMENTS.md FR-10.5, FR-16.6), except with the `party`
+fixture. Two-player plans use the `member` second page instead.
+
+`"fixtures": ["party"]` with `"peers": 1-4` (REQUIREMENTS.md FR-10.11) puts
+the GUI character into one party with that many bots, for party frames and
+party addons. The first bot dissolves the character's old group, summons it
+and invites it; the client accepts the `PARTY_INVITE` popup found by name; the
+other bots join. The fixture fails as `infrastructure_error` unless the client
+counts exactly `peers` party members. It stands alone (no other fixture, no
+`member`); when the plan ends the bots dissolve the group and log out, and the
+result records the client's party count after that
+(`fixtures.party.cleanup.party_count_after`). Example:
+`examples/forge-party-scenario.json`.
 
 ## Have OpenCode build and test an addon
 
@@ -299,7 +310,7 @@ The rows below were measured on the real client, which was removed on
 | `ForgeExample` independent frame/player checks | **Verified** | User-provided v2 report, all checks passed; run `4d29d6d11e33` |
 | One AzerothGhost peer appears and is targeted | **Verified** | User-provided peer test passed; run `60bb9bfee84b` |
 | Three-peer bot party / peer departure lifecycle | **Verified live** | v2 target assertions passed at stages `61f0feae27df` and `e88eaee835cd`; bot-only group, GUI player `party.count: 0` |
-| Four-peer party, GUI player membership and addon party frames | **Not verified live** | Separate membership/health/UI assertions still required |
+| Four-peer party, GUI player membership and party frames (`party` fixture) | **Verified live** | Run `f8c960fbe823` (2026-12-02): `party_count_at_least` 4 passed, four party frames on the screenshot, party count 0 after cleanup |
 | Static checks, offline harness, plan schema, MCP server | **Unit-tested** | Test suite; RaidLedger loot flow passes offline |
 | Bridge v3 SDK JSON transport, new plan checks | **Verified live** | `ForgeExample` and `RaidLedger` plans passed (runs `e7d96f13fde3`, `448b3ba9387b`) |
 | `master_loot` fixture + `agent session` | **Verified live** | deDE corpse name from the world DB, SDK `TargetUnit`, temporarily bound interact key; `LOOT_OPENED` observed, no Lua errors |
