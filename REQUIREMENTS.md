@@ -625,7 +625,9 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `test_loot_scenario.py`, `test_realm_scripts.py`,
   `agent_scenarios/boss_check_test.go`. The other bosses and chests
   (Deathbringer's Cache, Cache of the Dreamwalker) and a Horde character are
-  not run live. Decided 2026-12-01 (the owner: "the chests also need to
+  not run live; plans for every other boss and both chests exist, three bosses
+  each (20 steps, 180 s of waits): `RaidLedger-boss-loot-lower-spire-`,
+  `-plague-blood-` and `-chests-acceptance.json` (2026-12-02, not run). Decided 2026-12-01 (the owner: "the chests also need to
   work")*
 - **FR-10.2** `master_loot` MUST revive the graphical and member characters
   before and after the kill, and confirm that the corpse is gone from the
