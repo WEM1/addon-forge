@@ -50,7 +50,7 @@ def make_parser():
                      help="Human approval for live plan runs on the disposable realm")
     client = sub.add_parser("client", help="The test accounts the browser backend logs in with")
     client_sub = client.add_subparsers(dest="action", required=True)
-    login = client_sub.add_parser("login", help="Store a test account in Windows Credential Manager")
+    login = client_sub.add_parser("login", help="Store a test account in the OS vault (Windows Credential Manager, Secret Service)")
     login.add_argument("mode", choices=["save"])
     login.add_argument("--account", help="Test-only realm account name")
     login.add_argument("--slot", choices=list(SLOTS), default="main",
@@ -293,7 +293,7 @@ def main(argv=None) -> int:
                 slot = "member" if args.action == "create-member" else args.slot
                 if not args.account_name or not args.character:
                     raise ValueError("Supply --account-name and --character (the password is generated "
-                                     "and stored in Windows Credential Manager, never shown)")
+                                     "and stored in the OS vault, never shown)")
                 name = create_member_account(load_config(args.config), args.account_name, args.character,
                                              slot=slot)
                 print(f"Created {args.account_name.upper()} with character {name}; credentials saved in the "

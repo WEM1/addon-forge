@@ -1536,8 +1536,11 @@ commands and test an addon without reading the specs.
 - **FR-17.9** `forge setup` (FR-17.7) and live tests on the browser backend
   MUST work on Linux (any distribution with glibc; Nix not required), as on
   Windows:
-  - **Vault:** test passwords go to the Secret Service; plaintext keyrings
-    are refused (SC-011, as FR-11.11 decided).
+  - **Vault:** test passwords go to the Secret Service (or KWallet);
+    plaintext keyrings are refused (SC-011, as FR-11.11 decided).
+    *IMPLEMENTED (offline, 2026-12-02): `vault._vault`;
+    `test_vault.py::test_vault_refuses_plaintext_backends_on_linux`; not run
+    on a Linux desktop yet*
   - **Docker:** the user's own rootless Docker socket counts as local; every
     port stays bound to 127.0.0.1 (SC-012). The code for both points is on the
     branch `linux-rootless-realm` (PR #14).
