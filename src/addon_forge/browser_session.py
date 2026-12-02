@@ -23,7 +23,7 @@ from .scenario_plan import evaluate, load_plan, slash_commands, watch_paths
 from .validate import check_addon, is_valid
 
 # Steps and fixtures the browser backend performs; peers and the SDK observer it does not.
-STEPS = {"slash", "roll", "wait", "click", "hardware_click", "paste", "screenshot", "peer_roll", "peer_trade", "peer_say",
+STEPS = {"slash", "roll", "wait", "wait_until", "click", "hardware_click", "paste", "screenshot", "peer_roll", "peer_trade", "peer_say",
          "boss_kill", "boss_target", "chest_open"}
 FIXTURES = {"master_loot", "raid_lead", "boe_loot", "boss_loot"}
 PAGES = {"main": "1", "member": "2"}
