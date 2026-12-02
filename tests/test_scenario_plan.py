@@ -77,3 +77,13 @@ def test_sdk_only_rejects_peers():
                  "checks": [{"type": "player_in_world", "value": True}]}
     with pytest.raises(ValueError, match="only player_in_world"):
         validate_plan(candidate)
+
+
+def test_a_plan_may_have_up_to_30_steps_and_no_more():
+    """FR-5.3 (raised from 20 on 2026-12-02): the 180 s wait budget still bounds the steps' time."""
+    base = {"version": 1, "addon": "X1", "character": "Testchar", "peers": 0, "observer": "bridge",
+            "checks": [{"type": "player_in_world", "value": True}]}
+    plan = validate_plan({**base, "steps": [{"type": "wait", "value": 1}] * 30})
+    assert len(plan["steps"]) == 30
+    with pytest.raises(ValueError, match="at most 30 steps"):
+        validate_plan({**base, "steps": [{"type": "wait", "value": 1}] * 31})

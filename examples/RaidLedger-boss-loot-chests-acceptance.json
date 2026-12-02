@@ -13,6 +13,10 @@
       "value": "/ledger newraid confirm"
     },
     {
+      "type": "slash",
+      "value": "/ledger timer 3"
+    },
+    {
       "type": "boss_target",
       "value": "deathbringer_saurfang"
     },
@@ -33,7 +37,7 @@
     },
     {
       "type": "wait_until",
-      "value": ["chat", "gewonnen von", 40]
+      "value": ["chat", "gewonnen von", 10]
     },
     {
       "type": "click",
@@ -60,7 +64,7 @@
     },
     {
       "type": "wait_until",
-      "value": ["chat", "gewonnen von", 40]
+      "value": ["chat", "gewonnen von", 10]
     },
     {
       "type": "click",
@@ -83,7 +87,7 @@
     },
     {
       "type": "wait_until",
-      "value": ["chat", "gewonnen von", 40]
+      "value": ["chat", "gewonnen von", 10]
     },
     {
       "type": "click",
