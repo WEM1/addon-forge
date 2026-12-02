@@ -713,8 +713,12 @@ function EditBox:SetText(t)
     if type(t) ~= "string" and type(t) ~= "number" then
         error("Usage: " .. (state[self].name or "<unnamed>") .. ':SetText("text")', 2)
     end
+    -- The client (EditBox:SetText, Wow.exe 0x975e80, 0x966580): the same text again changes nothing;
+    -- else OnTextChanged(self, false) runs in the box's next frame update, only while it is shown.
+    if tostring(t) == (state[self].text or "") then return end
     state[self].text = tostring(t)
-    runScript(self, "OnTextChanged", false)
+    if state[self].textChanged == nil then table.insert(W.textChanges, self) end
+    state[self].textChanged = false
 end
 function EditBox:GetText() return state[self].text or "" end
 function EditBox:Insert(t) self:SetText(self:GetText() .. tostring(t)) end
@@ -1619,7 +1623,8 @@ local FONT_PATTERNS = { "^GameFont", "^ChatFont", "^NumberFont", "^SystemFont", 
 
 local function newWorld(config, saved)
     addonErrorHandler = nil   -- /reload: the add-ons set theirs again
-    W = { objects = {}, sizeWatch = {}, events = {}, chat = {}, sent = {}, addonMessages = {}, sounds = {}, popups = {},
+    W = { objects = {}, sizeWatch = {}, textChanges = {}, events = {}, chat = {}, sent = {}, addonMessages = {}, sounds = {}, popups = {},
+
           optionsPanels = {}, chatFilters = {}, awards = {}, looted = {}, loot = {}, lootOpen = false,
           lootCandidates = {}, lootMethod = { method = "group" }, raid = {}, partyCount = 0, leader = false,
           items = {}, nextRolls = {}, pending = {}, time = 0, epoch = 1281052800, combat = false, keys = {},
@@ -1771,6 +1776,24 @@ function forge.advance(seconds, step)
         end
         for _, obj in ipairs(visible) do
             if state[obj].scripts.OnUpdate and obj:IsVisible() then runScript(obj, "OnUpdate", dt) end
+        end
+        -- An edit box's text change (Wow.exe 0x967670 -> 0x965460): OnTextChanged after the
+        -- frame's OnUpdate, in its next frame update, so only while it is shown.
+        if #W.textChanges > 0 then
+            local pending, waiting = W.textChanges, {}
+            W.textChanges = waiting
+            for _, obj in ipairs(pending) do
+                local s = state[obj]
+                if s.textChanged == nil then
+                    -- already delivered
+                elseif obj:IsVisible() then
+                    local userInput = s.textChanged
+                    s.textChanged = nil
+                    runScript(obj, "OnTextChanged", userInput)
+                else
+                    table.insert(waiting, obj)   -- a hidden box keeps its change until it is shown
+                end
+            end
         end
     end
 end

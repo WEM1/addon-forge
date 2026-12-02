@@ -84,3 +84,31 @@ test("justification reads back, defaults to CENTER and MIDDLE", function()
     expect(err).toContain('Usage: ClientFidelityJustify:SetJustifyH("justify")')
     expect(named:GetJustifyH()).toBe("CENTER")
 end)
+
+-- EditBox:SetText (Wow.exe 0x975e80, 0x966580): the same text again changes nothing; a new text
+-- runs OnTextChanged(self, false) in the box's next frame update (0x967670 -> 0x965460), after its
+-- OnUpdate, and only while it is shown. Code that sets a text and acts in the same frame sees the
+-- box's OnTextChanged not yet run (found live 2026-12-01: a paste step and a click in one frame).
+test("EditBox:SetText runs OnTextChanged in the next frame, only while shown, not for the same text", function()
+    local box = CreateFrame("EditBox", "ClientFidelityDeferred", UIParent)
+    local seen = {}
+    box:SetScript("OnTextChanged", function(self, userInput) table.insert(seen, { self:GetText(), userInput }) end)
+    box:SetText("Test")
+    expect(box:GetText()).toBe("Test")
+    expect(#seen).toBe(0)
+    forge.advance(0.05)
+    expect(#seen).toBe(1)
+    expect(seen[1][1]).toBe("Test")
+    expect(seen[1][2]).toBe(false)
+    box:SetText("Test")
+    forge.advance(0.05)
+    expect(#seen).toBe(1)
+    box:Hide()
+    box:SetText("Hidden")
+    forge.advance(0.05)
+    expect(#seen).toBe(1)
+    box:Show()
+    forge.advance(0.05)
+    expect(#seen).toBe(2)
+    expect(seen[2][1]).toBe("Hidden")
+end)

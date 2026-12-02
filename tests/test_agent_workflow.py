@@ -312,9 +312,31 @@ def test_paste_step_sets_text_only_in_a_registered_edit_box():
         codes.append(params["code"])
         return {"ok": True, "result": "ok"}
     run_steps([{"type": "paste", "value": ["XImport", "WL1;Test;1\n20513;ms;20;1;\"Crest\""]}], 9, rpc=rpc)
-    assert 'ForgeTestBridge.frames["XImport"]' in codes[0]
+    assert 'local b = ForgeTestBridge local f = b and b.frames and b.frames["XImport"]' in codes[0]
     assert "IsObjectType('EditBox')" in codes[0]
     assert 'f:SetText("WL1;Test;1\\n20513;ms;20;1;\\"Crest\\"")' in codes[0]
+
+
+def test_paste_step_ends_after_the_client_ran_the_boxs_text_change():
+    """The client runs OnTextChanged in the box's next frame (Wow.exe 0x966580, 0x965460). A click
+    sent in the same frame as the paste saw a button the box had not enabled yet, and did nothing
+    (RaidLedger-park-self, runs af8a30acabea and 0ba1966e4667, 2026-12-01)."""
+    from addon_forge.plan_steps import StepFailed, run_steps
+    codes, counts = [], iter([3, 3, 4])
+    def rpc(method, params=None, *, expected_pid):
+        codes.append(params["code"])
+        if len(codes) == 1:
+            return {"ok": True, "result": "pending:3"}
+        return {"ok": True, "result": next(counts)}
+    log = run_steps([{"type": "paste", "value": ["XRecipient", "Test"]}], 9, rpc=rpc, sleep=lambda s: None)
+    assert log[0]["result"] == "ok"
+    assert "HookScript('OnTextChanged'" in codes[0]
+    assert len(codes) == 4 and all('textChanges["XRecipient"]' in code for code in codes[1:])
+
+    def silent(method, params=None, *, expected_pid):
+        return {"ok": True, "result": "pending:0" if "SetText" in params["code"] else 0}
+    with pytest.raises(StepFailed, match="no_text_changed"):
+        run_steps([{"type": "paste", "value": ["XRecipient", "Test"]}], 9, rpc=silent, sleep=lambda s: None)
 
 
 def test_companion_errors_count_for_the_plan():

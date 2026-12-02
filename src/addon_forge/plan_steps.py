@@ -47,12 +47,19 @@ def _code(step: dict) -> str:
                 "if not f then return 'missing' end if not f:IsVisible() then return 'hidden' end "
                 "if type(f.Click) ~= 'function' then return 'not_clickable' end f:Click() return 'ok'")
     if kind == "paste":
+        # The client runs the box's OnTextChanged in its next frame, and not at all for the text it
+        # already holds (Wow.exe 0x966580, 0x965460): a counter hooked once tells run_steps when.
         name, text = value
-        return ("local f = ForgeTestBridge and ForgeTestBridge.frames and ForgeTestBridge.frames["
-                + json.dumps(name) + "] "
+        n = json.dumps(name)
+        return ("local b = ForgeTestBridge local f = b and b.frames and b.frames[" + n + "] "
                 "if not f then return 'missing' end if not f:IsVisible() then return 'hidden' end "
                 "if not f.IsObjectType or not f:IsObjectType('EditBox') then return 'not_an_editbox' end "
-                "f:SetFocus() f:SetText(" + json.dumps(text) + ") f:ClearFocus() return 'ok'")
+                "b.textChanges = b.textChanges or {} "
+                "if not b.textChanges[" + n + "] then b.textChanges[" + n + "] = 0 "
+                "f:HookScript('OnTextChanged', function() b.textChanges[" + n + "] = b.textChanges[" + n + "] + 1 end) end "
+                "local before, same = b.textChanges[" + n + "], f:GetText() == " + json.dumps(text) + " "
+                "f:SetFocus() f:SetText(" + json.dumps(text) + ") f:ClearFocus() "
+                "if same then return 'ok' end return 'pending:' .. before")
     raise ValueError(f"No Lua action for step {kind!r}")
 
 
@@ -139,6 +146,18 @@ def _trade_to_peer(item_id: int, peer, lua, sleep) -> str:
     return "ok" if result == "ok" else f"bot_accept:{result}"
 
 
+def _await_text_change(name: str, before: int, lua, sleep, tries: int = 20) -> str:
+    """A paste is done once the client ran the box's OnTextChanged (its next frame), as it is before
+    a player's next click: up to 2 s, else `no_text_changed`."""
+    code = "return ForgeTestBridge.textChanges[" + json.dumps(name) + "]"
+    for _ in range(tries):
+        now = lua(code)
+        if isinstance(now, (int, float)) and not isinstance(now, bool) and now > before:
+            return "ok"
+        sleep(0.1)
+    return "no_text_changed"
+
+
 def run_steps(steps: list[dict], pid: int, *, rpc, sleep=time.sleep, peer=None,
               screenshot=None, pids: dict | None = None, hardware_click=None) -> list[dict]:
     """Run steps in order; stop at the first one the client did not perform.
@@ -195,6 +214,8 @@ def run_steps(steps: list[dict], pid: int, *, rpc, sleep=time.sleep, peer=None,
                 result = _trade_to_peer(value, peer, lua, sleep)
         else:
             result = lua(_code(step))
+            if kind == "paste" and isinstance(result, str) and result.startswith("pending:"):
+                result = _await_text_change(value[0], int(result.split(":", 1)[1]), lua, sleep)
         entry["result"] = result
         log.append(entry)
         if result != "ok":
