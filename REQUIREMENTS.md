@@ -1171,6 +1171,39 @@ harder (ARCHITECTURE.md DR-10).
   Decided 2026-12-02 by the owner (speed-ups for live tests): the plans'
   fixed waits add up to 1235 s, mostly waiting for roll
   timers and loot lines that often arrive much sooner*
+- **FR-16.18** `forge agent affected [--since REF] [--covers ID ...]
+  [--plans DIR]` MUST list the acceptance plans a change affects, each with
+  its reasons, without starting anything. A plan is affected when, since
+  `REF` (default: the nearest merge base with the local `main` or any
+  remote's `main`), the plan file itself changed, a file of its addon or a
+  companion changed (not its specs under `tests/`, its `README.md` or
+  `LICENSE`, which never change what the client does), or anything on the
+  live path changed
+  (`src/addon_forge/`, `wow/ForgeTestBridge/`, `agent_scenarios/`), which
+  affects every plan. `--covers` keeps only plans with a check that covers
+  one of the named requirement IDs (FR-14.2). The list is advice for choosing
+  live runs; it never marks a plan passed.
+  *IMPLEMENTED (offline): `affected.py`, `forge agent affected`;
+  `test_affected.py` (4 tests). Decided 2026-12-02 by the owner ("do all of
+  them"): nothing said which plans a change touches*
+- **FR-16.19** `forge agent session PLAN [PLAN ...]` MUST run several plans
+  in one login: plans with the same character, the same `member` and
+  `member_addons`, and the same addons and companions share one browser
+  client. The first plan runs right after login; before each further plan
+  the session stages its addons and calls `ReloadUI` on every page, and
+  waits until the world interface and the bridge are back (60 s, else
+  `infrastructure_error` for that plan and the rest), so every plan starts
+  with a fresh Lua state, a fresh bridge and its own fixture, steps, suite
+  and judgement. Each plan keeps its own run ID, result file, run-log entry
+  and timings (a `reload` stage instead of `client`, `deploy` and `login`).
+  A failed plan does not stop the next; a dead client ends the rest as
+  `infrastructure_error`. The batch's time limit is the sum of its plans'
+  limits (FR-16.14). Static checks and offline specs still run for every
+  plan before the client starts. One plan behaves exactly as before.
+  *IMPLEMENTED (offline; no live batch yet): `browser_session.run_browser_batch`,
+  `BrowserClient.reload_ui`, `forge agent session PLAN PLAN ...`;
+  `test_browser_batch.py` (7 tests). Decided 2026-12-02 by the owner ("do
+  all of them"): client start, login and logout cost about 9 s per plan*
 
 
 ### 17. Easy start (`forge`, `forge test`)

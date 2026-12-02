@@ -39,6 +39,18 @@ isolated test client (German `deDE`, build 12340) unless marked otherwise.
    known state (RaidLedger's first step is `/ledger newraid confirm`),
    or checks can pass on data from an earlier run.
 
+## Choosing and batching live runs
+
+- `forge agent affected` lists the plans your change touches (FR-16.18):
+  a changed plan, a changed addon or companion file (not specs or docs), or
+  a change on Forge's live path (then every plan). Narrow it to the
+  requirement you worked on with `--covers FR-RL-038`.
+- `forge agent session A.json B.json C.json --approve-fixtures` runs them in
+  one login (FR-16.19): plans with the same character, member and add-ons
+  share one browser client, with `ReloadUI` before each further plan. Each
+  plan still gets its own run ID, result file and run-log entry; the output
+  starts with a short `plans` summary.
+
 ## Who runs live sessions
 
 Since 2026-12-01 every live run happens in the headless browser client

@@ -279,6 +279,29 @@ class BrowserClient:
         if name != character:
             raise BrowserError(f"In the world as {name!r}, the plan wants {character}")
 
+    # While the interface reloads, the old Lua state (and this marker in it) is gone.
+    RELOADED = ("FORGE_RELOAD_PENDING == nil and PlayerFrame and PlayerFrame:IsShown() "
+                "and ForgeTestBridge ~= nil and IsLoggedIn and IsLoggedIn()")
+
+    def reload_ui(self, character: str, *, page: str = "1", timeout: float = 60, sleep=time.sleep) -> None:
+        """ReloadUI on a page in the world (FR-16.19): a fresh Lua state and add-ons without a new login.
+        Returns once the world interface, the bridge and PLAYER_LOGIN are back as `character`."""
+        self.lua("FORGE_RELOAD_PENDING = true ReloadUI() return 'ok'", page=page)
+        until = time.monotonic() + timeout
+        while time.monotonic() < until:
+            self._check_alive()
+            try:
+                if self.wait_lua(self.RELOADED, page=page, timeout=5):
+                    name = self.lua("return UnitName('player')", page=page)
+                    if name != character:
+                        raise BrowserError(f"After ReloadUI in the world as {name!r}, the plan wants {character}")
+                    return
+            except BrowserError as exc:
+                if "the plan wants" in str(exc):
+                    raise
+            sleep(0.5)
+        raise BrowserError(f"Page {page} did not come back from ReloadUI within {timeout:g} s")
+
     def screenshot(self, path: Path, *, page: str = "1") -> Path:
         import base64
         shot = self.command("screenshot", page=page)
