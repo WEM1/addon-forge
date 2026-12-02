@@ -1073,8 +1073,13 @@ harder (ARCHITECTURE.md DR-10).
 - **FR-16.7** The session MUST save as evidence in `.forge-runs/` the result
   JSON, an end screenshot, the `screenshot` step images and the client's Lua
   errors, and the result MUST name the backend (`browser`) and the
-  `wotlk-client` commit.
-  *IMPLEMENTED (live: session `1870879b8c96`, 2026-12-01, wotlk-client `4e603e9`, `examples/RaidLedger-window-acceptance.json` passed headless: result JSON, end screenshot, three step screenshots, client errors): `browser_session._evidence` (decided 2026-12-01)*
+  `wotlk-client` commit. The client's Lua errors, UI messages and loot
+  packets in a result MUST be only those of that plan: in a batch
+  (FR-16.19) the client's logs keep running across `ReloadUI`, so what they
+  held before the plan's reload is left out, and an earlier plan's error
+  never judges a later one (FR-16.8).
+  *IMPLEMENTED (live: session `1870879b8c96`, 2026-12-01, wotlk-client `4e603e9`, `examples/RaidLedger-window-acceptance.json` passed headless: result JSON, end screenshot, three step screenshots, client errors): `browser_session._evidence` (decided 2026-12-01).
+  Per-plan logs (live: batch `329c78bcb99b`/`eaa85cf0f376`, 2026-12-02, RaidLedger and RaidLedger-peer passed; 9 loot packets each, seq 322-600 and 769-1037, no overlap): `test_browser_batch.py::test_each_plan_sees_only_its_own_client_logs` (found 2026-12-02: a batch's loot packets were cumulative)*
 - **FR-16.8** A call to an API that the browser client lacks MUST raise a Lua
   error naming the function (`<name> is not implemented in wotlk-client`), not
   do nothing. A run whose owned errors include such an error MUST end as

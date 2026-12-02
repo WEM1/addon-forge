@@ -177,3 +177,64 @@ def test_reload_ui_empties_only_valid_saved_variable_names_before_reloading(tmp_
                        "FORGE_RELOAD_PENDING = true ReloadUI() return 'ok'")
     with pytest.raises(ValueError):
         client.reload_ui("Forgechar", forget=('x") os.exit() --',), sleep=lambda s: None)
+
+
+class LoggingClient(ReloadingClient):
+    """A client whose error log keeps running across ReloadUI, like wotlk-client's."""
+    gap = {"source": "lua", "message": r"Interface\AddOns\ForgeExample\Core.lua:9: GetFoo is not implemented in wotlk-client"}
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.log_entries, self.asked = [], []
+
+    def rpc(self, page="1"):
+        call = super().rpc(page)
+
+        def first_plan_hits_a_gap(method, params, expected_pid=None):
+            if "RunJSON" in params["code"] and not self.reloads:
+                self.log_entries.append({**self.gap, "seq": len(self.log_entries) + 1})
+            return call(method, params, expected_pid)
+        return first_plan_hits_a_gap
+
+    def log_marks(self, *, page="1"):
+        return {"errors": len(self.log_entries), "events": 7, "packets": 9}
+
+    def errors(self, *, page="1", since=0):
+        self.asked.append(("errors", since))
+        return [entry for entry in self.log_entries if entry["seq"] > since]
+
+    def log(self, kind, match, *, page="1", since=0):
+        self.asked.append((kind, since))
+        return []
+
+
+def test_each_plan_sees_only_its_own_client_logs(tmp_path):
+    """Found live 2026-12-02: the client's logs run on across ReloadUI, so a batch's evidence was cumulative."""
+    cfg, first = _plan(tmp_path)
+    second = _second(tmp_path, "ForgeExample-second-acceptance.json")
+    FakeClient.instances.clear()
+    results = run_browser_batch(cfg, [first, second], approve=True, credentials=CREDS.get, checkout=lambda _: "c0ffee",
+                                client_factory=lambda **kw: LoggingClient(**kw))
+    assert results[0]["status"] == "infrastructure_error" and "GetFoo" in results[0]["error"]
+    assert results[1]["status"] == "passed", "the first plan's client error never judges the second"
+    assert results[1]["client_errors"]["main"] == []
+    client = FakeClient.instances[0]
+    assert client.asked[:4] == [("errors", 0), ("events", 0), ("events", 0), ("packets", 0)]
+    assert client.asked[4:] == [("errors", 1), ("events", 7), ("events", 7), ("packets", 9)]
+
+
+def test_log_marks_and_since_go_to_the_client(tmp_path):
+    from addon_forge.browser_client import BrowserClient
+    client = BrowserClient(client_dir=tmp_path, client_files=tmp_path, run_dir=tmp_path, realm=(1, 2), logins={})
+    sent = []
+
+    def command(name, args=None, *, page="1", timeout=30):
+        sent.append((name, args))
+        return {"logs": {"errors": 3, "events": 40, "packets": 500}} if name == "state" else {"entries": [], "last": 3}
+    client.command = command
+    assert client.log_marks() == {"errors": 3, "events": 40, "packets": 500}
+    client.errors(since=3)
+    client.log("packets", "LOOT", since=500)
+    assert sent[1:] == [("errors", {"since": 3}), ("packets", {"match": "LOOT", "limit": 200, "since": 500})]
+    client.command = lambda name, args=None, **_: {"screen": "world"}
+    assert client.log_marks() == {}, "a client without log positions gives the whole log"
