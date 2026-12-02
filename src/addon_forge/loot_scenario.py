@@ -487,7 +487,13 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
                     "FORGE_LANE": str(int(lane)),   # FR-16.21: the lane's own fixture spot
                     "FORGE_CLIENT_LOCALE": locale if isinstance(locale, str) and locale.isalpha() else "enUS"})
         with (output / "loot-fixture.log").open("wb+") as log:
-            proc = subprocess.Popen(["go", "test", "-tags=e2e", "-run", "^TestLootRollFixture$", "-count=1", "-v", "-timeout", "600s" if boss else "420s", "-p", "1", "-parallel", "1"], cwd=Path(__file__).resolve().parents[2] / "agent_scenarios", env=env, stdout=log, stderr=subprocess.STDOUT)
+            from .go_runner import command, remove
+            argv, child, container, cwd = command(
+                ["test", "-tags=e2e", "-run", "^TestLootRollFixture$", "-count=1", "-v",
+                 "-timeout", "600s" if boss else "420s", "-p", "1", "-parallel", "1"], env,
+                module=Path(__file__).resolve().parents[2] / "agent_scenarios", folder=folder,
+                runner=getattr(cfg, "fixtures", "docker"))
+            proc = subprocess.Popen(argv, cwd=cwd, env=child, stdout=log, stderr=subprocess.STDOUT)
             try:
                 try:
                     invited = _wait_for_status(ready, "invite_sent", proc, timeout=55)
@@ -517,7 +523,10 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
                        "loot_items": items, "screenshot": str(image), "invite_screenshot": str(invite_image),
                        "peer": FixturePeer(folder, proc, invited.get("bot"), client=client)}
             finally:
-                _stop(proc, release)
+                try:
+                    _stop(proc, release)
+                finally:
+                    remove(container)   # FR-10.21: the docker CLI ending does not stop the container
                 _leave_party(pid, rpc=rpc)
                 if member_pid:
                     _leave_party(member_pid, rpc=rpc)
