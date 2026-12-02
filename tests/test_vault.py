@@ -55,22 +55,29 @@ def test_member_slot_has_its_own_vault_entry(tmp_path, monkeypatch):
         vault_module._vault_service(config.wow_dir, "other")
 
 
-def test_member_account_fixture_gets_the_password_only_by_environment(tmp_path, monkeypatch):
+@pytest.mark.parametrize("runner", ["host", "docker"])
+def test_member_account_fixture_gets_the_password_only_by_environment(tmp_path, monkeypatch, runner):
     from types import SimpleNamespace
-    from addon_forge import local_account, agent_realm
+    from addon_forge import go_runner, local_account, agent_realm
     monkeypatch.setattr(agent_realm, "_preflight", lambda realm: ("dbpw", 13306))
+    monkeypatch.setattr(go_runner, "remove", lambda name, **_: None)
     seen, saved = {}, {}
     def run(argv, *, cwd, env, capture_output, text, timeout, check):
         seen.update(argv=argv, env=env)
-        Path(env["FORGE_MEMBER_RESULT"]).write_text('{"character": "Raidmember"}', encoding="utf-8")
+        result = env["FORGE_MEMBER_RESULT"]
+        if runner == "docker":   # the container's /forge is the run folder mounted from the PC
+            mount = next(argv[i + 1] for i, a in enumerate(argv) if a == "-v" and argv[i + 1].endswith(":/forge"))
+            result = mount[:-len(":/forge")] + result[len("/forge"):]
+        Path(result).write_text('{"character": "Raidmember"}', encoding="utf-8")
         return SimpleNamespace(returncode=0, stdout="ok")
     def save(wow, account, *, read_password, slot):
         saved.update(account=account, password=read_password(""), slot=slot)
-    cfg = SimpleNamespace(realm_dir=tmp_path, wow_dir=tmp_path)
+    cfg = SimpleNamespace(realm_dir=tmp_path, wow_dir=tmp_path, fixtures=runner)
     name = local_account.create_member_account(cfg, "FORGEMEMBER", "Raidmember", run=run, save=save)
     assert name == "Raidmember"
     password = seen["env"]["FORGE_MEMBER_PASSWORD"]
     assert len(password) == 16 and password not in " ".join(seen["argv"])
+    assert "dbpw" not in " ".join(seen["argv"])
     assert saved == {"account": "FORGEMEMBER", "password": password, "slot": "member"}
 
 
@@ -102,7 +109,7 @@ def test_the_main_test_player_is_created_the_same_way(tmp_path, monkeypatch):
         return SimpleNamespace(returncode=0, stdout="ok")
     def save(wow, account, *, read_password, slot):
         saved.update(account=account, slot=slot)
-    cfg = SimpleNamespace(realm_dir=tmp_path, wow_dir=tmp_path)
+    cfg = SimpleNamespace(realm_dir=tmp_path, wow_dir=tmp_path, fixtures="host")
     assert local_account.create_member_account(cfg, "FORGETEST", "Test", run=run, save=save, slot="main") == "Test"
     assert saved == {"account": "FORGETEST", "slot": "main"}
     with pytest.raises(ValueError, match="slot"):

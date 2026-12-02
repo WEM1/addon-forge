@@ -776,6 +776,25 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   (SECURITY.md OD-010, THREAT_MODEL.md T-018); the first script is
   `forge_boss_chests.lua` (FR-10.19, decided 2026-12-02)*
 
+- **FR-10.21** Forge MUST run its Go fixtures (`master_loot` and the fixtures
+  built on it, and the account fixture of `create-player` and `create-lanes`)
+  in the `golang` image pinned by digest, so a PC needs no Go (OQ-15). The
+  container shares the worldserver container's network (`--network
+  container:ac-worldserver`), so the bots reach the world at the address the
+  realm hands out (127.0.0.1:8085), and the database and authserver by their
+  service names; it publishes no port. It mounts the fixture sources read-only
+  and only the run's handshake folder writable; Go's module and build caches
+  live in named volumes. Passwords reach it only as environment variables
+  named on the command line, never as values (SC-011). Each container has its
+  own name and is removed when the fixture ends or fails. `[realm] fixtures =
+  "host"` keeps the host's Go.
+  *PARTIAL: decided 2026-12-02 (OQ-15). `go_runner.py`; `test_go_runner.py` (5 tests),
+  `test_vault.py::test_member_account_fixture_gets_the_password_only_by_environment`
+  (both runners). On 2026-12-02 the Go unit tests ran in the pinned image through
+  `go_runner.command` (modules downloaded, caches in volumes, container removed),
+  and 127.0.0.1:8085, ac-authserver:3724 and ac-database:3306 were open from the
+  worldserver's network. No realm fixture has run in the container yet*
+
 ### 11. Local realm and test client setup
 
 - **FR-11.1** `local-realm setup` MUST preview its changes unless

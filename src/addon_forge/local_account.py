@@ -91,11 +91,16 @@ def create_member_account(cfg, account: str, character: str, *, run=None, save=N
                 "FORGE_MEMBER_USER": account.upper(), "FORGE_MEMBER_PASSWORD": password,
                 "FORGE_MEMBER_CHAR": character, "FORGE_MEMBER_RESULT": str(result),
             })
-            proc = (run or subprocess.run)(
-                ["go", "test", "-tags=e2e", "-run", "^TestCreateMemberAccount$", "-count=1", "-v",
-                 "-timeout", "180s"],
-                cwd=Path(__file__).resolve().parents[2] / "agent_scenarios", env=env,
-                capture_output=True, text=True, timeout=240, check=False)
+            from .go_runner import command, remove
+            argv, child, container, cwd = command(
+                ["test", "-tags=e2e", "-run", "^TestCreateMemberAccount$", "-count=1", "-v", "-timeout", "180s"],
+                env, module=Path(__file__).resolve().parents[2] / "agent_scenarios", folder=Path(folder),
+                runner=getattr(cfg, "fixtures", "docker"))
+            try:
+                proc = (run or subprocess.run)(argv, cwd=cwd, env=child, capture_output=True, text=True,
+                                               timeout=240, check=False)
+            finally:
+                remove(container)
             if proc.returncode != 0 or not result.is_file():
                 tail = (proc.stdout or "")[-1500:].replace(password, "<redacted>")
                 raise RuntimeError("Member account fixture failed:\n" + tail)
