@@ -47,7 +47,7 @@ class LaneClient(FakeClient):
         super().__init__(**kwargs)
         self.thread = threading.current_thread().name
 
-    def reload_ui(self, character, *, page="1"):
+    def reload_ui(self, character, *, page="1", forget=()):
         self.entered.append((page, "reload:" + character))
 
 
