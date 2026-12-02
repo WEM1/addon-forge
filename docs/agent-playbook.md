@@ -259,6 +259,16 @@ guild (README "Releasing an addon", REQUIREMENTS.md FR-15):
   its group, so a character left in an instance by another fixture is
   usable again; a summon across maps drops a party invite on the loading
   screen, so the bot repeats it.
+- **Roll timers in plans** (decided 2026-12-02, to speed up live runs): a
+  RaidLedger roll lasts 30 s by default, and RaidLedger keeps `/ledger timer`
+  in its SavedVariables across sessions. A plan that does not test the
+  timer, the countdown or the tie-break sets `/ledger timer 10` right after
+  `/ledger newraid confirm` and waits 12 s for the roll to end. A plan whose
+  checks read the timer text (`30 Sekunden`, `noch 15 Sekunden`) sets
+  `/ledger timer reset` first, so a shortened timer from an earlier plan
+  never breaks it. Plans that are already at the 20-step limit
+  (`boss-loot-chests`, `tally`) keep their 33 s waits; they still pass with
+  either timer.
 
 ## Browser backend facts (verified live, 2026-12-01)
 

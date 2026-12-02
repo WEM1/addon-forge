@@ -16,6 +16,10 @@
     },
     {
       "type": "slash",
+      "value": "/ledger timer 10"
+    },
+    {
+      "type": "slash",
       "value": "/wish"
     },
     {
@@ -75,7 +79,7 @@
     },
     {
       "type": "wait",
-      "value": 31
+      "value": 12
     },
     {
       "type": "click",
