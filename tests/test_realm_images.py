@@ -88,3 +88,13 @@ def test_the_workflow_runs_only_on_main_with_package_rights_and_pinned_actions()
     uses = [line.split("uses:")[1].strip() for line in text.splitlines() if "uses:" in line]
     assert uses and all("@" in u and len(u.split("@")[1].split()[0]) == 40 for u in uses), "actions pinned by commit"
     assert "--push" in text and "realm_images" in text
+
+
+def test_the_recorded_digests_belong_to_the_pins():
+    """FR-11.14: setup pulls by the digests in local_realm; a new pin needs new digests from the CI."""
+    from addon_forge import local_realm
+    assert local_realm.REALM_IMAGE_TAG == realm_images.tag(), "pins changed: record the CI's new digests"
+    assert set(local_realm.REALM_IMAGE_DIGESTS) == set(realm_images.TARGETS)
+    assert set(local_realm.REALM_SERVICES.values()) == set(realm_images.TARGETS)
+    assert all(d.startswith("sha256:") and len(d) == 71 for d in local_realm.REALM_IMAGE_DIGESTS.values())
+    assert realm_images.REGISTRY == local_realm.REALM_IMAGE_REGISTRY

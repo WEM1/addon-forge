@@ -578,3 +578,69 @@ def test_compose_refuses_a_registry_image_without_a_digest(tmp_path, monkeypatch
     services["ac-worldserver"]["build"] = {"args": {}}
     with pytest.raises(RuntimeError, match="Lua 5.1"):
         realm.check_compose(root)
+
+
+# --- FR-11.14: setup pulls the CI-built realm images by digest ---------------------------------
+
+def _setup_offline(tmp_path, monkeypatch, *, build_realm):
+    """Run an approved setup with every step that touches git, Docker or a client stubbed."""
+    original, target, root = fixture_paths(tmp_path)
+    calls = []
+
+    def run(argv, **kw):
+        calls.append(argv)
+        return SimpleNamespace(stdout="")
+
+    def clone(where):
+        where.mkdir(parents=True)
+        (where / "docker-compose.yml").write_text("services: {}\n")
+    monkeypatch.setattr(realm, "_run", run)
+    monkeypatch.setattr(realm, "check_tools", lambda: None)
+    monkeypatch.setattr(realm, "clone_azerothcore", clone)
+    monkeypatch.setattr(realm, "install_mod_ale", lambda where: None)
+    monkeypatch.setattr(realm, "check_compose", lambda where: None)
+    monkeypatch.setattr(db_guard, "verify_database_healthy", lambda where: None)
+    realm.setup(original, target, root, "deDE", tmp_path / "forge.local.toml", approve=True,
+                build_realm=build_realm)
+    return root, calls
+
+
+def test_setup_pulls_the_prebuilt_images_by_digest_and_builds_nothing(tmp_path, monkeypatch):
+    root, calls = _setup_offline(tmp_path, monkeypatch, build_realm=False)
+    text = (root / realm.OVERRIDE).read_text(encoding="utf-8")
+    for service, target in realm.REALM_SERVICES.items():
+        image = realm.realm_image(target)
+        assert image.startswith(f"ghcr.io/robinschweitz/forge-realm-{target}@sha256:")
+        assert f"  {service}:\n" in text and f"    image: {image}\n" in text
+    assert ["docker", "compose", "pull", "ac-database", *realm.REALM_SERVICES] in calls
+    assert not any(argv[:3] == ["docker", "compose", "build"] for argv in calls), "nothing is compiled"
+    assert ["docker", "compose", "up", "-d", "--no-build"] in calls
+    realm.use_prebuilt_images(root)
+    assert (root / realm.OVERRIDE).read_text(encoding="utf-8") == text, "applying it twice changes nothing"
+
+
+def test_setup_builds_the_realm_only_when_asked(tmp_path, monkeypatch):
+    root, calls = _setup_offline(tmp_path, monkeypatch, build_realm=True)
+    assert realm.PREBUILT_MARK not in (root / realm.OVERRIDE).read_text(encoding="utf-8")
+    assert ["docker", "compose", "build"] in calls
+    assert not any(argv[:3] == ["docker", "compose", "pull"] for argv in calls)
+
+
+def test_compose_refuses_a_realm_image_with_another_digest(tmp_path, monkeypatch):
+    """SECURITY.md SC-023: a Forge realm image runs only by the digest recorded beside the pins."""
+    root = tmp_path / "ac"
+    root.mkdir()
+    realm.ensure_local_env(root)
+    services = _compose_services(root)
+    services["ac-database"]["image"] = realm.DATABASE_IMAGE
+    services["ac-worldserver"]["image"] = realm.realm_image("worldserver")
+    services["ac-worldserver"]["build"] = {"args": {"CMAKE_EXTRA_OPTIONS": "-DLUA_VERSION=lua51"}}
+    monkeypatch.setattr(realm, "_run", lambda *a, **kw:
+                        SimpleNamespace(stdout=json.dumps({"services": services})))
+    realm.check_compose(root)
+    services["ac-worldserver"]["image"] = "ghcr.io/robinschweitz/forge-realm-worldserver@sha256:" + "0" * 64
+    with pytest.raises(RuntimeError, match="not the realm image Forge pins"):
+        realm.check_compose(root)
+    services["ac-worldserver"]["image"] = "ghcr.io/robinschweitz/forge-realm-worldserver:latest"
+    with pytest.raises(RuntimeError, match="not the realm image Forge pins"):
+        realm.check_compose(root)

@@ -878,12 +878,21 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   in its labels (the AzerothCore licence asks for the source). The workflow
   runs on `main` only, by hand or when the pins or the build change, and
   skips a tag that is already published. An image MUST NOT hold client files
-  or anything made from them (SC-018). `forge setup` pulls these images by
-  digest (FR-17.7, OQ-14).
+  or anything made from them (SC-018). `local-realm setup` (and so
+  `forge setup`, FR-17.7) MUST pull these images by the digests recorded
+  beside the pins in `local_realm.py`, write them into the realm's compose
+  override, and MUST NOT build them; `--build-realm` builds them locally
+  instead. A compose file that names one of these images by another digest
+  is refused (SC-023). Recorded digests belong to the pins' tag; changing a
+  pin without new digests fails the tests.
   *PARTIAL: decided 2026-12-02 (OQ-14). `realm_images.py`,
-  `.github/workflows/realm-images.yml`; `test_realm_images.py` (6 tests);
-  `prepare` ran for real on 2026-12-02 (both pins, patch applied). The
-  workflow has not run yet, and `forge setup` does not pull the images yet*
+  `.github/workflows/realm-images.yml`; `test_realm_images.py`. Live
+  2026-12-02: workflow run 46925835614 built and published all four images
+  in 24 minutes; the packages are public (anonymous manifest fetch: HTTP
+  200). `local_realm.use_prebuilt_images`, `setup`;
+  `test_local_realm.py::test_setup_pulls_the_prebuilt_images_by_digest_and_builds_nothing`,
+  `::test_compose_refuses_a_realm_image_with_another_digest`. A fresh setup
+  that pulls them has not run yet*
 
 ### 12. MCP server (`forge mcp`)
 
