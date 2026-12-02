@@ -627,7 +627,15 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   (Deathbringer's Cache, Cache of the Dreamwalker) and a Horde character are
   not run live; plans for every other boss and both chests exist, three bosses
   each (20 steps, 180 s of waits): `RaidLedger-boss-loot-lower-spire-`,
-  `-plague-blood-` and `-chests-acceptance.json` (2026-12-02, not run). Decided 2026-12-01 (the owner: "the chests also need to
+  `-plague-blood-` and `-chests-acceptance.json`. Their first live runs
+  (2026-12-02, realm pinned, sessions `28a3a071c2bd`, `6e450e0020cb`,
+  `e6e7d36ea303`) failed, but not in the fixture: every `boss_kill` (all eight
+  bosses), `boss_target` and `chest_open` (Deathbringer's Cache, Cache of the
+  Dreamwalker) step passed and opened the loot as master looter. 5 of the 9
+  hand-outs never reached the Test character because its bags were full
+  ("Inventar des Spielers ist voll", one client error per missing award), so
+  RaidLedger correctly recorded no award for them. Not yet decided: how a
+  fixture empties the plan character's bags before a loot plan. Decided 2026-12-01 (the owner: "the chests also need to
   work")*
 - **FR-10.2** `master_loot` MUST revive the graphical and member characters
   before and after the kill, and confirm that the corpse is gone from the
