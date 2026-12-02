@@ -109,10 +109,54 @@ test("a tie for the last copy is broken; ties above it do not matter", function(
     forge.closeLoot()
 end)
 
-test("fewer takers than tokens: the rest is announced as unwanted", function()
+-- FR-RL-059 (user feedback 2026-12-02): with fewer rollers than copies the
+-- copies go round in the roll order instead of staying without a winner.
+local function handOut(expected)
+    for _, name in ipairs(expected) do
+        expect(forge.english(forge.text(forge.frame("RaidLedgerRecipient")))).toBe(name)
+        forge.click("RaidLedgerAward")
+        forge.advance(0.5, 0.25)
+        expect(forge.english(db().history[1].recipient)).toBe(name)
+    end
+end
+
+test("FR-RL-059 fewer takers than tokens: the copies go round", function()
     tokenRoll(3, { { "Alice", 90 }, { "Bob", 50, 1, 99 } })
-    expect(raidSaid("[Loot] 3x " .. TOKEN .. " won by Alice (90), Bob (50).")).toBe(true)
-    expect(raidSaid("[Loot] " .. TOKEN .. " - 1 left: nobody wanted it.")).toBe(true)
+    expect(raidSaid("[Loot] 3x " .. TOKEN .. " won by Alice (90) x2, Bob (50).")).toBe(true)
+    for _, m in ipairs(forge.sent()) do
+        expect(string.find(forge.english(m.message), "nobody wanted it", 1, true)).toBeNil()
+    end
+    handOut({ "Alice", "Bob", "Alice" })
+    expect(db().history[1].roll).toBe(90)
+    expect(db().history[2].spec).toBe("os")
+    for i = 1, 10 do                                     -- all three handed out
+        local row = forge.frame("RaidLedgerItemRow" .. i)
+        if row and row:IsShown() then expect(string.find(forge.text(row) or "", TOKEN, 1, true)).toBeNil() end
+    end
+    forge.closeLoot()
+end)
+
+test("FR-RL-059 one taker gets every copy", function()
+    tokenRoll(3, { { "Cara", 42 } })
+    expect(raidSaid("[Loot] 3x " .. TOKEN .. " won by Cara (42) x3.")).toBe(true)
+    handOut({ "Cara", "Cara", "Cara" })
+    forge.closeLoot()
+end)
+
+test("FR-RL-059 a tie is broken only where it decides one copy more", function()
+    tokenRoll(3, { { "Alice", 80 }, { "Bob", 80 } })
+    expect(raidSaid("[Loot] " .. TOKEN .. " - tie between Alice and Bob (80)! Alice, Bob: /rnd again, 15 seconds.")).toBe(true)
+    forge.roll("Alice", 40)
+    forge.roll("Bob", 55)
+    forge.advance(16, 0.25)
+    expect(raidSaid("[Loot] 3x " .. TOKEN .. " won by Bob (55) x2, Alice (40).")).toBe(true)
+    forge.closeLoot()
+    -- Four copies for two tied players: each gets two, nothing to break.
+    local before = table.getn(forge.sent())
+    tokenRoll(4, { { "Alice", 80 }, { "Bob", 80 } })
+    for i = before + 1, table.getn(forge.sent()) do
+        expect(string.find(forge.english(forge.sent()[i].message), "tie between", 1, true)).toBeNil()
+    end
     forge.closeLoot()
 end)
 

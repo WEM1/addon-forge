@@ -605,10 +605,15 @@ local function recordAward(entry, recipient, state, confirmed)
         -- winner (the callers put that name in the box).
         local owner = lower(roll and roll.name or recipient)
         entry.count = entry.count - 1
+        -- entry.awarded counts the copies each player got (FR-RL-059: a
+        -- player may win several); the hand-out takes one of their wins.
         entry.awarded = entry.awarded or {}
-        entry.awarded[owner] = true
-        for i = table.getn(entry.winners or {}), 1, -1 do
-            if lower(entry.winners[i].name) == owner then table.remove(entry.winners, i) end
+        entry.awarded[owner] = (tonumber(entry.awarded[owner]) or 0) + 1
+        for i = 1, table.getn(entry.winners or {}) do
+            if lower(entry.winners[i].name) == owner then
+                table.remove(entry.winners, i)
+                break
+            end
         end
         entry.winner = entry.winners and entry.winners[1]
         publish(record, true)
@@ -1577,8 +1582,10 @@ local function finishRoll(entry)
     if activeRollCount(entry) == 0 then
         entry.nobody = true
         announce(string.format(L["[Loot] %s - nobody wanted it."], entry.item))
-        -- Open tokens are still with their holders: back to OPEN ITEMS (FR-RL-016).
+        -- Open tokens are still with their holders: back to OPEN ITEMS (FR-RL-016),
+        -- saying that nobody wanted them (FR-RL-031).
         if entry.records then
+            for _, record in ipairs(entry.records) do record.nobody = true end
             for index = table.getn(active), 1, -1 do
                 if active[index] == entry then table.remove(active, index) end
             end
@@ -1657,40 +1664,83 @@ function roster.tieBreak(entry, tied, value)
     shareRollStart(entry, seconds, tied)
 end
 
+-- roster.shareCopies is the one place that decides who gets which copy of a
+-- token bundle (FR-RL-059, chosen by the user on 2026-12-02: "reihum"). It
+-- takes the rollers best first and returns one roll per copy: one each in roll
+-- order, then again from the best roll. Another rule changes only this
+-- function, roster.copyCut and their specs (token_bundles.spec.lua).
+function roster.shareCopies(order, copies)
+    local out, n = {}, table.getn(order)
+    if n == 0 then return out end
+    for i = 0, copies - 1 do table.insert(out, order[(i % n) + 1]) end
+    return out
+end
+
+-- roster.copyCut is the place in the roll order where a tie decides a copy:
+-- the last copy with more rollers than copies, else who gets one copy more
+-- (0: every roller gets the same number of copies, a tie decides nothing).
+function roster.copyCut(rollers, copies)
+    if rollers > copies then return copies end
+    return copies % rollers
+end
+
 -- roster.finishBundle decides a bundle of identical tokens (entry.count
--- copies, raid feedback 2026-10-19): the best rolls win one copy each. A tie
--- matters only where it decides the last copy: the players above it keep
--- their copies (entry.fixed) while the tied players roll for the rest.
--- Players who already received a copy (entry.awarded) are left out.
+-- copies, raid feedback 2026-10-19) with roster.shareCopies. A tie matters
+-- only at roster.copyCut: the players above it keep their place
+-- (entry.fixed), the players below it theirs (entry.below), while the tied
+-- players roll again. Copies already handed out (entry.awarded) stay with
+-- their players.
 function roster.finishBundle(entry)
     local function same(a, b) return a.kind == b.kind and a.tally == b.tally and a.value == b.value end
-    local fixed, taken = entry.fixed or {}, {}
-    for _, r in ipairs(fixed) do taken[string.lower(r.name)] = true end
-    for name in pairs(entry.awarded or {}) do taken[name] = true end
-    local rolls = {}
-    for _, r in ipairs(entry.rolls) do
-        if not taken[string.lower(r.name)] then table.insert(rolls, r) end
-    end
-    local need = entry.count - table.getn(fixed)
-    local cut, after = rolls[need], rolls[need + 1]
-    if need > 0 and cut and after and same(cut, after) then
-        local tied = {}
-        for _, r in ipairs(rolls) do
-            if same(r, cut) then table.insert(tied, r.name)
-            elseif ranksAbove(r, cut) then table.insert(fixed, r) end
+    local fixed, below, given = entry.fixed or {}, entry.below or {}, entry.awarded or {}
+    local copies = entry.count
+    for _, n in pairs(given) do copies = copies + (tonumber(n) or 1) end
+    local order = {}
+    for _, r in ipairs(fixed) do table.insert(order, r) end
+    local first = table.getn(order)
+    for _, r in ipairs(entry.rolls) do table.insert(order, r) end
+    local last = table.getn(order)
+    for _, r in ipairs(below) do table.insert(order, r) end
+    local cut = roster.copyCut(table.getn(order), copies)
+    if cut > first and cut < last and same(order[cut], order[cut + 1]) then
+        local tied, under, value = {}, {}, order[cut]
+        for i = first + 1, last do
+            local r = order[i]
+            if same(r, value) then table.insert(tied, r.name)
+            elseif ranksAbove(r, value) then table.insert(fixed, r)
+            else table.insert(under, r) end
         end
-        entry.fixed = fixed
-        roster.tieBreak(entry, tied, cut.value)
+        for _, r in ipairs(below) do table.insert(under, r) end
+        entry.fixed, entry.below = fixed, under
+        roster.tieBreak(entry, tied, value.value)
         return
     end
-    local winners = {}
-    for _, r in ipairs(fixed) do table.insert(winners, r) end
-    for i = 1, math.min(math.max(need, 0), table.getn(rolls)) do table.insert(winners, rolls[i]) end
-    entry.fixed, entry.tieBreak = nil, nil
+    local left, winners = {}, {}
+    for name, n in pairs(given) do left[name] = tonumber(n) or 1 end
+    for _, r in ipairs(roster.shareCopies(order, copies)) do
+        local key = string.lower(r.name)
+        if (left[key] or 0) > 0 then
+            left[key] = left[key] - 1
+        elseif table.getn(winners) < entry.count then
+            table.insert(winners, r)
+        end
+    end
+    entry.fixed, entry.below, entry.tieBreak = nil, nil, nil
     entry.winners, entry.winner = winners, winners[1]
     ui.suggest(entry)
-    local names = {}
-    for _, r in ipairs(winners) do table.insert(names, string.format("%s (%d)", r.name, r.value)) end
+    local names, seen = {}, {}
+    for _, r in ipairs(winners) do
+        local key = string.lower(r.name)
+        if seen[key] then
+            seen[key].n = seen[key].n + 1
+        else
+            seen[key] = { roll = r, n = 1 }
+            table.insert(names, seen[key])
+        end
+    end
+    for i, won in ipairs(names) do
+        names[i] = string.format("%s (%d)", won.roll.name, won.roll.value) .. (won.n > 1 and (" x" .. won.n) or "")
+    end
     announce(string.format(L["[Loot] %dx %s won by %s."], entry.count, entry.item, table.concat(names, ", ")))
     if table.getn(winners) < entry.count then
         announce(string.format(L["[Loot] %s - %d left: nobody wanted it."], entry.item, entry.count - table.getn(winners)))
@@ -1792,9 +1842,9 @@ function roster.decide(entry)
     entry.winner, entry.winners, entry.tieBreak, entry.bundleLog = nil, nil, nil, nil
     -- A bundle keeps the copies decided before a tie-break, unless their
     -- player no longer has a counted roll.
-    if entry.fixed then
-        for i = table.getn(entry.fixed), 1, -1 do
-            if not roster.counted(entry, entry.fixed[i].name)[1] then table.remove(entry.fixed, i) end
+    for _, kept in ipairs({ entry.fixed or {}, entry.below or {} }) do
+        for i = table.getn(kept), 1, -1 do
+            if not roster.counted(entry, kept[i].name)[1] then table.remove(kept, i) end
         end
     end
     entry.rolls = roster.rank(entry, round)
