@@ -644,3 +644,35 @@ def test_compose_refuses_a_realm_image_with_another_digest(tmp_path, monkeypatch
     services["ac-worldserver"]["image"] = "ghcr.io/robinschweitz/forge-realm-worldserver:latest"
     with pytest.raises(RuntimeError, match="not the realm image Forge pins"):
         realm.check_compose(root)
+
+
+def test_rootless_socket_of_this_user_counts_as_local(tmp_path, monkeypatch):
+    """FR-17.9, SC-012: only this user's own rootless socket; any other DOCKER_HOST is refused."""
+    import os
+    assert not realm.local_rootless_socket("tcp://10.0.0.5:2375")
+    assert not realm.local_rootless_socket("unix:///var/run/docker.sock")
+    if hasattr(os, "getuid"):
+        assert not realm.local_rootless_socket(f"unix:///run/user/{os.getuid() + 1}/docker.sock")
+    monkeypatch.setenv("DOCKER_HOST", "tcp://10.0.0.5:2375")
+    monkeypatch.setattr(realm.shutil, "which", lambda name: "/bin/" + name)
+    with pytest.raises(RuntimeError, match="DOCKER_HOST"):
+        realm.check_tools()
+
+
+def test_rootless_docker_runs_the_realm_services_as_container_root(tmp_path, monkeypatch):
+    """FR-17.9: under rootless Docker the services run as container root, in Forge's marked blocks;
+    the user's own override lines stay, and nothing is written for normal Docker."""
+    (tmp_path / realm.OVERRIDE).write_text("services:\n  ac-database:\n    restart: always\n", encoding="utf-8")
+    monkeypatch.setattr(realm, "local_rootless_socket", lambda host: False)
+    realm.run_as_container_root(tmp_path)
+    assert "user:" not in (tmp_path / realm.OVERRIDE).read_text(encoding="utf-8")
+    monkeypatch.setattr(realm, "local_rootless_socket", lambda host: True)
+    realm.run_as_container_root(tmp_path)
+    realm.run_as_container_root(tmp_path)     # a second run adds nothing
+    text = (tmp_path / realm.OVERRIDE).read_text(encoding="utf-8")
+    assert "  ac-database:\n    restart: always\n" in text
+    for service in ("ac-db-import", "ac-client-data-init", "ac-authserver", "ac-worldserver"):
+        start = text.index(f"  {service}:\n")
+        body = text[start:].split("\n  ac-", 1)[0]
+        assert body.count('user: "0:0"') == 1, service
+    assert text.count(realm.ROOTLESS_MARK) == 4
