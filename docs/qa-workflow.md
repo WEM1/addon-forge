@@ -216,8 +216,8 @@ creature row once from `agent_scenarios/sql/forge_boss_fight.sql`
 `examples/forge-boss-fight-scenario.json` with the observer addon
 `examples/ForgeBossWatch`, which records the boss's casts from the combat log
 (`UNIT_SPELLCAST_START` does not fire for a boss that is not the player's
-target). The browser client sends no combat-log `UNIT_DIED` yet, so that
-plan's `ForgeBossWatch.died` check fails there (run `60031aa5efc0`).
+target). The plan passed live in the browser client (run `7e6e4f4fbaea`,
+wotlk-client `85ba517`).
 
 `peer_roll`, `peer_trade` and `peer_say` need `"fixtures": ["master_loot"]`. A step the
 client or bot does not perform (missing command, hidden button, trade not
