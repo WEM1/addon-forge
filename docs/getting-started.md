@@ -110,51 +110,33 @@ Live tests run your addon in [wotlk-client](browser-backend.md), a headless brow
 client, on a local AzerothCore realm in Docker. You need: Docker Desktop, Git, Go 1.26, Node (Forge can
 install it), and a legally owned 3.3.5a client (German or English).
 
-1. **Realm and a separate test copy of your client** ([details](local-realm.md)). First without
-   `--approve-local-setup` to see what it would do:
+First see what it would do, then do it:
 
-   ```powershell
-   .venv\Scripts\forge local-realm setup --source-wow "D:\WoW" --test-wow "D:\WoW-Forge-Test" --locale deDE --approve-local-setup
-   ```
+```powershell
+.venv\Scriptsorge setup
+```
 
-   It fetches AzerothCore and mod-ale at Forge's pinned commits, binds every port to 127.0.0.1, copies your client without your own settings,
-   writes `forge.local.toml` and starts the realm (the first build takes a while).
+```powershell
+.venv\Scriptsorge setup --approve-local-setup
+```
 
-2. **The test players** (passwords are generated and kept in Windows Credential Manager, never shown):
+`forge setup` finds your client (a `Wow.exe` of version 3.3.5; name it with `--wow "D:\WoW"` when
+there are several) and then, skipping every step that is already done:
 
-   ```powershell
-   .venv\Scripts\forge local-realm create-player --slot main --account-name FORGETEST --character Test
-   .venv\Scripts\forge local-realm create-player --slot member --account-name FORGEMEMBER --character Raidmember
-   ```
+1. fetches AzerothCore and mod-ale at Forge's pinned versions, binds every port to 127.0.0.1, copies
+   your client without your own settings to `<client>-Forge-Test`, and starts the realm
+   ([details](local-realm.md));
+2. creates the test players `Test` and `Raidmember` and one lane player for two browser clients at once
+   (passwords are generated and kept in Windows Credential Manager, never shown);
+3. sets up the browser client ([details](browser-backend.md)); when Node is missing it asks once
+   whether winget may install it (`--install-prereqs` says yes ahead);
+4. records the client's font sizes for offline layout (`wow/api/fonts.json`, never committed);
+5. writes every line of `forge.local.toml`, checks everything like `forge doctor`, and runs one live
+   plan (`examples/forge-example-scenario.json`) to prove it works.
 
-   The example plans play `Test`; two-player plans add `Raidmember`.
-
-   A second player lets live tests run on two browser clients at once (about half the time):
-
-   ```powershell
-   .venv\Scripts\forge local-realm create-lanes --count 1
-   ```
-
-   and add the `lanes = [...]` line it prints under `[browser]` in `forge.local.toml`.
-
-3. **The browser client** ([details](browser-backend.md)):
-
-   ```powershell
-   .venv\Scripts\forge browser setup --approve-local-setup --install-prereqs
-   ```
-
-   Then add the `[browser]` lines it prints to `forge.local.toml`.
-
-4. **Real font sizes for offline layout** (optional, reads only your client files):
-
-   ```powershell
-   .venv\Scripts\forge api fonts
-   ```
-
-   It writes `wow/api/fonts.json` (never committed), and offline specs then size every font object as
-   the client does; without it they use the standard sizes.
-
-5. **Check it**: `forge doctor`, and `forge` should say "Live testing: ready".
+It prints the time of each step and the total. An interrupted setup resumes where it stopped.
+The single steps still exist (`forge local-realm setup`, `local-realm create-player`,
+`local-realm create-lanes`, `forge browser setup`, `forge api fonts`) for repairs.
 
 ## 6. Run live tests
 

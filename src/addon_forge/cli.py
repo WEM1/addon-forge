@@ -59,6 +59,13 @@ def make_parser():
     browser.add_argument("action", choices=["setup"])
     browser.add_argument("--approve-local-setup", action="store_true", help="Clone, install and generate; without it only preview")
     browser.add_argument("--install-prereqs", action="store_true", help="Opt in to winget installing Node when missing")
+    setup = sub.add_parser("setup", help="Everything live tests need, in one command (FR-17.7)")
+    setup.add_argument("--wow", type=Path, default=None, help="Your 3.3.5a client folder (default: search the drives)")
+    setup.add_argument("--test-wow", type=Path, default=None, help="Forge's test copy (default: <client>-Forge-Test)")
+    setup.add_argument("--realm-dir", type=Path, default=None, help="AzerothCore checkout (default: beside Forge)")
+    setup.add_argument("--approve-local-setup", action="store_true",
+                       help="Do it, including one live check plan; without it only preview")
+    setup.add_argument("--install-prereqs", action="store_true", help="Let winget install Node when missing")
     local = sub.add_parser("local-realm", help="Set up a separate local AzerothCore test realm")
     local.add_argument("action", choices=["setup", "start", "status", "logs", "console", "stop", "create-account",
                                           "create-player", "create-member", "create-lanes"])
@@ -261,6 +268,16 @@ def main(argv=None) -> int:
             result = browser_setup(load_config(args.config), approve=args.approve_local_setup,
                                    install_prereqs=args.install_prereqs)
             print(json.dumps(result, indent=2))
+            return 0 if result["status"] in ("plan_only", "ready") else 1
+        if args.command == "setup":
+            from .forge_setup import run as forge_setup
+            result = forge_setup(wow=args.wow, config=args.config or Path("forge.local.toml"), test_wow=args.test_wow,
+                                 realm=args.realm_dir, approve=args.approve_local_setup,
+                                 install_prereqs=args.install_prereqs)
+            print(json.dumps(result, indent=2, default=str))
+            if result.get("total_seconds") is not None:
+                print(f"\nforge setup: {result['status']} in {result['total_seconds'] / 60:.1f} minutes "
+                      + ", ".join(f"{k} {v:.0f}s" for k, v in result["timings"].items()), file=sys.stderr)
             return 0 if result["status"] in ("plan_only", "ready") else 1
         if args.command == "local-realm":
             from .local_realm import setup, operate, start_existing
