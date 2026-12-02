@@ -279,6 +279,39 @@ class BrowserClient:
         if name != character:
             raise BrowserError(f"In the world as {name!r}, the plan wants {character}")
 
+    # While the interface reloads, the old Lua state (and this marker in it) is gone.
+    # The fresh Lua state (the flag is gone), the world interface, and the new bridge has seen
+    # PLAYER_LOGIN. Not IsLoggedIn: the browser client lacks it (runs 9caa5b7b0523, f936f8eca8d8).
+    RELOADED = ("FORGE_RELOAD_PENDING == nil and PlayerFrame and PlayerFrame:IsShown() "
+                "and ForgeTestBridge ~= nil and ForgeTestBridge.eventCounts "
+                "and (ForgeTestBridge.eventCounts.PLAYER_LOGIN or 0) >= 1")
+
+    def reload_ui(self, character: str, *, page: str = "1", forget=(), timeout: float = 60,
+                  sleep=time.sleep) -> None:
+        """ReloadUI on a page in the world (FR-16.19): a fresh Lua state and add-ons without a new login.
+        The SavedVariables named in `forget` are set to nil first, so the reload saves them empty.
+        Returns once the world interface, the bridge and PLAYER_LOGIN are back as `character`."""
+        names = list(forget)
+        if any(not isinstance(n, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", n) for n in names):
+            raise ValueError("SavedVariables names must be Lua identifiers")
+        clear = ("for _, n in ipairs({" + ", ".join(json.dumps(n) for n in names) + "}) do _G[n] = nil end "
+                 if names else "")
+        self.lua(clear + "FORGE_RELOAD_PENDING = true ReloadUI() return 'ok'", page=page)
+        until = time.monotonic() + timeout
+        while time.monotonic() < until:
+            self._check_alive()
+            try:
+                if self.wait_lua(self.RELOADED, page=page, timeout=5):
+                    name = self.lua("return UnitName('player')", page=page)
+                    if name != character:
+                        raise BrowserError(f"After ReloadUI in the world as {name!r}, the plan wants {character}")
+                    return
+            except BrowserError as exc:
+                if "the plan wants" in str(exc):
+                    raise
+            sleep(0.5)
+        raise BrowserError(f"Page {page} did not come back from ReloadUI within {timeout:g} s")
+
     def screenshot(self, path: Path, *, page: str = "1") -> Path:
         import base64
         shot = self.command("screenshot", page=page)

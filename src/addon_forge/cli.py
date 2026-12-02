@@ -74,9 +74,14 @@ def make_parser():
                        help="Explicitly reuse an existing separate WoW copy")
     agent = sub.add_parser("agent", help="Live acceptance runs and realm fixtures for agents")
     agent_sub = agent.add_subparsers(dest="action", required=True)
-    session = agent_sub.add_parser("session", help="Run a bounded addon plan live in the browser client")
-    session.add_argument("plan", type=Path)
+    session = agent_sub.add_parser("session", help="Run bounded addon plans live in the browser client; "
+                                   "plans that share a login run in one client (FR-16.19)")
+    session.add_argument("plan", type=Path, nargs="+")
     session.add_argument("--approve-fixtures", action="store_true")
+    affected_cmd = agent_sub.add_parser("affected", help="List the plans a change affects (FR-16.18); starts nothing")
+    affected_cmd.add_argument("--since", help="Git ref to compare with (default: where the branch left origin/main)")
+    affected_cmd.add_argument("--covers", nargs="+", default=None, help="Keep plans covering these requirement IDs")
+    affected_cmd.add_argument("--plans", type=Path, default=None, help="Folder to search for plans (default: the repo)")
     workflow = agent_sub.add_parser("run-plan", help="Review or execute a bounded addon acceptance plan")
     workflow.add_argument("plan", type=Path)
     workflow.add_argument("--approve-fixtures", action="store_true")
@@ -190,11 +195,31 @@ def main(argv=None) -> int:
         if args.command == "agent":
             from .agent_realm import run_realm_smoke
             if args.action == "session":
-                from .agent_session import run_session
-                result = run_session(load_config(args.config), args.plan,
-                                     approve=args.approve_fixtures)
-                print(json.dumps(result, indent=2))
-                return 0 if result["status"] in ("plan_only", "passed") else 1
+                if len(args.plan) == 1:
+                    from .agent_session import run_session
+                    result = run_session(load_config(args.config), args.plan[0],
+                                         approve=args.approve_fixtures)
+                    print(json.dumps(result, indent=2))
+                    return 0 if result["status"] in ("plan_only", "passed") else 1
+                from .browser_session import run_browser_batch
+                results = run_browser_batch(load_config(args.config), args.plan, approve=args.approve_fixtures)
+                summary = [{"plan": str(path), "status": r.get("status"), "run_id": r.get("run_id"),
+                            "stage": r.get("stage"), "error": r.get("error"),
+                            "total": (r.get("timings") or {}).get("total")} for path, r in zip(args.plan, results)]
+                print(json.dumps({"plans": summary, "results": results}, indent=2, default=str))
+                return 0 if all(r["status"] in ("plan_only", "passed") for r in results) else 1
+            if args.action == "affected":
+                import subprocess
+                from .affected import affected
+                from .scenario_plan import REQUIREMENT_ID
+                bad = [c for c in args.covers or [] if not REQUIREMENT_ID.fullmatch(c)]
+                if bad:
+                    raise ValueError(f"--covers takes requirement IDs such as FR-RL-038, not {bad}")
+                base = (args.plans or Path.cwd()).resolve()
+                repo = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=base, check=True,
+                                           capture_output=True, text=True).stdout.strip())
+                print(json.dumps(affected(repo, since=args.since, plans_dir=args.plans, covers=args.covers), indent=2))
+                return 0
             if args.action == "run-plan":
                 from .agent_workflow import run_plan
                 result = run_plan(load_config(args.config), args.plan,

@@ -159,11 +159,13 @@ class _Watchdog:
             self.stage = stage
             self.marks.append((stage, time.monotonic()))
 
-    def timings(self, end: float) -> dict[str, float]:
-        """Seconds per stage from the marks (FR-16.15); a stage marked twice adds up."""
+    def timings(self, end: float, first: int = 0, last: int | None = None) -> dict[str, float]:
+        """Seconds per stage from the marks (FR-16.15); a stage marked twice adds up. `first` and `last`
+        pick one plan's marks in a batch (FR-16.19)."""
         out: dict[str, float] = {}
-        ends = [at for _, at in self.marks[1:]] + [end]
-        for (stage, at), until in zip(self.marks, ends):
+        marks = self.marks[first:last]
+        ends = [at for _, at in marks[1:]] + [end]
+        for (stage, at), until in zip(marks, ends):
             out[stage] = out.get(stage, 0.0) + max(0.0, until - at)
         return {stage: round(seconds, 1) for stage, seconds in out.items()}
 
@@ -188,26 +190,78 @@ def run_browser_session(cfg: Config, plan_path: Path, *, approve: bool = False, 
                         credentials=None, checkout=check_checkout, entry: str = "cli",
                         time_limit: float | None = None) -> dict:
     """Preview, or with approval run, the plan live; an approved run is logged (FR-6.12)."""
+    return run_browser_batch(cfg, [plan_path], approve=approve, client_factory=client_factory,
+                             credentials=credentials, checkout=checkout, entry=entry, time_limit=time_limit)[0]
+
+
+def run_browser_batch(cfg: Config, plan_paths: list[Path], *, approve: bool = False, client_factory=None,
+                      credentials=None, checkout=check_checkout, entry: str = "cli",
+                      time_limit: float | None = None) -> list[dict]:
+    """FR-16.19: preview or run several plans; plans that can share a login share one browser client.
+    Every approved plan gets its own result file and run-log entry (FR-6.12)."""
     if entry not in ENTRY_POINTS:
         raise ValueError(f"Unknown entry point {entry!r}")
-    if not approve:
-        return _run_browser_session(cfg, plan_path, approve=False, client_factory=client_factory,
-                                    credentials=credentials, checkout=checkout, time_limit=time_limit)
     from datetime import datetime, timezone
-    started = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    addons = _addons(load_plan(plan_path), plan_path)
-    try:
-        result = _run_browser_session(cfg, plan_path, approve=True, client_factory=client_factory,
-                                      credentials=credentials, checkout=checkout, time_limit=time_limit)
-    except Exception as exc:
-        _log_run(plan_path, entry, addons, {"status": "infrastructure_error", "error": str(exc)}, started)
-        raise
-    _log_run(plan_path, entry, addons, result, started)
-    return result
+    results: list[dict] = [{} for _ in plan_paths]
+    logs, ready = {}, []
+
+    def log(index: int, result: dict) -> None:
+        if approve:
+            path, addons, started = logs[index]
+            _log_run(path, entry, addons, result, started)
+    for index, path in enumerate(plan_paths):
+        started = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        logs[index] = (path, _addons(load_plan(path), path) if approve else None, started)
+        try:
+            done, prepared = _prepare(cfg, path, approve=approve, credentials=credentials, checkout=checkout)
+        except Exception as exc:
+            log(index, {"status": "infrastructure_error", "error": str(exc)})
+            raise
+        if done is not None:
+            results[index] = done
+            log(index, done)
+        else:
+            ready.append((index, prepared))
+    for group in _groups(ready):
+        try:
+            outcomes = _live(cfg, [prepared for _, prepared in group], client_factory=client_factory,
+                             time_limit=time_limit)
+        except Exception as exc:
+            for index, _ in group:
+                log(index, {"status": "infrastructure_error", "error": str(exc)})
+            raise
+        for (index, _), outcome in zip(group, outcomes):
+            results[index] = outcome
+            log(index, outcome)
+    return results
 
 
-def _run_browser_session(cfg: Config, plan_path: Path, *, approve: bool, client_factory,
-                         credentials, checkout, time_limit: float | None = None) -> dict:
+def _saved_variables(addons) -> tuple[str, ...]:
+    """The SavedVariables and SavedVariablesPerCharacter the addons' .toc files declare (FR-16.19)."""
+    from .validate import read_toc
+    names: list[str] = []
+    for addon in addons:
+        toc = read_toc(Path(addon))
+        for name in (toc.saved_variables if toc else []):
+            if name not in names:
+                names.append(name)
+    return tuple(names)
+
+
+def _groups(ready: list[tuple[int, dict]]) -> list[list[tuple[int, dict]]]:
+    """Plans share a login when they log in the same characters and load the same add-ons (FR-16.19)."""
+    groups: dict[tuple, list] = {}
+    for index, prepared in ready:
+        plan = prepared["plan"]
+        key = (plan["character"], plan.get("member"), tuple(plan.get("member_addons") or ()),
+               tuple(str(a) for a in prepared["addons"]))
+        groups.setdefault(key, []).append((index, prepared))
+    return list(groups.values())
+
+
+def _prepare(cfg: Config, plan_path: Path, *, approve: bool, credentials, checkout) -> tuple[dict | None, dict | None]:
+    """Everything before the client starts: validation, preview, static checks, offline specs and the
+    logins. Returns (final result, None) when the plan ends here, else (None, what the live run needs)."""
     plan = load_plan(plan_path)
     addons = _addons(plan, plan_path)
     owners = tuple(a.name for a in addons)
@@ -231,10 +285,10 @@ def _run_browser_session(cfg: Config, plan_path: Path, *, approve: bool, client_
     if missing:
         preview["unsupported"] = missing
     if not approve:
-        return {"status": "plan_only", **preview}
+        return {"status": "plan_only", **preview}, None
     if missing:
         return {"status": "infrastructure_error", "stage": "plan", **preview,
-                "error": "The browser backend cannot run " + ", ".join(missing) + " yet"}
+                "error": "The browser backend cannot run " + ", ".join(missing) + " yet"}, None
     started = time.monotonic()
     timings: dict[str, float] = {}     # FR-16.15
 
@@ -244,7 +298,7 @@ def _run_browser_session(cfg: Config, plan_path: Path, *, approve: bool, client_
         errors = check_addon(checked)
         if not is_valid(errors):
             return {"status": "failed", "stage": "static", **preview, "error": f"Static validation failed for {checked.name}",
-                    "diagnostics": [asdict(x) for x in errors], "timings": {"static": took(started), "total": took(started)}}
+                    "diagnostics": [asdict(x) for x in errors], "timings": {"static": took(started), "total": took(started)}}, None
     timings["static"] = took(started)
     from .agent_workflow import BRIDGE_SRC, BRIDGE_VERSION, _offline
     offline_started = time.monotonic()
@@ -253,7 +307,7 @@ def _run_browser_session(cfg: Config, plan_path: Path, *, approve: bool, client_
         if offline["status"] != "passed":
             return {"status": "failed", "stage": "offline", **preview, "offline": {**offline, "addon": checked.name},
                     "error": "Offline specs failed; fix them before spending a live run",
-                    "timings": {**timings, "offline": took(offline_started), "total": took(started)}}
+                    "timings": {**timings, "offline": took(offline_started), "total": took(started)}}, None
         if offline.get("cached"):
             preview.setdefault("offline_cached", []).append(checked.name)
     timings["offline"] = took(offline_started)
@@ -262,58 +316,113 @@ def _run_browser_session(cfg: Config, plan_path: Path, *, approve: bool, client_
     try:
         commit = checkout(cfg.browser_client_dir)
     except BrowserError as exc:
-        return {"status": "infrastructure_error", "stage": "client", **preview, "error": str(exc)}
+        return {"status": "infrastructure_error", "stage": "client", **preview, "error": str(exc)}, None
     preview["client_commit"] = commit
     if credentials is None:
         from .vault import _credentials
         credentials = lambda slot: _credentials(cfg.wow_dir, slot)  # noqa: E731
     pages = {"main": "1", **({"member": "2"} if plan.get("member") else {})}
     logins = {PAGES[slot]: credentials(slot) for slot in pages}
-    run_id = uuid.uuid4().hex[:12]
-    evidence_dir = addons[0].parent / ".forge-runs"
-    run_dir = evidence_dir / "browser" / run_id
+    return None, {"plan": plan, "plan_path": plan_path, "addons": addons, "owners": owners, "preview": preview,
+                  "timings": timings, "prepared": took(started), "pages": pages, "logins": logins}
+
+
+def _live(cfg: Config, batch: list[dict], *, client_factory, time_limit: float | None) -> list[dict]:
+    """One browser client for one or more prepared plans (FR-16.19): the first right after login, every
+    further one after ReloadUI. Each gets its own run ID, evidence, result file and timings."""
+    from .agent_workflow import BRIDGE_SRC, BRIDGE_VERSION
+    first = batch[0]
+    pages, logins = first["pages"], first["logins"]
+    run_ids = [uuid.uuid4().hex[:12] for _ in batch]
+    evidence = [p["addons"][0].parent / ".forge-runs" for p in batch]
+    run_dir = evidence[0] / "browser" / run_ids[0]
     run_dir.mkdir(parents=True, exist_ok=True)
     factory = client_factory or BrowserClient
     client = factory(client_dir=cfg.browser_client_dir, client_files=cfg.wow_dir, run_dir=run_dir,
                      realm=(cfg.browser_auth_port, cfg.browser_world_port), logins=logins,
                      locale=cfg.browser_locale, chromium=cfg.browser_chromium)
-    result = {"status": "infrastructure_error", **preview, "run_id": run_id, "evidence_dir": str(evidence_dir)}
-    watchdog = _Watchdog(time_limit or session_limit(plan), getattr(client, "close", lambda: None))
+    results = [{"status": "infrastructure_error", **p["preview"], "run_id": run_id, "evidence_dir": str(found)}
+               for p, run_id, found in zip(batch, run_ids, evidence)]
+    if len(batch) > 1:
+        for n, result in enumerate(results):
+            result["batch"] = {"index": n + 1, "of": len(batch), "first_run_id": run_ids[0]}
+    limit = time_limit or sum(session_limit(p["plan"]) for p in batch)
+    watchdog = _Watchdog(limit, getattr(client, "close", lambda: None))
+    starts: list[int] = []      # the first watchdog mark of each plan
+    current = 0
     try:
         with watchdog, client:
-            watchdog.mark("deploy")
-            for addon in (*addons, BRIDGE_SRC):
-                stage_addon(addon, client.addons_dir)
-            if plan.get("member_addons"):
-                # The member's account loads only these (and the bridge): its AddOns.txt, as the client reads it.
-                account = logins["2"][0].upper()
-                off = [a.name for a in addons if a.name not in plan["member_addons"]]
-                if off:
-                    target = client.wtf_dir / "Account" / account / "AddOns.txt"
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_text("".join(f"{name}: disabled\r\n" for name in off), encoding="utf-8", newline="")
-            watchdog.mark("login")
-            for slot, page in pages.items():
-                client.wait_page(page)
-                client.enter_world(plan["character"] if slot == "main" else plan["member"], page=page)
-            result.update(_run(client, cfg, plan, owners, run_id, evidence_dir, pages, BRIDGE_VERSION,
-                               mark=watchdog.mark))
+            for n, prepared in enumerate(batch):
+                current, plan = n, prepared["plan"]
+                if n == 0:
+                    starts.append(0)
+                    watchdog.mark("deploy")
+                    for addon in (*prepared["addons"], BRIDGE_SRC):
+                        stage_addon(addon, client.addons_dir)
+                    if plan.get("member_addons"):
+                        # The member's account loads only these (and the bridge): its AddOns.txt, as the client reads it.
+                        account = logins["2"][0].upper()
+                        off = [a.name for a in prepared["addons"] if a.name not in plan["member_addons"]]
+                        if off:
+                            target = client.wtf_dir / "Account" / account / "AddOns.txt"
+                            target.parent.mkdir(parents=True, exist_ok=True)
+                            target.write_text("".join(f"{name}: disabled\r\n" for name in off), encoding="utf-8",
+                                              newline="")
+                    watchdog.mark("login")
+                    for slot, page in pages.items():
+                        client.wait_page(page)
+                        client.enter_world(plan["character"] if slot == "main" else plan["member"], page=page)
+                else:
+                    # A fresh Lua state, bridge and add-on files without a new login (FR-16.19).
+                    starts.append(len(watchdog.marks))
+                    watchdog.mark("reload")
+                    for addon in (*prepared["addons"], BRIDGE_SRC):
+                        stage_addon(addon, client.addons_dir)
+                    # Each plan starts without the saved data of the one before, like a new client.
+                    forget = _saved_variables((*prepared["addons"], BRIDGE_SRC))
+                    try:
+                        for slot, page in pages.items():
+                            client.reload_ui(plan["character"] if slot == "main" else plan["member"], page=page,
+                                             forget=forget)
+                    except BrowserError as exc:
+                        results[n].update(stage="reload", error=str(exc))
+                        try:   # what the page showed when the reload did not come back
+                            results[n]["screenshot"] = str(client.screenshot(evidence[n] / f"{run_ids[n]}-reload.png"))
+                        except (BrowserError, OSError):
+                            pass
+                        raise
+                results[n].update(_run(client, cfg, plan, prepared["owners"], run_ids[n], evidence[n], pages,
+                                       BRIDGE_VERSION, mark=watchdog.mark))
             watchdog.mark("logout")
             for page in pages.values():
                 client.logout(page=page)
     except BrowserError as exc:
-        result.update(status="infrastructure_error", error=str(exc))
+        results[current].update(status="infrastructure_error", error=str(exc))
+        for later in results[current + 1:]:
+            later.update(status="infrastructure_error", stage="batch",
+                         error=f"not run: the shared browser client failed in an earlier plan ({exc})")
     except Exception:
         if not watchdog.fired:
             raise   # a killed process's follow-on error is replaced below
     finally:
         if watchdog.fired:   # FR-16.14, NFR-1.5: never passed or failed after the limit
-            for key in ("test", "independent", "steps", "fixtures"):
-                result.pop(key, None)
-            result.update(watchdog.result())
-        result["timings"] = {**timings, **watchdog.timings(time.monotonic()), "total": took(started)}
-        (evidence_dir / f"{run_id}.json").write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
-    return result
+            for result in results[current:]:
+                for key in ("test", "independent", "steps", "fixtures"):
+                    result.pop(key, None)
+                result.update(watchdog.result())
+        end = time.monotonic()
+        for n, (prepared, result, run_id, found) in enumerate(zip(batch, results, run_ids, evidence)):
+            if n < len(starts):
+                last = starts[n + 1] if n + 1 < len(starts) else None
+                until = watchdog.marks[last][1] if last is not None else end
+                live = watchdog.timings(until, first=starts[n], last=last)
+            else:
+                live = {}
+            result["timings"] = {**prepared["timings"], **live,
+                                 "total": round(prepared["prepared"] + sum(live.values()), 1)}
+            found.mkdir(parents=True, exist_ok=True)
+            (found / f"{run_id}.json").write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
+    return results
 
 
 def _run(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...], run_id: str,
