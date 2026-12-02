@@ -580,3 +580,25 @@ def test_missing_chromium_libraries_stop_setup_with_the_distro_command(tmp_path,
         browser_setup.setup(cfg, approve=True, run=run)
     assert "never runs sudo" in str(failure.value)
     assert not any("sudo" in argv or "install-deps" in argv for argv in calls)
+
+
+def test_party_fixture_runs_peers_on_the_browser(tmp_path, monkeypatch):
+    """FR-10.11 (issue #36): peers are refused on the browser, except as the party fixture's bots."""
+    from contextlib import contextmanager
+    from addon_forge import party_scenario
+    seen = {}
+
+    @contextmanager
+    def fixture(cfg, *, character, peers, output, client, lane=1):
+        seen.update(character=character, peers=peers, client=client)
+        yield {"fixture": "party", "peers": ["Fpaone", "Fpatwo"], "party_count": peers}
+    monkeypatch.setattr(party_scenario, "party_fixture", fixture)
+    cfg, plan = _plan(tmp_path, peers=2, fixtures=["party"])
+    assert unsupported(json.loads(plan.read_text())) == []
+    FakeClient.instances.clear()
+    result = run_browser_session(cfg, plan, approve=True, client_factory=_factory(),
+                                 credentials=CREDS.get, checkout=lambda _: "c0ffee")
+    assert result["status"] == "passed", result
+    assert seen["character"] == "Forgechar" and seen["peers"] == 2
+    assert result["fixtures"]["party"]["peers"] == ["Fpaone", "Fpatwo"]
+    assert "master_loot" not in result["fixtures"]

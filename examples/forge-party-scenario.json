@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "addon": "ForgeExample",
+  "character": "Test",
+  "peers": 4,
+  "fixtures": ["party"],
+  "steps": [
+    {"type": "wait", "value": 2},
+    {"type": "screenshot", "value": "party"}
+  ],
+  "checks": [
+    {"type": "player_in_world", "value": true},
+    {"type": "party_count_at_least", "value": 4},
+    {"type": "no_lua_errors", "value": true}
+  ]
+}

@@ -236,8 +236,19 @@ the fixed Crimson Templar. It targets the corpse by its client-locale name
 
 Plans with `"peers": 1-4` ran AzerothGhost peers next to the real client. That
 runner was removed on 2026-12-01 (OQ-13); the browser backend refuses peer
-plans before a run (REQUIREMENTS.md FR-10.5, FR-16.6). Two-player plans use the
-`member` second page instead.
+plans before a run (REQUIREMENTS.md FR-10.5, FR-16.6), except with the `party`
+fixture. Two-player plans use the `member` second page instead.
+
+`"fixtures": ["party"]` with `"peers": 1-4` (REQUIREMENTS.md FR-10.11) puts
+the GUI character into one party with that many bots, for party frames and
+party addons. The first bot dissolves the character's old group, summons it
+and invites it; the client accepts the `PARTY_INVITE` popup found by name; the
+other bots join. The fixture fails as `infrastructure_error` unless the client
+counts exactly `peers` party members. It stands alone (no other fixture, no
+`member`); when the plan ends the bots dissolve the group and log out, and the
+result records the client's party count after that
+(`fixtures.party.cleanup.party_count_after`). Example:
+`examples/forge-party-scenario.json`.
 
 ## Have OpenCode build and test an addon
 

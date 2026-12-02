@@ -335,10 +335,12 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `boss_kill`, `boss_target` and `chest_open` MUST require `boss_loot`, and
   `forge_boss` MUST require `boss_fight`.
   Fixtures and steps MUST require the bridge observer, and fixtures MUST
-  require `peers` = 0, except the planned `party` fixture (FR-10.11). `peer_roll`, `peer_trade` and `peer_say` MUST require
+  require `peers` = 0, except the `party` fixture (FR-10.11), which MUST have
+  `peers` 1-4, MUST stand alone (no other fixture, no `member`). `peer_roll`, `peer_trade` and `peer_say` MUST require
   `master_loot`.
   *IMPLEMENTED: `test_agent_workflow.py::test_raid_lead_fixture_extends_master_loot`,
-  `::test_boe_loot_fixture_extends_master_loot`*
+  `::test_boe_loot_fixture_extends_master_loot`,
+  `test_scenario_plan.py::test_party_fixture_needs_one_to_four_peers_and_stands_alone`*
 - **FR-5.5** A plan MAY list up to 3 companion addons beside the plan; they
   are checked, tested offline and deployed with the addon, and their slash
   commands MAY be used in steps.
@@ -774,7 +776,7 @@ handling, sandbox limits, loopback-only binding, input validation) are in
 - **FR-10.5** A plan with `peers` = 1-4 MUST run that many AzerothGhost
   protocol peers only while the client suite runs. `agent party-lifecycle`
   MUST check the client before and after the peers leave.
-  *NOT IMPLEMENTED on the browser backend: peers ran next to the real client, removed on 2026-12-01 (OQ-13); the browser refuses peer plans before a run (FR-16.6). Before: IMPLEMENTED (live for 1 and 3 peers): `test_peer_scenario.py`*
+  *NOT IMPLEMENTED on the browser backend: peers ran next to the real client, removed on 2026-12-01 (OQ-13); the browser refuses peer plans before a run (FR-16.6), except with the `party` fixture (FR-10.11), whose bots are the peers. Before: IMPLEMENTED (live for 1 and 3 peers): `test_peer_scenario.py`*
 - **FR-10.6** `agent realm-fixture` MUST run only the upstream smoke tests
   `create-character`, `login-world` and `teleport`.
   *IMPLEMENTED: `test_agent_realm.py::test_unrecognized_scenarios_refused`,
@@ -865,9 +867,17 @@ handling, sandbox limits, loopback-only binding, input validation) are in
 - **FR-10.11** A plan MUST be able to put the graphical test character into
   one party with 1-4 peers with `"fixtures": ["party"]` and `"peers": 1-4` (the
   one fixture allowed with peers), so that party frames and party addons can
-  be tested.
-  *NOT IMPLEMENTED: decided 2026-10-20. Today the peers form their own party
-  (`docs/qa-workflow.md`, Verification status)*
+  be tested. The fixture's first bot dissolves the character's old group,
+  summons the character, and invites it until it joins (45 s, FR-10.17); the
+  client accepts the invite popup found by name, never by slot. The other bots
+  join next. The fixture MUST fail as `infrastructure_error` unless the
+  client then counts exactly `peers` party members. When the plan ends, the
+  bots dissolve the group and log out, the client leaves any party, and the
+  result records the client's party count after the cleanup.
+  *PARTIAL (2026-12-02, offline only; no live run yet): `party_scenario.py`,
+  `agent_scenarios/party_test.go`, browser backend (`browser_session`);
+  `test_party_scenario.py`, `test_browser_backend.py::test_party_fixture_runs_peers_on_the_browser`,
+  `agent_scenarios/party_check_test.go`. Decided 2026-10-20 (OQ-11)*
 - **FR-10.12** The system SHOULD provide a quest fixture.
   *DEFERRED: decided 2026-10-20 (combat comes first)*
 - **FR-10.13** Server Lua scripts of named fixtures MUST live in this
