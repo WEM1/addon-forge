@@ -15,6 +15,7 @@ def tarball(entries) -> bytes:
     with tarfile.open(fileobj=out, mode="w:xz") as tar:
         for name, kind, value in entries:
             info = tarfile.TarInfo(name)
+            info.mode = 0o755   # like the real tarball: folders must be enterable, bin/node runnable
             if kind == "dir":
                 info.type = tarfile.DIRTYPE
                 tar.addfile(info)
