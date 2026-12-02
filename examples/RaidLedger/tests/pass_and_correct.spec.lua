@@ -68,7 +68,7 @@ test("a pass during the roll takes the roller out of the ranking", function()
     expect(won("Alice")).toBe(0)
 end)
 
-test("a pass after the winner was announced gives the item to the next-best roll", function()
+test("FR-RL-054 a pass after the winner was announced gives the item to the next-best roll", function()
     fresh()
     forge.roll("Alice", 80)
     forge.roll("Bob", 60)
@@ -122,7 +122,7 @@ test("an enhanced roll recounted as plain main spec loses its points", function(
     expect(won("Bob (95)")).toBe(1)
 end)
 
-test("the points of an enhanced roll can be corrected", function()
+test("FR-RL-054 the points of an enhanced roll can be corrected", function()
     fresh()
     forge.roll("Alice", 110, 21, 120)              -- claimed 20 EP
     forge.roll("Bob", 95)
@@ -153,7 +153,7 @@ test("the points of an enhanced roll can be corrected", function()
     forge.click("RaidLedgerTabButtonLoot")
 end)
 
-test("a main-spec roll can count as off spec, or not at all", function()
+test("FR-RL-054 a main-spec roll can count as off spec, or not at all", function()
     fresh()
     forge.roll("Alice", 80)
     forge.roll("Bob", 60)
@@ -289,7 +289,7 @@ local function awardLine(name)
     end
 end
 
-test("a pass in a given-out award's roll log gives the award to the next-best roll", function()
+test("FR-RL-054 a pass in a given-out award's roll log gives the award to the next-best roll", function()
     local names = {}
     for i = 1, 12 do names[i] = "Raider" .. string.char(64 + i) end
     forge.masterLoot(names)

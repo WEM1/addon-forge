@@ -48,7 +48,7 @@ test("an item that does not bind on equip ends without takers as before", functi
     forge.slash("/ledger clear")
 end)
 
-test("a BoE roll without takers asks whether to start a free roll now", function()
+test("FR-RL-053 a BoE roll without takers asks whether to start a free roll now", function()
     forge.openLoot({ { id = 45509 } })
     forge.slash("/ledger start")
     forge.roll("Alice", 300, 1, 1000)          -- not a valid roll
@@ -67,7 +67,7 @@ test("starting it announces a free roll for any character", function()
     expect(startsShared()).toBe(shared)        -- wishlists only prompt for spec rolls
 end)
 
-test("only /rnd 100 counts and the highest roll wins, whatever the tallies", function()
+test("FR-RL-053 only /rnd 100 counts and the highest roll wins, whatever the tallies", function()
     forge.roll("Alice", 99, 1, 99)             -- off-spec range: not in a free roll
     forge.roll("Bob", 40)
     forge.roll("Cara", 110, 21, 120)           -- enhanced: not in a free roll
@@ -90,7 +90,7 @@ test("only /rnd 100 counts and the highest roll wins, whatever the tallies", fun
     expect(notes["Bob:re-roll"]).toBe(true)
 end)
 
-test("a BoE award counts for nobody", function()
+test("FR-RL-053 a BoE award counts for nobody", function()
     forge.slash("/ledger tally")
     expect(forge.english(forge.chat())).toContain("RaidLedger: no items counted this raid yet.")
     forge.click("RaidLedgerTabButtonTally")

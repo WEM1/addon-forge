@@ -21,7 +21,7 @@ test("opening master loot lists the item and /ledger start announces a roll", fu
     expect(forge.english(forge.lastChat())).toContain("30 seconds")
 end)
 
-test("highest first /rnd wins after 30 seconds; a re-roll is ignored", function()
+test("FR-RL-044 highest first /rnd wins after 30 seconds; a re-roll is ignored", function()
     forge.roll("Alice", 42)
     forge.roll("Bob", 97)
     forge.roll("Alice", 50)

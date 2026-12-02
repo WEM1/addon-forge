@@ -160,7 +160,7 @@ end)
 
 -- FR-RW-007 (user decision 2026-11-06): some items are wanted twice, and a
 -- manual roll from the bags is often an item someone already won.
-test("received items are rolled again, with a note", function()
+test("FR-RW-007 received items are rolled again, with a note", function()
     forge.click("RaidWishlistAuto")                 -- auto-roll off: the prompt
     rollStart("Lead-1-7", 20513)
     expect("RaidWishlistPrompt").toBeShown()

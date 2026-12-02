@@ -4,7 +4,7 @@ before_load(function()
     forge.locale("deDE")
 end)
 
-test("catalogue finds localized German raid loot", function()
+test("FR-RW-003 catalogue finds localized German raid loot", function()
     forge.slash("/wish edit")
     forge.type("RaidWishlistCatalogueSearch", "Manschetten der dunklen")
     forge.click("RaidWishlistCatalogueGo")

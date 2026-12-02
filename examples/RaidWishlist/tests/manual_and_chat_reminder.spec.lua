@@ -11,7 +11,7 @@ end)
 
 local function db() return forge.saved("RaidWishlistDB") end
 
-test("manual entries can be created, changed and removed in the addon", function()
+test("FR-RW-001 manual entries can be created, changed and removed in the addon", function()
     forge.slash("/wish")
     forge.click("RaidWishlistEditOpen")
     expect("RaidWishlistEditorPanel").toBeShown()
@@ -38,7 +38,7 @@ test("manual entries can be created, changed and removed in the addon", function
     expect(forge.layoutIssues("RaidWishlistFrame")).toEqual({})
 end)
 
-test("chat reminders require a matching keyword and follow sender settings", function()
+test("FR-RW-002 chat reminders require a matching keyword and follow sender settings", function()
     forge.slash("/wish edit")
     forge.type("RaidWishlistEditorItem", "20513")
     forge.click("RaidWishlistEditorSave")
@@ -80,7 +80,7 @@ test("chat reminders require a matching keyword and follow sender settings", fun
     expect(forge.layoutIssues("RaidWishlistPrompt")).toEqual({})
 end)
 
-test("changing an entry's item ID replaces it; an ID already listed is refused", function()
+test("FR-RW-001 changing an entry's item ID replaces it; an ID already listed is refused", function()
     forge.slash("/wish edit")
     forge.type("RaidWishlistEditorItem", "20514")
     forge.click("RaidWishlistEditorSave")
@@ -103,7 +103,7 @@ test("changing an entry's item ID replaces it; an ID already listed is refused",
     expect(forge.layoutIssues("RaidWishlistEditorPanel")).toEqual({})
 end)
 
-test("/wish remind all|master sets the sender mode, also when repeated", function()
+test("FR-RW-002 /wish remind all|master sets the sender mode, also when repeated", function()
     forge.slash("/wish remind all")
     forge.slash("/wish remind all")
     expect(db().chars.Tester.reminderAll).toBe(true)

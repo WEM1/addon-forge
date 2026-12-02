@@ -8,7 +8,7 @@ end)
 
 local function left(region) return math.floor(region:GetLeft() + 0.5) end
 
-test("Enhance points have one heading, like the reminder section", function()
+test("NFR-RW-001 Enhance points have one heading, like the reminder section", function()
     forge.slash("/wish")
     forge.click("RaidWishlistSettingsOpen")
     local heading = forge.findText("ENHANCE-PUNKTE")
@@ -19,7 +19,7 @@ test("Enhance points have one heading, like the reminder section", function()
     expect({ heading:GetTextColor() }).toEqual({ reminder:GetTextColor() })
 end)
 
-test("texts and edit boxes line up at the left edge", function()
+test("NFR-RW-001 texts and edit boxes line up at the left edge", function()
     local heading = forge.findText("ENHANCE-PUNKTE")
     local hint = forge.findText("Eine Erinnerung braucht einen Wunsch-Itemlink. Schlüsselwörter sind optional.")
     expect(hint:GetJustifyH()).toBe("LEFT")
@@ -30,7 +30,7 @@ test("texts and edit boxes line up at the left edge", function()
     forge.sketch("settings-layout", RaidWishlistSettingsPanel)
 end)
 
-test("the editor's edit boxes line up with their labels too", function()
+test("NFR-RW-001 the editor's edit boxes line up with their labels too", function()
     forge.slash("/wish edit")
     local label = forge.findText("Itemname suchen")
     for _, box in ipairs({ RaidWishlistCatalogueSearch, RaidWishlistEditorItem, RaidWishlistEditorNote }) do

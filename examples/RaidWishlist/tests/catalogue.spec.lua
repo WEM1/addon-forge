@@ -10,7 +10,7 @@ end)
 
 local function db() return forge.saved("RaidWishlistDB") end
 
-test("catalogue finds English raid loot and adds the selected result", function()
+test("FR-RW-003 catalogue finds English raid loot and adds the selected result", function()
     forge.slash("/wish edit")
     forge.type("RaidWishlistCatalogueSearch", "Cuffs of Dark")
     forge.click("RaidWishlistCatalogueGo")
@@ -31,7 +31,7 @@ test("catalogue finds English raid loot and adds the selected result", function(
     expect(forge.findText("1. " .. CUFFS)).toBeTruthy()
 end)
 
-test("catalogue drop-down filters results by raid and quality and shows an item tooltip", function()
+test("FR-RW-006 catalogue drop-down filters results by raid and quality and shows an item tooltip", function()
     forge.slash("/wish edit")
     expect(forge.findText(forge.L("ALL RAIDS"))).toBeTruthy()
     forge.click("RaidWishlistCatalogueFilter")
@@ -51,7 +51,7 @@ test("catalogue drop-down filters results by raid and quality and shows an item 
     expect(forge.findText(forge.L("No raid loot matches that name."))).toBeTruthy()
 end)
 
-test("catalogue explains empty, unknown, and unsafe searches without adding an item", function()
+test("FR-RW-003 catalogue explains empty, unknown, and unsafe searches without adding an item", function()
     local before = #db().chars.Tester.items
     forge.slash("/wish edit")
     forge.click("RaidWishlistCatalogueGo")
@@ -66,7 +66,7 @@ test("catalogue explains empty, unknown, and unsafe searches without adding an i
     expect(forge.layoutIssues("RaidWishlistEditorPanel")).toEqual({})
 end)
 
-test("the catalogue holds only epic and legendary loot", function()
+test("FR-RW-003 the catalogue holds only epic and legendary loot", function()
     forge.slash("/wish edit")
     forge.click("RaidWishlistCatalogueFilter")
     forge.click("RaidWishlistCatalogueR1")

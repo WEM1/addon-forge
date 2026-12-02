@@ -73,3 +73,17 @@ Specified in [REQUIREMENTS.md](../REQUIREMENTS.md) FR-14.1-FR-14.6: each addon
 gets `<Name>-requirements.md` beside its plan, plan checks and spec titles
 name requirement IDs, and `forge check` fails on a requirement or message kind
 without an offline spec. RaidLedger and RaidWishlist come first.
+
+How it works since 2026-12-02 (FR-14.1-FR-14.5; message kinds, FR-14.6, are next):
+
+- `forge new` writes `<Name>-requirements.md` beside the plan with a first set of
+  `FR-<ID>-NNN` / `NFR-<ID>-NNN` requirements, and specs that name them.
+- A requirement is a `### FR-RL-001 - title` heading with a `- **Status:**` line;
+  an open question is a `- **OQ-RL-1** ...` line until it says "Answered".
+- A spec covers a requirement by naming its ID in a test title:
+  `test("FR-RL-044 a re-roll does not replace a player's first roll", ...)`.
+- `forge check` fails when a built requirement has no such spec, or when a spec or
+  a plan's `"covers": [...]` names an ID the file does not define. Requirements
+  that are not built yet (Not implemented, Removed, Deferred) and open questions
+  are listed as info.
+- A live run's result lists each requirement its checks cover as passed or failed.

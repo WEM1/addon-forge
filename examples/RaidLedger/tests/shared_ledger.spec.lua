@@ -53,7 +53,7 @@ test("after login the addon asks its group for the shared ledger and the wishlis
     expect(forge.english(sent[2].message)).toBe("WQ;Tester")
 end)
 
-test("an award goes to the group as an A line plus its roll log, four messages a second", function()
+test("FR-RL-058 an award goes to the group as an A line plus its roll log, four messages a second", function()
     local before = #forge.addonMessages()
     local record = award(20513, { { "Bob", 70 }, { "Alice", 30, 1, 99 }, { "Bob", 99 } })
     forge.advance(0.3, 0.25)
@@ -72,7 +72,7 @@ test("an award goes to the group as an A line plus its roll log, four messages a
     for _, m in ipairs(sent) do table.insert(captured, m.message) end
 end)
 
-test("a correction is shared with a higher revision", function()
+test("FR-RL-058 a correction is shared with a higher revision", function()
     local before = #forge.addonMessages()
     forge.slash("/ledger set 1 Cara")
     forge.advance(0.5, 0.25)
@@ -152,7 +152,7 @@ test("a sync request is answered with our own awards and the asker's", function(
     expect(forge.english(origins)).toEqual({ "Alice", "Tester" })
 end)
 
-test("a master looter who lost the ledger gets it back from the group", function()
+test("FR-RL-058 a master looter who lost the ledger gets it back from the group", function()
     forge.slash("/ledger newraid confirm")            -- as if the client crashed
     expect(#db().history).toBe(0)
     forge.slash("/ledger sync")

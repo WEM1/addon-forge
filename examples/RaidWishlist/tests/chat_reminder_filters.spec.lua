@@ -15,7 +15,7 @@ local function left(region) return math.floor(region:GetLeft() + 0.5) end
 local function right(region) return math.floor(region:GetRight() + 0.5) end
 local function bottom(region) return math.floor(region:GetBottom() + 0.5) end
 
-test("the reminder is off until the player switches it on", function()
+test("FR-RW-002 the reminder is off until the player switches it on", function()
     forge.slash("/wish edit")
     forge.type("RaidWishlistEditorItem", "20513")
     forge.click("RaidWishlistEditorSave")
@@ -42,7 +42,7 @@ test("the reminder is off until the player switches it on", function()
     forge.slash("/wish remind on")
 end)
 
-test("a keyword inside an item name is no reminder", function()
+test("FR-RW-002 a keyword inside an item name is no reminder", function()
     forge.click("RaidWishlistSettingsOpen")
     forge.frame("RaidWishlistReminderKeywords"):SetText("roll, würfel")
     forge.click("RaidWishlistReminderSave")
@@ -60,7 +60,7 @@ test("a keyword inside an item name is no reminder", function()
     forge.click("RaidWishlistSkip")
 end)
 
-test("RaidLedger announcements never start a reminder", function()
+test("FR-RW-002 RaidLedger announcements never start a reminder", function()
     forge.chatEvent("CHAT_MSG_RAID", "[Loot] " .. CREST .. " is parked with Alice until it is rolled.", "Lead")
     forge.chatEvent("CHAT_MSG_RAID", "[Loot] " .. CREST .. " - free BoE roll for any character! /rnd 100, 30 seconds.", "Lead")
     forge.chatEvent("CHAT_MSG_RAID", "[Loot] " .. CREST .. " - free BoE roll won by Alice (88).", "Lead")
@@ -74,7 +74,7 @@ test("RaidLedger announcements never start a reminder", function()
     expect(rolls).toEqual({})
 end)
 
-test("German keywords keep their umlauts when saved and still match", function()
+test("FR-RW-002 German keywords keep their umlauts when saved and still match", function()
     forge.slash("/wish auto off")
     forge.click("RaidWishlistSettingsOpen")
     forge.frame("RaidWishlistReminderKeywords"):SetText("Würfel, roll")
@@ -85,7 +85,7 @@ test("German keywords keep their umlauts when saved and still match", function()
 end)
 
 -- User report 2026-11-02: a manual "/rw roll [item]" never opened a prompt.
-test("a raid warning is a reminder too", function()
+test("FR-RW-002 a raid warning is a reminder too", function()
     forge.click("RaidWishlistSkip")
     forge.chatEvent("CHAT_MSG_RAID_WARNING", "roll it now " .. CREST, "Lead")
     expect("RaidWishlistPrompt").toBeShown()
@@ -93,7 +93,7 @@ test("a raid warning is a reminder too", function()
 end)
 
 -- FR-RW-007: an item already won this raid still gets its reminder.
-test("a received item still gets a chat reminder", function()
+test("FR-RW-002 a received item still gets a chat reminder", function()
     forge.fire("CHAT_MSG_ADDON", "FLLedger", "A;Lead-1792131000;Lead;1;1;1792131001;20513;;Tester;given;1;ms;50;1;100;Tester;1;;21:01", "RAID", "Lead")
     expect(forge.saved("RaidWishlistDB").chars.Tester.items[1].received).toBe(true)
     forge.chatEvent("CHAT_MSG_RAID", "roll now " .. CREST, "Lead")
@@ -103,7 +103,7 @@ end)
 
 -- User decision 2026-11-06: by default no keyword is needed, and saving an
 -- empty keyword box goes back to that. A saved old default is dropped.
-test("without keywords any master-looter line with a wished item reminds", function()
+test("FR-RW-002 without keywords any master-looter line with a wished item reminds", function()
     forge.click("RaidWishlistSkip")
     forge.click("RaidWishlistSettingsOpen")
     forge.frame("RaidWishlistReminderKeywords"):SetText("")
@@ -124,7 +124,7 @@ test("without keywords any master-looter line with a wished item reminds", funct
     expect("RaidWishlistPrompt").toBeHidden()
 end)
 
-test("a saved old default 'roll,würfel' becomes no keyword after /reload", function()
+test("FR-RW-002 a saved old default 'roll,würfel' becomes no keyword after /reload", function()
     local char = forge.saved("RaidWishlistDB").chars.Tester
     char.reminderKeywords, char.keywordsChecked = "roll,würfel", nil
     forge.reload()
@@ -138,7 +138,7 @@ end)
 
 -- Raid log 2026-11-06: the master looter posted "t [item] 2" several times
 -- and only the first line opened a prompt. Every line is a new roll.
-test("a repeated line reminds again, also after rolling; auto-roll rolls each time", function()
+test("FR-RW-002 a repeated line reminds again, also after rolling; auto-roll rolls each time", function()
     local repeats = {}
     forge.stub("RandomRoll", function(low, high) table.insert(repeats, { low, high }) end)
     local char = forge.saved("RaidWishlistDB").chars.Tester
@@ -172,7 +172,7 @@ end)
 -- User decision 2026-11-06: with group loot for trash there is no master
 -- looter, so "only the master looter" falls back to the raid lead and the
 -- assistants (in a party, the party leader).
-test("without a master looter the raid lead and assistants count", function()
+test("FR-RW-002 without a master looter the raid lead and assistants count", function()
     forge.raid({ { name = "Lead", rank = 2 }, { name = "Helper", rank = 1 }, "Alice", "Tester" })
     forge.stub("GetLootMethod", function() return "group" end)
     forge.chatEvent("CHAT_MSG_RAID", "t " .. CREST, "Alice")

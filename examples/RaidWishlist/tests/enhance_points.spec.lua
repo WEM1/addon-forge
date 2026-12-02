@@ -7,7 +7,7 @@ end)
 local function db() return forge.saved("RaidWishlistDB") end
 local rolls = {}
 
-test("current Enhance points are saved per character and set the enhanced roll range", function()
+test("FR-RW-004 current Enhance points are saved per character and set the enhanced roll range", function()
     forge.slash("/wish")
     forge.click("RaidWishlistSettingsOpen")
     expect("RaidWishlistSettingsPanel").toBeShown()
@@ -32,7 +32,7 @@ test("current Enhance points are saved per character and set the enhanced roll r
     expect(forge.frame("RaidWishlistEditorPoints"):GetText()).toBe("37")
 end)
 
-test("invalid Enhance points leave the current balance unchanged", function()
+test("FR-RW-004 invalid Enhance points leave the current balance unchanged", function()
     forge.slash("/wish edit")
     forge.click("RaidWishlistSettingsFromEditor")
     forge.frame("RaidWishlistEditorPoints"):SetText("37")
@@ -43,7 +43,7 @@ test("invalid Enhance points leave the current balance unchanged", function()
     expect(forge.findText(forge.L("Enter a whole number from 0 to 999999."))).toBeTruthy()
 end)
 
-test("the settings page shows the real balance, so saving it unchanged keeps 70", function()
+test("FR-RW-005 the settings page shows the real balance, so saving it unchanged keeps 70", function()
     forge.slash("/wish import")
     forge.type("RaidWishlistImportText", "WL2;Tester;1792130000;70\n20513;m;1;1;")
     forge.click("RaidWishlistImportButton")
@@ -57,7 +57,7 @@ test("the settings page shows the real balance, so saving it unchanged keeps 70"
     expect(db().chars.Tester.balance).toBe(70)
 end)
 
-test("SAVE SETTINGS saves typed points; CANCEL discards the sender mode", function()
+test("FR-RW-005 SAVE SETTINGS saves typed points; CANCEL discards the sender mode", function()
     forge.click("RaidWishlistSettingsOpen")
     forge.frame("RaidWishlistEditorPoints"):SetText("12")
     forge.click("RaidWishlistReminderSave")
@@ -73,7 +73,7 @@ test("SAVE SETTINGS saves typed points; CANCEL discards the sender mode", functi
     expect(db().chars.Tester.reminderAll).toBe(true)
 end)
 
-test("an invalid value on the settings page saves nothing", function()
+test("FR-RW-005 an invalid value on the settings page saves nothing", function()
     forge.click("RaidWishlistSettingsOpen")
     forge.frame("RaidWishlistEditorPoints"):SetText("-5")
     forge.frame("RaidWishlistReminderKeywords"):SetText("ready")

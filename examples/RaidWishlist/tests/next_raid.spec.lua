@@ -12,7 +12,7 @@ local function receive(message, sender)
     forge.fire("CHAT_MSG_ADDON", "FLLedger", message, "RAID", sender or "Lead")
 end
 
-test("last raid's award does not stop the next raid's roll prompt", function()
+test("FR-RW-008 last raid's award does not stop the next raid's roll prompt", function()
     forge.raid({ "Lead", "Tester" })
     forge.slash("/wish")
     forge.click("RaidWishlistImportOpen")
@@ -35,7 +35,7 @@ end)
 -- FR-RW-008 (user decision 2026-11-06): a roll start is a live event, so it
 -- prompts whatever raid its ledger holds, but an older raid does not replace
 -- the lists of the newer one.
-test("a roll from an older raid still prompts and keeps the newer raid", function()
+test("FR-RW-008 a roll from an older raid still prompts and keeps the newer raid", function()
     forge.click("RaidWishlistRoll")
     receive("S;Lead-1792131000;Lead;Lead-1792131500-2;20513;30;1;")
     expect("RaidWishlistPrompt").toBeShown()
@@ -46,7 +46,7 @@ end)
 -- User report 2026-11-06: under group loot for trash, an assistant Alt+clicked
 -- an item in the bags; the assistant's RaidLedger still held an older raid,
 -- and no other raider got a prompt.
-test("an assistant's bag roll from a ledger with an older raid prompts under group loot", function()
+test("FR-RW-008 an assistant's bag roll from a ledger with an older raid prompts under group loot", function()
     forge.raid({ "Lead", "Roller", "Tester" })
     forge.stub("GetLootMethod", function() return "group" end)
     receive("O;Lead-1792735000;Lead;")

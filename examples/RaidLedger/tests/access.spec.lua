@@ -91,7 +91,7 @@ test("/ledger deny removes an editor, /ledger allow adds one", function()
     expect(forge.english(forge.lastChat())).toContain("Tester, Cara")
 end)
 
-test("awards from players who are not on the list are ignored", function()
+test("FR-RL-055 awards from players who are not on the list are ignored", function()
     forge.slash("/ledger newraid confirm")
     receive("A;Bob-99;Bob;1;1;1281052900;21281;;Bob;given;1;ms;50;1;100;Bob;1;;12:01", "Bob")
     expect(#db().history).toBe(0)
@@ -106,7 +106,7 @@ test("a newer list from an editor replaces this one; one from anybody else does 
     expect(forge.english(db().editors)).toEqual({ "Cara", "Alice" })
 end)
 
-test("off the list the ledger only watches: no rolls, no awards, no corrections", function()
+test("FR-RL-055 off the list the ledger only watches: no rolls, no awards, no corrections", function()
     forge.click("RaidLedgerTabButtonLoot")   -- from the settings to the loot
     forge.slash("/ledger newraid confirm")
     local before = #forge.sent()
@@ -128,7 +128,7 @@ test("a list without you cannot be changed by you", function()
     expect(forge.english(forge.lastChat())).toContain("Only the editors")
 end)
 
-test("the editors' own list can be emptied by an editor: the old rules apply again", function()
+test("FR-RL-055 the editors' own list can be emptied by an editor: the old rules apply again", function()
     receive("E;" .. (time() + 200) .. ";", "Cara")
     expect(db().editors).toEqual({})
     forge.slash("/ledger newraid confirm")

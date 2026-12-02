@@ -13,7 +13,7 @@ local function sentTo(chatType, needle)
     return false
 end
 
-test("a re-roll does not replace a player's first roll", function()
+test("FR-RL-044 a re-roll does not replace a player's first roll", function()
     forge.openLoot({ { id = 20513 } })
     forge.slash("/ledger start")
     forge.roll("Alice", 42)
@@ -25,7 +25,7 @@ test("a re-roll does not replace a player's first roll", function()
     forge.slash("/ledger clear")
 end)
 
-test("a tie on the top roll starts a raid tie-break among the tied players only", function()
+test("FR-RL-045 a tie on the top roll starts a raid tie-break among the tied players only", function()
     forge.raid({ "Alice", "Bob", "Cara" })
     forge.openLoot({ { id = 20513 } })
     forge.slash("/ledger start")
@@ -42,7 +42,7 @@ test("a tie on the top roll starts a raid tie-break among the tied players only"
     expect(sentTo("RAID", "won by Bob (64)")).toBe(true)
 end)
 
-test("a tie-break can itself tie and repeats", function()
+test("FR-RL-045 a tie-break can itself tie and repeats", function()
     forge.closeLoot()
     forge.slash("/ledger clear")
     forge.openLoot({ { id = 20513 } })

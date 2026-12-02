@@ -78,14 +78,14 @@ before_load(function()
     forge.setSaved("{name}DB", {{ logins = 2 }})
 end)
 
-test("SavedVariables are migrated and counted on load", function()
+test("FR-{prefix}-001 SavedVariables are migrated and counted on load", function()
     local db = forge.saved("{name}DB")
     expect(db.version).toBe(1)
     expect(db.logins).toBe(3)
     expect(forge.text("{name}Status")).toBe("{name} ready")
 end)
 
-test("/{lower} toggles the window", function()
+test("FR-{prefix}-002 /{lower} toggles the window", function()
     expect("{name}Frame").toBeShown()
     forge.slash("/{lower}")
     expect("{name}Frame").toBeHidden()
@@ -93,23 +93,61 @@ test("/{lower} toggles the window", function()
     expect("{name}Frame").toBeShown()
 end)
 
-test("the window holds its longest text without overlap or overflow", function()
+test("NFR-{prefix}-001 the window holds its longest text without overlap or overflow", function()
     -- Fill the window with the longest real data it shows (DESIGN.md: long German names, 25 raiders).
     expect(forge.text("{name}Status")).toBe("{name} ready")
     expect(forge.layoutIssues("{name}Frame")).toEqual({{}})
     forge.sketch("window", "{name}Frame")
 end)
 
-test("unknown subcommands print usage", function()
+test("FR-{prefix}-002 unknown subcommands print usage", function()
     forge.slash("/{lower} nope")
     expect(forge.lastChat()).toContain("/{lower} [toggle]")
 end)
 
-test("login count survives /reload", function()
+test("FR-{prefix}-001 login count survives /reload", function()
     forge.reload()
     expect(forge.saved("{name}DB").logins).toBe(4)
 end)
 """
+
+
+REQUIREMENTS_FILE = """# {name} Requirements
+
+What {name} must do. Each requirement has a status (Not implemented, Implemented (offline),
+Verified Offline, Verified Live, Removed, Deferred) and is covered by an offline spec that names
+its ID in a test title, e.g. test("FR-{prefix}-001 ..."). `forge check` fails when a built
+requirement has no such spec (Addon Forge REQUIREMENTS.md FR-14.3). Plan checks may name the
+requirements they cover with "covers": ["FR-{prefix}-001"].
+
+## Functional Requirements
+
+### FR-{prefix}-001 - Remember how often the character logged in
+- **Status:** Implemented (offline)
+- **Statement:** {name} MUST keep a login count in its SavedVariables ({name}DB) and add one at each login.
+- **Acceptance criteria:** Given a saved count, when the character logs in or reloads, then the count grows by one.
+
+### FR-{prefix}-002 - Toggle the window with /{lower}
+- **Status:** Implemented (offline)
+- **Statement:** /{lower} MUST show or hide the window; an unknown subcommand prints the usage.
+- **Acceptance criteria:** Given the window is shown, when the player types /{lower}, then it hides, and /{lower} toggle shows it again.
+
+## Non-Functional Requirements
+
+### NFR-{prefix}-001 - The window fits
+- **Status:** Implemented (offline)
+- **Statement:** The window MUST hold its longest text without overlap or overflow (Addon Forge DESIGN.md).
+
+## Open Questions
+
+None yet. Write each as "- **OQ-{prefix}-1** the question", and "Answered <date>: ..." once it is.
+"""
+
+
+def requirement_prefix(name: str) -> str:
+    """The addon's short ID part: its capitals (RaidLedger -> RL), else its first two letters (Probex -> PR)."""
+    capitals = "".join(c for c in name if c.isupper())
+    return capitals[:6] if len(capitals) >= 2 else name[:2].upper()
 
 
 def new_addon(name: str, *, root: Path = Path("projects"), character: str = "Test",
@@ -120,11 +158,12 @@ def new_addon(name: str, *, root: Path = Path("projects"), character: str = "Tes
         raise ValueError("Invalid test character name")
     addon = root / name
     plan = root / f"{name}-acceptance.json"
-    if addon.exists() or plan.exists():
+    requirements = root / f"{name}-requirements.md"   # beside the plan, never deployed (FR-14.1)
+    if addon.exists() or plan.exists() or requirements.exists():
         raise FileExistsError(f"{addon} or {plan} already exists; refusing to overwrite")
     (addon / "tests").mkdir(parents=True)
     fill = {"name": name, "upper": name.upper(), "lower": name.lower(),
-            "notes": notes.replace("\n", " ")[:120]}
+            "notes": notes.replace("\n", " ")[:120], "prefix": requirement_prefix(name)}
     (addon / f"{name}.toc").write_text(TOC.format(**fill), encoding="utf-8")
     (addon / "Core.lua").write_text(CORE.format(**fill), encoding="utf-8")
     (addon / "tests" / f"{name}.spec.lua").write_text(SPEC.format(**fill), encoding="utf-8")
@@ -136,6 +175,7 @@ def new_addon(name: str, *, root: Path = Path("projects"), character: str = "Tes
         {"type": "no_lua_errors", "value": True},
     ]}
     plan.write_text(json.dumps(acceptance, indent=2) + "\n", encoding="utf-8")
-    return {"addon": str(addon), "plan": str(plan),
+    requirements.write_text(REQUIREMENTS_FILE.format(**fill), encoding="utf-8")
+    return {"addon": str(addon), "plan": str(plan), "requirements": str(requirements),
             "next": [f"forge check {addon}", f"forge spec {addon}",
                      f"forge --config forge.local.toml agent run-plan {plan}"]}
