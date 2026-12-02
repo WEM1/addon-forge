@@ -1204,7 +1204,10 @@ harder (ARCHITECTURE.md DR-10).
   `infrastructure_error`. The batch's time limit is the sum of its plans'
   limits (FR-16.14). Static checks and offline specs still run for every
   plan before the client starts. One plan behaves exactly as before.
-  *IMPLEMENTED (offline; no passing live batch yet): `browser_session.run_browser_batch`,
+  *IMPLEMENTED (live 2026-12-02: 13 plans in three batches, all passed,
+  9 min 5 s; each reload took 2.1-3.0 s instead of a 5-6 s login, runs
+  `46ae8bbd6ba6` to `d52e22726c92` and `0dafd7ae9431` to `604b197627a3`):
+  `browser_session.run_browser_batch`,
   `BrowserClient.reload_ui`, `forge agent session PLAN PLAN ...`;
   `test_browser_batch.py` (8 tests). The first live batch (2026-12-02, runs
   `9caa5b7b0523`, `f936f8eca8d8`) timed out after `ReloadUI`: the wait asked
