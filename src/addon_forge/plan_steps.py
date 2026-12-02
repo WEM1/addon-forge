@@ -159,7 +159,7 @@ def _await_text_change(name: str, before: int, lua, sleep, tries: int = 20) -> s
 
 
 def run_steps(steps: list[dict], pid: int, *, rpc, sleep=time.sleep, peer=None,
-              screenshot=None, pids: dict | None = None, hardware_click=None) -> list[dict]:
+              screenshot=None, pids: dict | None = None, hardware_click=None, clock=time.monotonic) -> list[dict]:
     """Run steps in order; stop at the first one the client did not perform.
 
     `rpc` is the client's Lua channel, SDK-shaped (`rpc("lua.evaluate", {"code": ...},
@@ -186,6 +186,7 @@ def run_steps(steps: list[dict], pid: int, *, rpc, sleep=time.sleep, peer=None,
             raise error
         current["pid"] = pids[client]
         entry = {**step}
+        began = clock()
         if kind == "wait":
             sleep(value)
             result = "ok"
@@ -217,6 +218,7 @@ def run_steps(steps: list[dict], pid: int, *, rpc, sleep=time.sleep, peer=None,
             if kind == "paste" and isinstance(result, str) and result.startswith("pending:"):
                 result = _await_text_change(value[0], int(result.split(":", 1)[1]), lua, sleep)
         entry["result"] = result
+        entry["seconds"] = round(clock() - began, 1)   # FR-16.15: evidence only
         log.append(entry)
         if result != "ok":
             error = StepFailed(f"Step {index} {kind} {value!r} failed: {result}")

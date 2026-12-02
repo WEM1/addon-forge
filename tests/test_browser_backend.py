@@ -505,3 +505,23 @@ def test_a_hung_session_ends_at_its_time_limit_with_the_running_stage(tmp_path):
     # A session that finishes in time is untouched by the watchdog.
     assert run_browser_session(cfg, plan, approve=True, client_factory=_factory(), credentials=CREDS.get,
                                checkout=lambda _: "c0ffee", time_limit=30)["status"] == "passed"
+
+
+def test_a_session_reports_how_long_each_stage_and_step_took(tmp_path):
+    """FR-16.15: timings per stage and per step, as evidence only."""
+    cfg, plan = _plan(tmp_path, steps=[{"type": "wait", "value": 0.1}, {"type": "screenshot", "value": "start"}])
+    result = run_browser_session(cfg, plan, approve=True, client_factory=_factory(),
+                                 credentials=CREDS.get, checkout=lambda _: "c0ffee")
+    assert result["status"] == "passed", result
+    timings = result["timings"]
+    for stage in ("static", "offline", "client", "deploy", "login", "steps", "suite", "logout", "total"):
+        assert isinstance(timings[stage], float) and timings[stage] >= 0, stage
+    assert "fixture" not in timings, "a stage the session never reached is not listed"
+    assert timings["total"] >= timings["offline"] + timings["login"]
+    assert all(isinstance(step["seconds"], float) for step in result["steps"])
+    saved = json.loads((tmp_path / ".forge-runs" / f"{result['run_id']}.json").read_text(encoding="utf-8"))
+    assert saved["timings"] == timings
+    # A run that stops early still says where its time went.
+    hung = run_browser_session(cfg, plan, approve=True, client_factory=lambda **kw: HangingClient(**kw),
+                               credentials=CREDS.get, checkout=lambda _: "c0ffee", time_limit=0.2)
+    assert hung["status"] == "infrastructure_error" and "login" in hung["timings"]

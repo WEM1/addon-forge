@@ -1123,6 +1123,18 @@ harder (ARCHITECTURE.md DR-10).
   *IMPLEMENTED (2026-12-01): `browser_session.session_limit`, `_Watchdog`;
   `test_browser_backend.py::test_session_time_limit_follows_the_plan`, `::test_a_hung_session_ends_at_its_time_limit_with_the_running_stage`. Not triggered live. Decided 2026-12-01 by the owner, after a
   debate between Claude Opus and Fable; replaces the removed FR-7.7*
+- **FR-16.15** An approved session's result MUST hold `timings`: the seconds
+  each stage took (`static`, `offline`, `client`, `deploy`, `login`,
+  `fixture`, `steps`, `suite`, `logout`, as far as the session got) and
+  `total`, and every step in the step log MUST carry its own `seconds`, so a
+  slow live run shows where its time went. Timings are evidence; they never
+  decide the outcome.
+  *IMPLEMENTED (offline; first live run pending): `browser_session._Watchdog.timings`,
+  `plan_steps.run_steps` (`seconds`);
+  `test_browser_backend.py::test_a_session_reports_how_long_each_stage_and_step_took`.
+  Decided 2026-12-02 by the owner ("can we fasten up the
+  live tests?"): the results had no timings, so the cost of client start,
+  login and fixtures was unknown*
 
 - **FR-16.16** Before a live session, the offline gate (FR-6.3) MAY reuse
   an earlier passing `forge spec` result instead of running the specs again,
