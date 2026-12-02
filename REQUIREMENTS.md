@@ -1256,7 +1256,11 @@ harder (ARCHITECTURE.md DR-10).
   moves to its own spot, 30 yards apart on a grid of six per row south of
   the Northshire start (`.go xyz`, ground height from the map), so the
   corpse a lane's client targets by name is never another lane's. Lane 1
-  keeps the start spot.
+  keeps the start spot. Lane k > 1's fixture bots are named from their own
+  prefix (`F` and two letters: `Faaot`, `Fabot`, ...; lane 1 keeps
+  `FLoot`), because the harness names a bot from its prefix and the clock,
+  which two lanes share when they start together (run `4edaeaadbe54`:
+  duplicate account).
   *IMPLEMENTED (offline; no live lanes yet): `browser_session.run_browser_lanes`,
   `config._lanes`, vault slots `lane2`-`lane40` (FR-16.22); `test_lanes.py`
   (5 more tests). The first live run on two lanes (2026-12-02, 5 min 21 s
