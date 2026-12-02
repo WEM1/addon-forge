@@ -581,6 +581,27 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   failed in the browser with "Inventar des Spielers ist voll" (run
   `469df67414fe`): the test character's bags had filled up from the day's
   fixture runs*
+- **FR-10.20** `master_loot` (and the fixtures built on it) MUST also empty
+  the plan's characters' bags of loot from earlier runs, right after the
+  party forms and before the FR-10.18 cleanup: every item of uncommon or
+  better quality in the backpack and in the equipped bags. It MUST keep
+  containers, quest items, grey and white items, items of unknown quality,
+  every item the character wears (also a copy of it in the bags, because the
+  server's removal may take the worn copy), and everything in the bank and the
+  keyring. The bot reads the bags with fixed read-only queries of the
+  characters and world databases (as the server saved them at the last
+  logout) and removes each item ID with the server's own
+  `.additem <item> -<count>` on the selected character, the count being the
+  copies found in the bags. It runs before every loot plan, so boss loot can
+  never fill the bags.
+  *IMPLEMENTED (offline; not run live): `agent_scenarios/loot_roll_test.go`
+  (`bagSweepCommands`, `readBags`, `sweepBags`);
+  `agent_scenarios/loot_check_test.go::TestBagSweepRemovesOnlyLootFromTheBags`.
+  A read-only dry run against the owner's realm on 2026-12-02 found 21
+  inventory rows for Test and would remove 12 item IDs (14 items, Icecrown
+  loot and one Essence of Fire), nothing worn, no bag, nothing in the bank.
+  Decided 2026-12-02 by the owner ("Fixture empties bags") after the three boss_loot plans lost 5 of 9 hand-outs to full bags
+  (sessions `28a3a071c2bd`, `6e450e0020cb`, `e6e7d36ea303`)*
 - **FR-10.19** The `boss_loot` fixture (with `master_loot`) MUST form the
   party under master loot with the plan's character as master looter, kill no
   creature at the start, and run Icecrown Citadel's real bosses and chests
