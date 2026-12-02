@@ -113,7 +113,7 @@
     },
     {
       "type": "chat_contains",
-      "value": " geht an Flo"
+      "value": " geht an {bot}"
     },
     {
       "type": "chat_contains",
@@ -137,7 +137,7 @@
     {
       "type": "frame_text_contains",
       "frame": "RaidLedgerExportText",
-      "value": ";os;1-99;Flo"
+      "value": ";os;1-99;{bot}"
     },
     {
       "type": "no_lua_errors",

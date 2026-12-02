@@ -35,7 +35,7 @@
     { "type": "global_equals", "path": "RaidLedgerDB.history.1.itemID", "value": 20513 },
     { "type": "global_equals", "path": "RaidLedgerDB.trades.1.giver", "value": "{character}" },
     { "type": "global_equals", "path": "RaidLedgerDB.trades.1.itemID", "value": 20513 },
-    { "type": "frame_text_contains", "frame": "RaidLedgerTradeRow1", "value": "{character} -> Flo" },
+    { "type": "frame_text_contains", "frame": "RaidLedgerTradeRow1", "value": "{character} -> {bot}" },
     { "type": "frame_visible", "value": "RaidLedgerAddItem" },
     { "type": "no_lua_errors", "value": true }
   ]

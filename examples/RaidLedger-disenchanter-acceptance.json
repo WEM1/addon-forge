@@ -85,7 +85,7 @@
     },
     {
       "type": "chat_contains",
-      "value": "[Loot] Flo"
+      "value": "[Loot] {bot}"
     },
     {
       "type": "chat_contains",
@@ -93,7 +93,7 @@
     },
     {
       "type": "chat_contains",
-      "value": " wird entzaubert (Flo"
+      "value": " wird entzaubert ({bot}"
     },
     {
       "type": "global_equals",

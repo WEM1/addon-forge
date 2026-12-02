@@ -182,10 +182,21 @@ def _check(item: dict, peers: int) -> dict:
     return clean
 
 
-def validate_plan(data: dict) -> dict:
+def bot_name_start(lane: int = 1) -> str:
+    """The first three letters of the fixture bot's name in a lane, as the Go fixture names it
+    (agent_scenarios lanePrefix; the harness capitalizes its first three letters)."""
+    if not 2 <= lane <= 40:
+        return "Flo"
+    i = lane - 2
+    return "F" + chr(ord("a") + i // 26) + chr(ord("a") + i % 26)
+
+
+def validate_plan(data: dict, *, lane: int = 1) -> dict:
     if isinstance(data, dict) and isinstance(data.get("character"), str):
+        fixtures = data.get("fixtures") if isinstance(data.get("fixtures"), list) else []
         names = {"{character}": data["character"],
-                 "{member}": data.get("member") if isinstance(data.get("member"), str) else None}
+                 "{member}": data.get("member") if isinstance(data.get("member"), str) else None,
+                 "{bot}": bot_name_start(lane) if "master_loot" in fixtures else None}
         data = {**data, **{key: _fill(data[key], names) for key in ("steps", "checks") if key in data}}
     if not isinstance(data, dict) or not {"version", "addon", "character", "peers", "checks"}.issubset(data) or set(data) - TOP_KEYS:
         raise ValueError(f"Plan needs version, addon, character, peers and checks; optional observer and fixtures; no other keys")
@@ -309,8 +320,9 @@ def _split_client(item, member, what):
     return item, client
 
 
-def load_plan(path: Path, *, character: str | None = None) -> dict:
-    """Load and validate a plan; `character` runs it as another character (a lane, FR-16.21)."""
+def load_plan(path: Path, *, character: str | None = None, lane: int = 1) -> dict:
+    """Load and validate a plan; `character` and `lane` run it as another character in another
+    lane (FR-16.21), which also names that lane's fixture bot ({bot}, FR-16.20)."""
     if path.suffix.lower() != ".json" or not path.is_file():
         raise ValueError("Scenario must be an existing JSON file")
     if path.stat().st_size > 20_000:
@@ -320,7 +332,7 @@ def load_plan(path: Path, *, character: str | None = None) -> dict:
         if not isinstance(data, dict) or not CHARACTER.fullmatch(character):
             raise ValueError("A lane's character must be a test character name (2-12 letters)")
         data["character"] = character
-    return validate_plan(data)
+    return validate_plan(data, lane=lane)
 
 
 def literal_character(data: dict) -> bool:
@@ -332,12 +344,13 @@ def literal_character(data: dict) -> bool:
 
 
 def _fill(value, names: dict):
-    """{character} and {member} in every string of a step or check (FR-16.20)."""
+    """{character}, {member} and {bot} in every string of a step or check (FR-16.20)."""
     if isinstance(value, str):
         for token, name in names.items():
             if token in value:
                 if name is None:
-                    raise ValueError(f"{token} needs the plan's member")
+                    raise ValueError(f"{token} needs the master_loot fixture" if token == "{bot}"
+                                     else f"{token} needs the plan's member")
                 value = value.replace(token, name)
         return value
     if isinstance(value, list):
