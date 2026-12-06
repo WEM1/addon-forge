@@ -28,6 +28,31 @@ var bossKills = map[string][]uint32{
 	"blood_prince_council": {37972, 37973, 37970},
 	"blood_queen_lanathel": {37955},
 	"sindragosa":           {36853},
+	// The 25-player heroic bosses: the Acidic Bloods (100 %) and the Shadowfrost
+	// Shard (68 %) drop only here, and only for a group member with their quest.
+	"festergut_25h":      {37506},
+	"rotface_25h":        {38550},
+	"lord_marrowgar_25h": {37959},
+}
+
+// shadowmourneQuests: the quests a quest_add may give the plan's character, so its
+// 25-player loot holds the Shadowfrost Shard and the Acidic Bloods (FR-10.19).
+var shadowmourneQuests = map[string]uint32{
+	"shadowmourne_shards": 24548, // The Splintered Throne (50 Shadowfrost Shards)
+	"shadowmourne_blood":  24545, // The Sacred and the Corrupt (Festergut's and Rotface's Acidic Blood)
+}
+
+// questCommands are the GM commands that give and take back one fixed quest for
+// the plan's own character (SC-014), or a reason why there are none.
+func questCommands(name, character string) (string, string, string) {
+	id, ok := shadowmourneQuests[name]
+	if !ok {
+		return "", "", "unknown_quest"
+	}
+	if !safeName.MatchString(character) {
+		return "", "", "bad_character"
+	}
+	return fmt.Sprintf(".quest add %d %s", id, character), fmt.Sprintf(".quest remove %d %s", id, character), ""
 }
 
 // bossTargets: the living boss a boss_target spawns, for an Alliance and a Horde
@@ -102,7 +127,7 @@ func isBossAction(data []byte) bool {
 		return false
 	}
 	switch cmd.Action {
-	case "boss_kill", "boss_spawn", "boss_remove", "chest_spawn":
+	case "boss_kill", "boss_spawn", "boss_remove", "chest_spawn", "quest_add":
 		return true
 	}
 	return false
@@ -189,6 +214,7 @@ func unlockChest(bot *e2eharness.ScenarioBot) bool {
 // bossState keeps what boss_spawn placed, so boss_remove takes it away again.
 type bossState struct {
 	living map[uint32]uint64
+	target string // the plan's character: quest_add gives its quests to it
 }
 
 // runBossCommand performs one boss_loot action: "ok" plus what the client needs
@@ -197,6 +223,16 @@ func runBossCommand(t *testing.T, bot *e2eharness.ScenarioBot, data []byte, stat
 	var cmd bossCommand
 	if err := json.Unmarshal(data, &cmd); err != nil {
 		return "bad_command", nil
+	}
+	if cmd.Action == "quest_add" {
+		add, remove, reason := questCommands(cmd.Name, state.target)
+		if reason != "" {
+			return reason, nil
+		}
+		_ = bot.World.SendGMCommand(add)
+		t.Cleanup(func() { _ = bot.World.SendGMCommand(remove) })
+		time.Sleep(500 * time.Millisecond)
+		return "ok", nil
 	}
 	ids, reason := bossEntries(cmd)
 	if reason != "" {

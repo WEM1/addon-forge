@@ -195,7 +195,7 @@ func serveCommands(t *testing.T, bot *e2eharness.ScenarioBot, release string, re
 	if boss || fight != nil {
 		deadline = time.Now().Add(560 * time.Second)
 	}
-	state := &bossState{living: map[uint32]uint64{}}
+	state := &bossState{living: map[uint32]uint64{}, target: os.Getenv("FORGE_TARGET_CHARACTER")}
 	next := 1
 	for time.Now().Before(deadline) {
 		if _, err := os.Stat(release); err == nil {

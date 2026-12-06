@@ -248,7 +248,7 @@ def run_steps(steps: list[dict], pid: int, *, rpc, sleep=time.sleep, peer=None,
         elif kind == "forge_boss":
             # The boss_fight fixture (FR-10.8): its bot asks Forge's server script.
             result = peer.forge_boss(value) if peer is not None else "no_fixture_peer"
-        elif kind in ("boss_kill", "boss_target", "chest_open"):
+        elif kind in ("boss_kill", "boss_target", "chest_open", "quest_add", "shard_kill"):
             # The boss_loot fixture (FR-10.19): its bot and the graphical client together.
             result = getattr(peer, kind)(value) if peer is not None else "no_fixture_peer"
         elif kind in ("peer_roll", "peer_trade", "peer_say"):

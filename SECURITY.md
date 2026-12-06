@@ -280,6 +280,9 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   `chest_spawn`, FR-10.19) take a name from a fixed list; the bot maps it to
   its own creature and chest IDs and spawns only those, never an ID or a GM
   command from a plan, and removes every spawn when the fixture ends.
+  `quest_add` (FR-10.19) sends only `.quest add <id> <character>` for the two
+  fixed Shadowmourne quests (24548, 24545) and the plan's own character, and
+  the fixture sends `.quest remove` for exactly those when it ends.
   To unlock a chest it sends only the fixed `.forgechest unlock`; Forge's
   server script `forge_boss_chests.lua` (FR-10.13) answers it only for a GM
   character, and only clears `GO_FLAG_NOT_SELECTABLE` on Forge's four chest

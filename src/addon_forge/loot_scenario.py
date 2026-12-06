@@ -42,6 +42,15 @@ LOOT_OPEN_CODE = "return (LootFrame and LootFrame:IsShown() and GetNumLootItems(
 # workaround) left ChatFrame1EditBox broken and raised an error every frame.
 TARGET_ALIVE_CODE = "return (UnitExists('target') and not UnitIsDead('target')) and 1 or 0"
 CLOSE_LOOT_CODE = "if LootFrame and LootFrame:IsShown() then CloseLoot() end return true"
+# shard_kill (FR-10.19, 2026-12-07): the client notes whether a loot window held a Shadowfrost Shard
+# when it opened, before an addon's master-loot hand-out could take it out of the window.
+SHARD_KILLS = 5
+SHARD_WATCH_CODE = ("if not ForgeShardWatch then ForgeShardWatch = CreateFrame('Frame') "
+                    "ForgeShardWatch:SetScript('OnEvent', function() for i = 1, GetNumLootItems() do "
+                    "local link = GetLootSlotLink(i) if link and string.find(link, 'item:50274:', 1, true) then "
+                    "ForgeShardSeen = true end end end) ForgeShardWatch:RegisterEvent('LOOT_OPENED') end "
+                    "ForgeShardSeen = false return 'ok'")
+SHARD_SEEN_CODE = "return ForgeShardSeen == true"
 LEAVE_PARTY_CODE = "if GetNumPartyMembers() > 0 or GetNumRaidMembers() > 0 then LeaveParty() end return true"
 
 
@@ -195,7 +204,7 @@ class FixturePeer:
     """
 
     ACTIONS = {"roll", "open_trade", "accept_trade", "say", "boss_kill", "boss_spawn", "boss_remove", "chest_spawn",
-               "forge_boss"}
+               "quest_add", "forge_boss"}
 
     def __init__(self, folder: Path, proc, name: str, *, clock=time.monotonic, sleep=time.sleep, client=None):
         if not CHARACTER.fullmatch(name or ""):
@@ -302,6 +311,27 @@ class FixturePeer:
         except RuntimeError:
             return "loot_not_opened"
         return "ok"
+
+    def quest_add(self, name: str) -> str:
+        """The bot gives the plan's character one of the fixed Shadowmourne quests (FR-10.19)."""
+        if name not in BOSS_STEPS["quest_add"]:
+            raise ValueError("Unknown quest")
+        return self.wait(self.send("quest_add", name=name), timeout=30)
+
+    def shard_kill(self, name: str) -> str:
+        """Kill a 25-player heroic boss and open its corpse until the client saw a Shadowfrost Shard
+        in the loot window, at most SHARD_KILLS times (owner's decision, 2026-12-07)."""
+        if name not in BOSS_STEPS["shard_kill"]:
+            raise ValueError("Unknown boss")
+        for _ in range(SHARD_KILLS):
+            if self._lua(SHARD_WATCH_CODE) != "ok":
+                return "shard_watch_failed"
+            result = self.boss_kill(name)
+            if result != "ok":
+                return result
+            if self._lua(SHARD_SEEN_CODE) is True:
+                return "ok"
+        return "no_shard"
 
     def boss_target(self, name: str) -> str:
         if name not in BOSS_STEPS["boss_target"]:

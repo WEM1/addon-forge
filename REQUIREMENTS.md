@@ -699,6 +699,38 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   AI and no script can act on them in the open world. Not covered: the
   chest's location in the instance (the open world has none) and a real
   boss fight (targeting is what RaidLedger reads).
+  **Shadowmourne loot (added 2026-12-07, owner of `wow-addons`):** the
+  Shadowfrost Shard (50274) and Festergut's and Rotface's Acidic Blood (50226,
+  50231) drop only from the 25-player bosses, and only for a group member who
+  has their quest (`QuestRequired`); they follow master-loot rules
+  (`flagsCustom` 4), so the master looter sees them only with the quest too.
+  So `boss_kill` also takes `festergut_25h` (37506), `rotface_25h` (38550) and
+  `lord_marrowgar_25h` (37959), the 25-player heroic bosses (Acidic Blood 100 %,
+  Shadowfrost Shard 68 %); a step `quest_add` (`shadowmourne_shards`: quest
+  24548 "The Splintered Throne"; `shadowmourne_blood`: quest 24545 "The Sacred
+  and the Corrupt") makes the fixture bot give the plan's character that quest
+  with the server's `.quest add <id> <character>`, and the fixture removes
+  every quest it gave (`.quest remove`) when it ends; and a step `shard_kill`
+  (one of the 25h bosses) kills that boss and opens its corpse like `boss_kill`,
+  again until the client saw a Shadowfrost Shard in the loot window when it
+  opened, at most 5 times (decided by the owner on 2026-12-07: "Nachkillen bis
+  Splitter"), else the step fails as `no_shard`. Neither quest checks the
+  character's level or class there (`Player::CanAddQuest`); both quests are for
+  warriors, paladins and death knights. Evidence (2026-12-07, wotlk-client
+  `9f64ae3`, the owner's realm): `agent_scenarios/boss_loot_test.go`
+  (`questCommands`, 25h entries), `loot_scenario.FixturePeer.quest_add`,
+  `.shard_kill` (`SHARD_WATCH_CODE`, `SHARD_SEEN_CODE`, `SHARD_KILLS` 5);
+  `agent_scenarios/boss_check_test.go::TestShadowmourneLootUsesFixedBossesAndQuests`,
+  `test_loot_scenario.py::test_shadowmourne_steps_give_fixed_quests_and_kill_until_a_shard`,
+  `::test_shard_kill_gives_up_after_five_kills_without_a_shard`,
+  `test_agent_workflow.py::test_shadowmourne_steps_are_validated`,
+  `test_browser_backend.py::test_session_time_limit_follows_the_plan`. Live:
+  wow-addons `RaidLedger-shard-blood-acceptance.json` passed 11/11 (run
+  `5673d0dcb78e`; the run before, `2904dc7848c5`, passed the fixture and failed
+  only its own chat check): the bot gave and took back both quests, Festergut
+  25H dropped Festergut's Acidic Blood and a Shadowfrost Shard on the first
+  kill, and RaidLedger's rules handed both to the character. A second kill for
+  a missing shard is checked offline only.
   *PARTIAL (live: session `bb3589938035`, 2026-12-02, wotlk-client `0c568a0`:
   `RaidLedger-boss-loot-acceptance.json` passed 7/7: `boss_kill
   blood_prince_council` opened Prince Valanar's loot, `boss_target
