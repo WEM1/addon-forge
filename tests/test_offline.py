@@ -1,4 +1,5 @@
 """Offline layer: Lua 5.1 analysis, static API checks and the headless harness."""
+import os
 from pathlib import Path
 
 import pytest
@@ -206,8 +207,16 @@ def test_spec_files_are_not_deployed_or_loaded(tmp_path):
     assert not any("tests/" in d.message for d in check_addon(root))
 
 
-def test_forge_loot_ledger_reference_addon_passes_all_specs():
-    result = run_specs(ROOT / "examples" / "RaidLedger")
+# The reference addons live in robinschweitz/wow-addons since 2026-12-02 (as on main); this
+# branch keeps them only as local, git-ignored copies. Point REFERENCE_ADDONS at a checkout
+# (wow-addons or this folder's examples/) to run their specs (FR-4.3).
+WOW_ADDONS = os.environ.get("REFERENCE_ADDONS")
+
+
+@pytest.mark.skipif(not WOW_ADDONS, reason="set REFERENCE_ADDONS to a wow-addons checkout")
+@pytest.mark.parametrize("name", ["RaidLedger", "RaidWishlist"])
+def test_the_reference_addons_pass_all_specs(name):
+    result = run_specs(Path(WOW_ADDONS) / name)
     assert result["status"] == "passed", result
 
 
