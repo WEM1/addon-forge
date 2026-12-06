@@ -713,8 +713,8 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   every quest it gave (`.quest remove`) when it ends; and a step `shard_kill`
   (one of the 25h bosses) kills that boss and opens its corpse like `boss_kill`,
   again until the client saw a Shadowfrost Shard in the loot window when it
-  opened, at most 5 times (decided by the owner on 2026-12-07: "Nachkillen bis
-  Splitter"), else the step fails as `no_shard`. Neither quest checks the
+  opened, at most 5 times (proposed by WEM1, "Nachkillen bis Splitter", and
+  accepted by the owner on 2026-12-07), else the step fails as `no_shard`. Neither quest checks the
   character's level or class there (`Player::CanAddQuest`); both quests are for
   warriors, paladins and death knights. Evidence (2026-12-07, wotlk-client
   `9f64ae3`, the owner's realm): `agent_scenarios/boss_loot_test.go`
