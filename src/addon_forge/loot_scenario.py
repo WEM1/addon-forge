@@ -320,7 +320,7 @@ class FixturePeer:
 
     def shard_kill(self, name: str) -> str:
         """Kill a 25-player heroic boss and open its corpse until the client saw a Shadowfrost Shard
-        in the loot window, at most SHARD_KILLS times (owner's decision, 2026-12-07)."""
+        in the loot window, at most SHARD_KILLS times (proposed by WEM1, accepted by the owner, 2026-12-07)."""
         if name not in BOSS_STEPS["shard_kill"]:
             raise ValueError("Unknown boss")
         for _ in range(SHARD_KILLS):
