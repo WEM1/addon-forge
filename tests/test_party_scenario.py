@@ -52,7 +52,7 @@ class Proc:
 def _run(tmp_path, monkeypatch, *, peers=4, client=None, states=None):
     client = client or Client(members_after_invite=peers)
     seen = {}
-    monkeypatch.setattr(party_scenario, "_preflight", lambda realm: ("pw", 3306))
+    monkeypatch.setattr(party_scenario, "_preflight", lambda realm, **kwargs: ("pw", 3306))
     monkeypatch.setattr(party_scenario.time, "sleep", lambda s: None)
     monkeypatch.setattr(loot_scenario.time, "sleep", lambda s: None)
 

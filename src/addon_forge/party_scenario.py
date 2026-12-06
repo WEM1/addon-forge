@@ -55,7 +55,7 @@ def party_fixture(cfg, *, character: str, peers: int, output: Path, client, lane
         raise RuntimeError("Set [realm] source_dir in forge.local.toml")
     rpc, pid = client.rpc, client.pid
     output.mkdir(parents=True, exist_ok=True)
-    password, port = _preflight(cfg.realm_dir.resolve())
+    password, port = _preflight(cfg.realm_dir.resolve(), runner=getattr(cfg, "fixtures", "docker"))
     if rpc("lua.evaluate", {"code": LEAVE_PARTY_CODE}, expected_pid=pid).get("ok") is not True:
         raise RuntimeError("The client could not submit stale-party cleanup")
     time.sleep(1)

@@ -912,13 +912,26 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   live in named volumes. Passwords reach it only as environment variables
   named on the command line, never as values (SC-011). Each container has its
   own name and is removed when the fixture ends or fails. `[realm] fixtures =
-  "host"` keeps the host's Go.
+  "host"` keeps the host's Go. The realm check before a fixture
+  (`agent_realm._preflight`) MUST ask for Go on the PC only with the `host`
+  runner (added 2026-12-06).
   *PARTIAL: decided 2026-12-02 (OQ-15). `go_runner.py`; `test_go_runner.py` (5 tests),
   `test_vault.py::test_member_account_fixture_gets_the_password_only_by_environment`
   (both runners). On 2026-12-02 the Go unit tests ran in the pinned image through
   `go_runner.command` (modules downloaded, caches in volumes, container removed),
   and 127.0.0.1:8085, ac-authserver:3724 and ac-database:3306 were open from the
-  worldserver's network. No realm fixture has run in the container yet*
+  worldserver's network. Found 2026-12-06 on a PC without Go: `master_loot`
+  ended as `infrastructure_error` ("Go 1.21+ is required to use the automatic
+  Go 1.26+ toolchain", runs `3e2b17168605`, `2e418fddfab8`), because
+  `_preflight` still checked the PC's Go for every runner. With the fix
+  (`_preflight(realm, runner=...)`; `test_go_toolchain.py::test_fixtures_in_the_go_container_need_no_go_on_the_pc`,
+  `::test_fixtures_on_the_host_still_need_go`) the first realm fixtures ran in
+  the container (2026-12-06, wotlk-client `9f64ae3`): `master_loot` with
+  `raid_lead` and a member client passed `RaidLedger-raid-setup-acceptance.json`
+  (run `e5b0148cb9ba`, 13/13), and `master_loot` reached the plan's steps in
+  `RaidWishlist-two-player-acceptance.json` (run `ced5e5b7ad1b`, which then failed
+  on the plan, not the fixture). `party`, `create-player` and `create-lanes`
+  in the container are not run live yet*
 
 ### 11. Local realm and test client setup
 

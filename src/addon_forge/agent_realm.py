@@ -107,7 +107,9 @@ def _compose_environment(realm: Path) -> dict:
     return env
 
 
-def _preflight(realm: Path) -> tuple[str, int]:
+def _preflight(realm: Path, *, runner: str = "docker") -> tuple[str, int]:
+    """Check the realm before a fixture. Go on the PC is needed only when the fixture's Go runs
+    there (`runner` "host"); the "docker" runner brings Go in its pinned image (FR-10.21)."""
     if not verify_azerothcore_checkout(realm):
         raise RuntimeError("Only an official local AzerothCore checkout can run fixture tests.")
     check_tools()
@@ -147,7 +149,8 @@ def _preflight(realm: Path) -> tuple[str, int]:
             "Fixture runner requires the random root password originally generated "
             "by Forge. Refusing to interpret other database passwords in DSNs."
         )
-    _go_version(realm / "e2e")
+    if runner == "host":
+        _go_version(realm / "e2e")
     return password, db_port
 
 
@@ -157,7 +160,7 @@ def run_realm_smoke(realm: Path, *, scenario: str,
     plan = scenario_plan(scenario, realm)
     if not approve:
         return {"status": "plan_only", **plan}
-    password, port = _preflight(realm)
+    password, port = _preflight(realm, runner="host")   # the upstream smoke tests run the PC's go
     # Never pass credentials in a process command line or return/log them.
     env = _go_environment()
     env["E2E_AUTH_ADDR"] = "127.0.0.1:3724"

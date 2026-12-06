@@ -487,7 +487,7 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
     rpc, pid, member_pid = client.rpc, client.pid, client.member_pid
     output.mkdir(parents=True, exist_ok=True)
     realm = cfg.realm_dir.resolve()
-    password, port = _preflight(realm)
+    password, port = _preflight(realm, runner=getattr(cfg, "fixtures", "docker"))
     # boss_loot unlocks its chests with Forge's reviewed server script (FR-10.13, FR-10.19);
     # mod-ale reloads a changed script by itself.
     if fight and (boss or boe):
