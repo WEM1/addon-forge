@@ -59,7 +59,7 @@ def test_member_slot_has_its_own_vault_entry(tmp_path, monkeypatch):
 def test_member_account_fixture_gets_the_password_only_by_environment(tmp_path, monkeypatch, runner):
     from types import SimpleNamespace
     from addon_forge import go_runner, local_account, agent_realm
-    monkeypatch.setattr(agent_realm, "_preflight", lambda realm: ("dbpw", 13306))
+    monkeypatch.setattr(agent_realm, "_preflight", lambda realm, **kwargs: ("dbpw", 13306))
     monkeypatch.setattr(go_runner, "remove", lambda name, **_: None)
     seen, saved = {}, {}
     def run(argv, *, cwd, env, capture_output, text, timeout, check):
@@ -84,7 +84,7 @@ def test_member_account_fixture_gets_the_password_only_by_environment(tmp_path, 
 def test_failed_member_fixture_saves_nothing_and_redacts(tmp_path, monkeypatch):
     from types import SimpleNamespace
     from addon_forge import local_account, agent_realm
-    monkeypatch.setattr(agent_realm, "_preflight", lambda realm: ("dbpw", 13306))
+    monkeypatch.setattr(agent_realm, "_preflight", lambda realm, **kwargs: ("dbpw", 13306))
     def run(argv, *, cwd, env, **_):
         return SimpleNamespace(returncode=1, stdout="login failed for " + env["FORGE_MEMBER_PASSWORD"])
     def save(*a, **k):
@@ -102,7 +102,7 @@ def test_the_main_test_player_is_created_the_same_way(tmp_path, monkeypatch):
     needs no game client to set up live tests."""
     from types import SimpleNamespace
     from addon_forge import cli, local_account, agent_realm
-    monkeypatch.setattr(agent_realm, "_preflight", lambda realm: ("dbpw", 13306))
+    monkeypatch.setattr(agent_realm, "_preflight", lambda realm, **kwargs: ("dbpw", 13306))
     saved = {}
     def run(argv, *, cwd, env, capture_output, text, timeout, check):
         Path(env["FORGE_MEMBER_RESULT"]).write_text('{"character": "Test"}', encoding="utf-8")

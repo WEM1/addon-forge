@@ -75,7 +75,7 @@ def create_member_account(cfg, account: str, character: str, *, run=None, save=N
         raise ValueError("Account name must be 3-16 ASCII letters/digits and start with a letter")
     if not CHARACTER_PATTERN.fullmatch(character):
         raise ValueError("Character name must be 2-12 letters, capitalized (e.g. Raidmember)")
-    db_password, port = _preflight(Path(cfg.realm_dir).resolve())
+    db_password, port = _preflight(Path(cfg.realm_dir).resolve(), runner=getattr(cfg, "fixtures", "docker"))
     alphabet = string.ascii_letters + string.digits
     password = "".join(secrets.choice(alphabet) for _ in range(16))
     try:

@@ -33,7 +33,7 @@ def test_fixture_uses_upstream_fixed_go_test_and_redacts_password(tmp_path, monk
     root = tmp_path / "ac"
     (root / "e2e").mkdir(parents=True)
     secret = "a" * 64
-    monkeypatch.setattr(agent_realm, "_preflight", lambda realm: (secret, 13306))
+    monkeypatch.setattr(agent_realm, "_preflight", lambda realm, **kwargs: (secret, 13306))
     called = []
     def executor(argv, **kwargs):
         called.extend(argv)
