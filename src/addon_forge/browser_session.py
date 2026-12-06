@@ -19,6 +19,7 @@ from pathlib import Path
 
 from .browser_client import NOT_IMPLEMENTED, BrowserClient, BrowserError, check_checkout, stage_addon
 from .config import Config
+from .loot_scenario import SHARD_KILLS
 from .run_report import progress, summary, write_page
 from .scenario_plan import evaluate, load_plan, slash_commands, watch_paths
 from .validate import check_addon, is_valid
@@ -26,7 +27,7 @@ from .validate import check_addon, is_valid
 # Steps and fixtures the browser backend performs; peers only as the party fixture's bots (FR-10.11),
 # and not the SDK observer.
 STEPS = {"slash", "roll", "wait", "wait_until", "click", "hardware_click", "paste", "screenshot", "peer_roll", "peer_trade", "peer_say",
-         "boss_kill", "boss_target", "chest_open", "forge_boss"}
+         "boss_kill", "boss_target", "chest_open", "quest_add", "shard_kill", "forge_boss"}
 FIXTURES = {"master_loot", "raid_lead", "boe_loot", "boss_loot", "boss_fight", "party"}
 PAGES = {"main": "1", "member": "2"}
 
@@ -146,7 +147,9 @@ def session_limit(plan: dict) -> float:
         return MARROWGAR_SECONDS
     steps = plan.get("steps", [])
     # A boss_loot step spawns and kills or opens (FR-10.19): 45 s each (ASSUMPTION until measured live).
-    boss = sum(BOSS_STEP_SECONDS for s in steps if s["type"] in ("boss_kill", "boss_target", "chest_open"))
+    boss = sum(BOSS_STEP_SECONDS for s in steps if s["type"] in ("boss_kill", "boss_target", "chest_open", "quest_add"))
+    # A shard_kill may kill its boss up to SHARD_KILLS times (2026-12-07).
+    boss += sum(BOSS_STEP_SECONDS * SHARD_KILLS for s in steps if s["type"] == "shard_kill")
     fight = (FIGHT_START_SECONDS if "boss_fight" in plan.get("fixtures", []) else 0) + sum(
         FIGHT_STEP_SECONDS for s in steps if s["type"] == "forge_boss")
     return SESSION_BASE_SECONDS + sum(s["value"] for s in steps if s["type"] == "wait") + boss + fight

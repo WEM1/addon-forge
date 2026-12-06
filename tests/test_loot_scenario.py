@@ -428,3 +428,52 @@ def test_boss_fight_fixture_plan_names_its_changes():
     assert plan["fixture"] == "boss_fight" and "9500001" in text and "forge_boss_fight.lua" in text
     assert "worldserver restart" in text and "INSERT IGNORE" in text
     assert "Crimson Templar" not in text and "at most 8 kills" not in text
+
+
+def _shard_client(calls, seen):
+    """A boss_loot client whose loot window showed a Shadowfrost Shard on the kills listed in `seen`."""
+    client = _boss_client(calls)
+    rpc, kills = client.rpc, {"n": 0}
+
+    def shard_rpc(method, params, expected_pid=None):
+        code = params["code"]
+        if code == loot_scenario.SHARD_WATCH_CODE:
+            calls.append("watch")
+            return {"ok": True, "result": "ok"}
+        if code == loot_scenario.SHARD_SEEN_CODE:
+            kills["n"] += 1
+            return {"ok": True, "result": kills["n"] in seen}
+        return rpc(method, params, expected_pid)
+    client.rpc = shard_rpc
+    return client
+
+
+def test_shadowmourne_steps_give_fixed_quests_and_kill_until_a_shard(tmp_path):
+    # FR-10.19 (2026-12-07): quest_add names one of two fixed quests; shard_kill kills a 25h boss again
+    # until the client saw a Shadowfrost Shard when its loot window opened ("Nachkillen bis Splitter").
+    clock, sleep = fake_clock()
+    calls = []
+    peer = loot_scenario.FixturePeer(tmp_path, Proc(), "Flobot", clock=clock, sleep=sleep,
+                                     client=_shard_client(calls, seen={3}))
+    for number in range(1, 5):
+        (tmp_path / f"cmd-{number:03d}.done.json").write_text('{"result": "ok", "names": ["Fauldarm", "Festergut"]}')
+    assert peer.quest_add("shadowmourne_shards") == "ok"
+    assert json.loads((tmp_path / "cmd-001.json").read_text()) == {"action": "quest_add", "name": "shadowmourne_shards"}
+    assert peer.shard_kill("festergut_25h") == "ok"
+    kills = [json.loads((tmp_path / f"cmd-{n:03d}.json").read_text()) for n in (2, 3, 4)]
+    assert kills == [{"action": "boss_kill", "name": "festergut_25h"}] * 3, "three kills: the third had a shard"
+    assert calls.count("watch") == 3
+    with pytest.raises(ValueError):
+        peer.quest_add("24548")
+    with pytest.raises(ValueError):
+        peer.shard_kill("festergut")
+
+
+def test_shard_kill_gives_up_after_five_kills_without_a_shard(tmp_path):
+    clock, sleep = fake_clock()
+    peer = loot_scenario.FixturePeer(tmp_path, Proc(), "Flobot", clock=clock, sleep=sleep,
+                                     client=_shard_client([], seen=set()))
+    for number in range(1, 7):
+        (tmp_path / f"cmd-{number:03d}.done.json").write_text('{"result": "ok", "names": ["Rotface"]}')
+    assert peer.shard_kill("rotface_25h") == "no_shard"
+    assert (tmp_path / "cmd-005.json").exists() and not (tmp_path / "cmd-006.json").exists(), "at most 5 kills"

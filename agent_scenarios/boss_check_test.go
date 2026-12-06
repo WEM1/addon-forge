@@ -65,3 +65,34 @@ func TestTheChestUnlockAnswerIsReadFromTheScriptsMessage(t *testing.T) {
 		}
 	}
 }
+
+// TestShadowmourneLootUsesFixedBossesAndQuests needs no realm (FR-10.19, SC-014,
+// 2026-12-07): the 25-player heroic bosses drop the Acidic Bloods and the
+// Shadowfrost Shard, and quest_add gives only the two fixed quests to the
+// plan's own character, by GM commands the fixture writes itself.
+func TestShadowmourneLootUsesFixedBossesAndQuests(t *testing.T) {
+	for name, want := range map[string]uint32{"festergut_25h": 37506, "rotface_25h": 38550, "lord_marrowgar_25h": 37959} {
+		ids, reason := bossEntries(bossCommand{Action: "boss_kill", Name: name})
+		if reason != "" || len(ids) != 1 || ids[0] != want {
+			t.Fatalf("%s: got %v %q, want [%d]", name, ids, reason, want)
+		}
+	}
+	cases := []struct {
+		name, target, add, remove, reason string
+	}{
+		{"shadowmourne_shards", "Test", ".quest add 24548 Test", ".quest remove 24548 Test", ""},
+		{"shadowmourne_blood", "Raidmember", ".quest add 24545 Raidmember", ".quest remove 24545 Raidmember", ""},
+		{"24548", "Test", "", "", "unknown_quest"},
+		{"shadowmourne_shards", "Test .gm on", "", "", "bad_character"},
+		{"shadowmourne_shards", "", "", "", "bad_character"},
+	}
+	for _, c := range cases {
+		add, remove, reason := questCommands(c.name, c.target)
+		if add != c.add || remove != c.remove || reason != c.reason {
+			t.Fatalf("%s/%s: got %q %q %q", c.name, c.target, add, remove, reason)
+		}
+	}
+	if !isBossAction([]byte(`{"action":"quest_add","name":"shadowmourne_shards"}`)) {
+		t.Fatal("quest_add is a boss_loot action")
+	}
+}

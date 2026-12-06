@@ -62,7 +62,13 @@ PEER_STEPS = {"peer_roll", "peer_trade", "peer_say"}
 # bosses or chests; the fixture maps the name to its creature or chest IDs.
 BOSS_STEPS = {
     "boss_kill": ("lord_marrowgar", "lady_deathwhisper", "festergut", "rotface", "professor_putricide",
-                  "blood_prince_council", "blood_queen_lanathel", "sindragosa"),
+                  "blood_prince_council", "blood_queen_lanathel", "sindragosa",
+                  # 25-player heroic (2026-12-07): the Acidic Bloods and the Shadowfrost Shard drop only here.
+                  "festergut_25h", "rotface_25h", "lord_marrowgar_25h"),
+    # The Shadowmourne quests the fixture bot gives the plan's character, so that loot shows (FR-10.19).
+    "quest_add": ("shadowmourne_shards", "shadowmourne_blood"),
+    # A 25-player heroic boss killed again until the client saw a Shadowfrost Shard, at most 5 times.
+    "shard_kill": ("festergut_25h", "rotface_25h", "lord_marrowgar_25h"),
     "boss_target": ("gunship_battle", "deathbringer_saurfang", "valithria_dreamwalker"),
     "chest_open": ("gunship_armory", "deathbringers_cache", "dreamwalker_cache"),
 }
@@ -130,7 +136,8 @@ def _step(item: dict) -> dict:
             raise ValueError(f"{kind} step value must be a frame name registered with ForgeTestBridge")
     else:
         raise ValueError(f"Unsupported step {kind!r}; use slash, roll, wait, wait_until, click, hardware_click, paste, "
-                         "screenshot, peer_roll, peer_trade, peer_say, boss_kill, boss_target, chest_open or forge_boss")
+                         "screenshot, peer_roll, peer_trade, peer_say, boss_kill, boss_target, chest_open, quest_add, "
+                         "shard_kill or forge_boss")
     return {"type": kind, "value": value}
 
 
@@ -267,7 +274,7 @@ def validate_plan(data: dict, *, lane: int = 1) -> dict:
         raise ValueError("peer_roll, peer_trade and peer_say steps drive the master_loot fixture's bot; "
                          "add \"fixtures\": [\"master_loot\"]")
     if any(s["type"] in BOSS_STEPS for s in steps) and "boss_loot" not in fixtures:
-        raise ValueError("boss_kill, boss_target and chest_open steps drive the boss_loot fixture; "
+        raise ValueError("boss_kill, boss_target, chest_open, quest_add and shard_kill steps drive the boss_loot fixture; "
                          "add \"fixtures\": [\"master_loot\", \"boss_loot\"]")
     if "boss_loot" in fixtures and "boe_loot" in fixtures:
         raise ValueError("boss_loot and boe_loot are two different corpses; use one")

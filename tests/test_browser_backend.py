@@ -477,6 +477,10 @@ def test_session_time_limit_follows_the_plan():
     assert session_limit({"fixtures": ["master_loot", "boss_loot"], "steps": [
         {"type": "boss_kill", "value": "rotface"}, {"type": "boss_target", "value": "gunship_battle"},
         {"type": "chest_open", "value": "gunship_armory"}, {"type": "wait", "value": 5}]}) == 240 + 5 + 3 * 45
+    # FR-10.19 (2026-12-07): a quest_add is one boss step; a shard_kill may kill five times.
+    assert session_limit({"fixtures": ["master_loot", "boss_loot"], "steps": [
+        {"type": "quest_add", "value": "shadowmourne_shards"},
+        {"type": "shard_kill", "value": "festergut_25h"}]}) == 240 + 45 + 5 * 45
     # FR-10.8: 60 s to start the fight, 30 s for each forge_boss step (ASSUMPTION until measured).
     assert session_limit({"fixtures": ["master_loot", "boss_fight"], "steps": [
         {"type": "forge_boss", "value": "phase_2"}, {"type": "forge_boss", "value": "kill"}]}) == 240 + 60 + 2 * 30

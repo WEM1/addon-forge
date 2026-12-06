@@ -575,3 +575,23 @@ def test_boss_loot_steps_are_validated():
     with pytest.raises(ValueError, match="main client"):
         validate_plan({**BASE, "member": "Raidmember", "fixtures": fixtures, "checks": checks,
                        "steps": [{"type": "chest_open", "value": "dreamwalker_cache", "client": "member"}]})
+
+
+def test_shadowmourne_steps_are_validated():
+    # FR-10.19 (2026-12-07): the 25-player heroic bosses, the two fixed quests and shard_kill, only with boss_loot.
+    checks = [{"type": "player_in_world", "value": True}]
+    fixtures = ["master_loot", "boss_loot"]
+    ok = validate_plan({**BASE, "fixtures": fixtures, "steps": [
+        {"type": "quest_add", "value": "shadowmourne_shards"},
+        {"type": "quest_add", "value": "shadowmourne_blood"},
+        {"type": "boss_kill", "value": "festergut_25h"},
+        {"type": "shard_kill", "value": "rotface_25h"}], "checks": checks})
+    assert [s["type"] for s in ok["steps"]] == ["quest_add", "quest_add", "boss_kill", "shard_kill"]
+    for kind, bad in (("quest_add", "24548"), ("quest_add", "shadowmourne_shards 24545"),
+                      ("shard_kill", "festergut"), ("shard_kill", "37506")):
+        with pytest.raises(ValueError, match=kind):
+            validate_plan({**BASE, "fixtures": fixtures, "steps": [{"type": kind, "value": bad}], "checks": checks})
+    for kind, value in (("quest_add", "shadowmourne_blood"), ("shard_kill", "festergut_25h")):
+        with pytest.raises(ValueError, match="boss_loot"):
+            validate_plan({**BASE, "fixtures": ["master_loot"], "steps": [{"type": kind, "value": value}],
+                           "checks": checks})
