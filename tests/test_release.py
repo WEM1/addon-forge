@@ -452,5 +452,7 @@ def test_cli_passes_only_new_since(tmp_path, monkeypatch, capsys):
         return {"status": "plan_only"}
     monkeypatch.setattr(release, "release", fake)
     addon = make_addon(tmp_path)
-    assert cli.main(["release", str(addon), "--only-new-since", "abc123"]) == 0
+    toml = tmp_path / "forge.toml"   # CI has no forge.toml or forge.local.toml of its own
+    toml.write_text(f'[client]\nwow_dir = "{(tmp_path / "WoW").as_posix()}"\n', encoding="utf-8")
+    assert cli.main(["--config", str(toml), "release", str(addon), "--only-new-since", "abc123"]) == 0
     assert seen == {"approve": False, "only_new_since": "abc123"}
