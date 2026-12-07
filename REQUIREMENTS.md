@@ -783,7 +783,8 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   when the bot sees no trade, the step MUST report what the client shows
   (trade window, loot window, distance).
   *IMPLEMENTED (live, runs `b2b299f6e36e`, `b1b2079d8755`, and session
-  `5d344d8b877e` on 2026-11-24). The failures of 2026-11-24 came from the
+  `5d344d8b877e` on 2026-11-24; in the browser client: session `01e9eca72adc`, 2026-12-07,
+  wotlk-client `3c9ab6b`, the trade finished and RaidLedger logged it). The failures of 2026-11-24 came from the
   test character, which was in GM mode (`extra_flags` 0x1; the realm keeps it
   across logins, `GM.LoginState = 2`): its neutral GM faction made the client
   refuse the trade ("Ziel ist feindlich gesonnen."). The step now also closes
@@ -1271,7 +1272,7 @@ harder (ARCHITECTURE.md DR-10).
   `wotlk-client` at the commit Forge pins, and MUST refuse a checkout at
   another commit or with local changes, naming both commits. Forge copies no
   code of it.
-  *PARTIAL (live: session `1870879b8c96`, 2026-12-01, wotlk-client `4e603e9`, `examples/RaidLedger-window-acceptance.json` passed headless): `browser_client.check_checkout`; `tests/test_browser_backend.py::test_an_unpinned_or_changed_checkout_is_refused`. A refused checkout not seen live (decided 2026-12-01)*
+  *PARTIAL (pinned: wotlk-client `3c9ab6b` since 2026-12-07, for player trading; live: session `1870879b8c96`, 2026-12-01, wotlk-client `4e603e9`, `examples/RaidLedger-window-acceptance.json` passed headless): `browser_client.check_checkout`; `tests/test_browser_backend.py::test_an_unpinned_or_changed_checkout_is_refused`. A refused checkout not seen live (decided 2026-12-01)*
 - **FR-16.2** The browser client MUST load third-party add-ons from a folder
   that Forge names, as the 12340 client does: the TOC fields of 3.3.5a
   (`Interface`, `Title`, `Notes`, `Author`, `Version`, `Dependencies` and
