@@ -798,7 +798,14 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   nothing into the window itself. Decided 2026-12-07 by the owner of
   `wow-addons` (live plan for RaidLedger's HANDELN: several items, and the
   other player opening the trade).
-  *IMPLEMENTED (offline): `plan_steps._trade_from_window`,
+  *IMPLEMENTED (live 2026-12-07, wotlk-client `3c9ab6b`: `["bot"]` passed
+  wow-addons `RaidLedger-trade-bot-opens-acceptance.json`, run `ee930de55b00`:
+  the bot opened the trade, RaidLedger put the crest in, both accepted and
+  RaidLedger logged it. `["click", ...]` opened the trade live, run
+  `447904227e22`, and failed as `empty_window` because wotlk-client refuses
+  every soulbound item in a trade slot, also raid loot the server marked
+  tradeable (`ITEM_FIELD_FLAG_BOP_TRADEABLE`); a click-opened trade that
+  finishes is checked offline only): `plan_steps._trade_from_window`,
   `loot_scenario.FixturePeer` (`start_trade`), `agent_scenarios/loot_roll_test.go`
   (`start_trade`); `test_agent_workflow.py::test_peer_trade_accept_steps_are_validated`,
   `::test_peer_trade_accept_clicks_then_both_sides_accept_what_the_addon_put_in`,
