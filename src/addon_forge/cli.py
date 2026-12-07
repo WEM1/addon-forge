@@ -44,6 +44,8 @@ def make_parser():
     rel = sub.add_parser("release", help="Run every live plan of an addon, then tag its wow-addons commit and sync the website bundle (no push)")
     rel.add_argument("addon", type=Path, help="Addon folder in your wow-addons checkout, e.g. RaidLedger")
     rel.add_argument("--approve-fixtures", action="store_true", help="Run the live plans, then write the tag and the website branch")
+    rel.add_argument("--only-new-since", metavar="REF",
+                     help="Run only the plans covering requirements new or changed since this wow-addons commit (FR-15.7)")
     mcp = sub.add_parser("mcp", help="Serve Forge tools to an agent over MCP (stdio)")
     mcp.add_argument("--projects", type=Path, default=Path("projects"))
     mcp.add_argument("--allow-fixtures", action="store_true",
@@ -204,7 +206,8 @@ def main(argv=None) -> int:
             return 0
         if args.command == "release":
             from .release import release
-            result = release(load_config(args.config), args.addon, approve=args.approve_fixtures)
+            result = release(load_config(args.config), args.addon, approve=args.approve_fixtures,
+                             only_new_since=args.only_new_since)
             print(json.dumps(result, indent=2))
             return 0 if result["status"] in ("plan_only", "released") else 1
         if args.command == "mcp":

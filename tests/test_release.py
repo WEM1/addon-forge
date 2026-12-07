@@ -372,3 +372,85 @@ def test_the_release_stops_at_the_first_infrastructure_error(tmp_path):
     sessions = Sessions({"Demo-acceptance.json": "failed"})
     result = release.release(cfg(tmp_path, addons), addon, approve=True, session=sessions)
     assert sessions.ran == ["Demo-acceptance.json", "Demo-two-acceptance.json"] and "not_run" not in result
+
+
+# FR-15.7: --only-new-since REF runs only the plans covering requirements new or changed since REF.
+REQS = """# Demo requirements
+
+### FR-DM-001 - One
+- **Status:** Implemented
+- **Statement:** The first thing.
+
+### FR-DM-002 - Two
+- **Status:** Implemented
+- **Statement:** The second thing.
+"""
+
+
+def covering(ids):
+    checks = [{"type": "no_lua_errors", "value": True, **({"covers": ids} if ids else {})}]
+    return json.dumps({**PLAN, "addon": "Demo", "checks": checks})
+
+
+def setup_requirements(tmp_path, *, file_at_base=True):
+    files = {**WOW_ADDONS,
+             "Demo/tests/demo.spec.lua": 'test("FR-DM-001 FR-DM-002 x", function() end)\n',
+             "forge/Demo-acceptance.json": covering(["FR-DM-001"]),
+             "forge/Demo-two-acceptance.json": covering(["FR-DM-002"]),
+             "forge/Demo-three-acceptance.json": covering(None)}
+    if file_at_base:
+        files["forge/Demo-requirements.md"] = REQS
+    addons = make_repo(tmp_path, "wow-addons", files)
+    base = git(addons, "rev-parse", "HEAD")
+    text = REQS.replace("The second thing.", "The second thing, changed.")
+    (addons / "forge" / "Demo-requirements.md").write_text(text, encoding="utf-8", newline="\n")
+    git(addons, "add", "-A")
+    git(addons, "commit", "-q", "-m", "change FR-DM-002")
+    return addons / "Demo", addons, base
+
+
+def test_only_new_runs_the_plans_covering_new_or_changed_requirements(tmp_path):
+    addon, addons, base = setup_requirements(tmp_path)
+    preview = release.release(cfg(tmp_path, addons), addon, only_new_since=base[:7], session=Sessions())
+    assert preview["status"] == "plan_only"
+    assert preview["plans"] == ["Demo-two-acceptance.json"]
+    assert preview["only_new"] == {"since": base, "requirements": ["FR-DM-002"],
+                                   "left_out": ["Demo-acceptance.json", "Demo-three-acceptance.json"]}
+    sessions = Sessions()
+    result = release.release(cfg(tmp_path, addons), addon, approve=True, only_new_since=base[:7], session=sessions)
+    assert result["status"] == "released", result
+    assert sessions.ran == ["Demo-two-acceptance.json"]
+    message = git(addons, "tag", "-l", "--format=%(contents)", "Demo-2.0.0")
+    assert "Only the plans covering requirements new or changed since " + base[:12] in message
+    assert "Demo-acceptance.json" in message and "Demo-three-acceptance.json" in message
+
+
+def test_without_the_file_at_ref_every_covered_requirement_counts_as_new(tmp_path):
+    addon, addons, base = setup_requirements(tmp_path, file_at_base=False)
+    result = release.release(cfg(tmp_path, addons), addon, only_new_since=base, session=Sessions())
+    assert result["plans"] == ["Demo-acceptance.json", "Demo-two-acceptance.json"]   # no covers: never run
+    assert result["only_new"]["requirements"] == ["FR-DM-001", "FR-DM-002"]
+    assert result["only_new"]["left_out"] == ["Demo-three-acceptance.json"]
+
+
+def test_only_new_refuses_when_nothing_new_is_covered_and_rejects_unknown_refs(tmp_path):
+    addon, addons, _ = setup_requirements(tmp_path)
+    sessions = Sessions()
+    result = release.release(cfg(tmp_path, addons), addon, approve=True, only_new_since="HEAD", session=sessions)
+    assert result["status"] == "refused" and "no plan covers" in result["error"]
+    assert sessions.ran == [] and tags(addons) == []
+    with pytest.raises(ValueError, match="not a commit"):
+        release.release(cfg(tmp_path, addons), addon, only_new_since="no-such-ref", session=Sessions())
+
+
+def test_cli_passes_only_new_since(tmp_path, monkeypatch, capsys):
+    from addon_forge import cli
+    seen = {}
+
+    def fake(config, addon, approve=False, only_new_since=None):
+        seen.update(approve=approve, only_new_since=only_new_since)
+        return {"status": "plan_only"}
+    monkeypatch.setattr(release, "release", fake)
+    addon = make_addon(tmp_path)
+    assert cli.main(["release", str(addon), "--only-new-since", "abc123"]) == 0
+    assert seen == {"approve": False, "only_new_since": "abc123"}

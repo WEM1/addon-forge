@@ -387,6 +387,10 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   MUST NOT push to `wow-addons` or the website. It MUST refuse when an addon
   file or the checkout's `HEAD` changed after the first run.
   Passing runs are the whole gate; no human review step is required (OD-002).
+  Exception (decided 2026-12-07, FR-15.7): with `--only-new-since REF` the
+  human chooses to run only the plans that cover requirements new or changed
+  since `REF`; the tag message names the plans left out, so the narrower
+  gate stays visible.
   Git runs only as fixed argument lists (no shell), in temporary worktrees
   Forge removes again; a failure deletes the tag and branch the release made.
 - **Enforcement:** `release.release`, `release.release_files`.
@@ -538,7 +542,9 @@ None. OD-001 to OD-011 were answered on 2026-10-21, OD-012 on 2026-12-01:
 - **OD-010** Answered: fixture server Lua lives in this repository and is
   copied into the realm (SC-014, FR-10.13).
 - **OD-011** Answered: `forge release` re-runs every plan live instead of
-  trusting result files (SC-020, FR-15.2).
+  trusting result files (SC-020, FR-15.2). Amended 2026-12-07: the human may
+  narrow a release to the plans covering new or changed requirements
+  (`--only-new-since`, FR-15.7); result files are still never trusted.
 - **OD-012** Accepted (2026-12-01): the browser backend runs Chromium's
   network process outside its sandbox (`--disable-features=NetworkServiceSandbox`).
   On Windows the pinned build 1248's sandboxed network service cannot read
