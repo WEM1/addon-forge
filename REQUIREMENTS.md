@@ -597,7 +597,7 @@ handling, sandbox limits, loopback-only binding, input validation) are in
 ### 10. Realm fixtures and peers
 
 - **FR-10.1** `master_loot` MUST spawn a creature near the graphical character,
-  kill it, form a party with a bot under master loot, open the real loot
+  kill it (since 2026-12-07 Forge's own loot boss, FR-10.22), form a party with a bot under master loot, open the real loot
   window on the client, and hold it open for the plan. Afterwards it MUST
   remove the creature and the party. The handshake files between Forge and
   the fixture MUST survive Windows briefly refusing a rename (another process
@@ -614,6 +614,19 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   in the container measurement (OQ-15) one targeting try failed twice (runs
   `689e079a4f93`, `67aa4cf2dbf2`); retry offline:
   `test_loot_scenario.py::test_a_slow_client_gets_time_to_see_the_corpse`*
+- **FR-10.22** `master_loot` and `boe_loot` MUST kill a boss, not trash, so
+  addons that track only boss loot can be tested (RaidLedger FR-RL-074,
+  decided 2026-12-07 by the owner of `wow-addons`). The bosses are Forge's own
+  creatures, written once from the reviewed `agent_scenarios/sql/forge_loot_bosses.sql`
+  (`INSERT IGNORE` only, as FR-10.8): "Forge Loot Boss" (entry 9500002, deDE
+  "Forge-Beuteboss") drops the Abyssal Crest (20513) and "Forge BoE Boss"
+  (9500003, deDE "Forge-BoE-Boss") the Lionfur Armor (17922), each at 100 %
+  and nothing else. Both are rank 3 (`UnitClassification` "worldboss"), level
+  80, with almost no melee damage, no AI script and no script name. Because
+  their loot is fixed, the first kill is always good (FR-10.15 then never
+  re-kills). A realm that does not know them yet ends the fixture as
+  `infrastructure_error` that asks for one worldserver restart.
+  *NOT IMPLEMENTED*
 - **FR-10.15** The corpse that `master_loot` (and `boe_loot`) hands to the plan
   MUST hold no item at or above the master-loot threshold (uncommon) other
   than the fixture's item, so a plan's roll always lands on that item. The
@@ -775,7 +788,8 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   because the character was still in Icecrown Citadel (map 631) from the
   Marrowgar sessions and never got the party invite.*
 - **FR-10.3** `raid_lead` MUST make the plan's character the party leader.
-  `boe_loot` MUST use a creature that always drops a bind-on-equip item.
+  `boe_loot` MUST use a creature that always drops a bind-on-equip item
+  (since 2026-12-07 Forge's own BoE boss, FR-10.22).
   *IMPLEMENTED (live, runs `81bb5148cbe4`, `88000397b237`):
   `test_loot_scenario.py::test_boe_variant_describes_its_own_corpse_and_item`*
 - **FR-10.4** `peer_roll` MUST make the fixture bot roll in the given range,
