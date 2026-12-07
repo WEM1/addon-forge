@@ -626,7 +626,17 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   their loot is fixed, the first kill is always good (FR-10.15 then never
   re-kills). A realm that does not know them yet ends the fixture as
   `infrastructure_error` that asks for one worldserver restart.
-  *NOT IMPLEMENTED*
+  *IMPLEMENTED (live 2026-12-07, wotlk-client `3c9ab6b`, the owner's realm after
+  one restart: every `master_loot` plan of wow-addons' RaidLedger targeted and
+  looted "Forge-Beuteboss", for example `RaidLedger-acceptance.json` run
+  `0eb3b8bac44c` (20/20), and `RaidLedger-boe-popup-acceptance.json` passed on
+  the BoE boss, run `5d2ff5ab9b07`; all 34 RaidLedger plans passed, the last
+  three after reruns `193b25d4ab20`, `327ec1f5dc3c`, `259f9529e183`):
+  `agent_scenarios/sql/forge_loot_bosses.sql`, `loot_boss_test.go`
+  (`ensureLootBoss`), `loot_roll_test.go`, `loot_scenario.py`;
+  `agent_scenarios/loot_boss_check_test.go::TestLootBossesAreFixedBossesWithOneItemEach`,
+  `test_loot_scenario.py`. The restart request on a realm without the rows is
+  checked offline only*
 - **FR-10.15** The corpse that `master_loot` (and `boe_loot`) hands to the plan
   MUST hold no item at or above the master-loot threshold (uncommon) other
   than the fixture's item, so a plan's roll always lands on that item. The
