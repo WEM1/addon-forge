@@ -312,7 +312,8 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   waiting in total: `slash`, `roll` and `peer_roll` (1 <= low <= high <= 10000),
   `wait` (0-60 s), `wait_until` (FR-16.17), `click`, `hardware_click`, `paste` (registered edit box,
   1-1000 printable ASCII characters without `|`), `screenshot`,
-  `peer_trade` (item ID) and `peer_say` (`[text]` or `[text, item ID]`; the
+  `peer_trade` (item ID), `peer_trade_accept` (`["click", "<RegisteredFrame>"]` or
+  `["bot"]`, FR-10.4) and `peer_say` (`[text]` or `[text, item ID]`; the
   text is 1-60 characters, starts with a letter and holds only letters,
   digits, spaces and `, . : ! ? ' -`), and with the `boss_loot` fixture
   `boss_kill`, `boss_target` and `chest_open`, each naming one of FR-10.19's
@@ -336,7 +337,7 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `forge_boss` MUST require `boss_fight`.
   Fixtures and steps MUST require the bridge observer, and fixtures MUST
   require `peers` = 0, except the `party` fixture (FR-10.11), which MUST have
-  `peers` 1-4, MUST stand alone (no other fixture, no `member`). `peer_roll`, `peer_trade` and `peer_say` MUST require
+  `peers` 1-4, MUST stand alone (no other fixture, no `member`). `peer_roll`, `peer_trade`, `peer_trade_accept` and `peer_say` MUST require
   `master_loot`.
   *IMPLEMENTED: `test_agent_workflow.py::test_raid_lead_fixture_extends_master_loot`,
   `::test_boe_loot_fixture_extends_master_loot`,
@@ -782,6 +783,34 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   still open and refuse with `too_far` when the bot is out of trade range;
   when the bot sees no trade, the step MUST report what the client shows
   (trade window, loot window, distance).
+  **Trading what the addon puts in (`peer_trade_accept`, added 2026-12-07):**
+  an addon that fills the trade window itself (RaidLedger FR-RL-066) is tested
+  with `peer_trade_accept`. With `["click", "<RegisteredFrame>"]` the bot
+  listens first, the client closes a loot window that is still open and
+  clicks that registered frame (the addon opens the trade); with `["bot"]`
+  the bot opens the trade with the plan's character (`start_trade`; the
+  3.3.5a client begins a trade it is asked for at once, Wow.exe 0x5873e0).
+  Either way the step waits for the client's trade window, gives the addon
+  1.5 s to fill it, reads the item IDs in the client's six trade slots into
+  the step log (`traded`), and then the bot and the client accept, as a
+  player who checked the window would. A window the addon left empty fails
+  the step as `empty_window` and the trade is cancelled. The step puts
+  nothing into the window itself. Decided 2026-12-07 by the owner of
+  `wow-addons` (live plan for RaidLedger's HANDELN: several items, and the
+  other player opening the trade).
+  *IMPLEMENTED (live 2026-12-07, wotlk-client `3c9ab6b`: `["bot"]` passed
+  wow-addons `RaidLedger-trade-bot-opens-acceptance.json`, run `ee930de55b00`:
+  the bot opened the trade, RaidLedger put the crest in, both accepted and
+  RaidLedger logged it. `["click", ...]` opened the trade live, run
+  `447904227e22`, and failed as `empty_window` because wotlk-client refuses
+  every soulbound item in a trade slot, also raid loot the server marked
+  tradeable (`ITEM_FIELD_FLAG_BOP_TRADEABLE`); a click-opened trade that
+  finishes is checked offline only): `plan_steps._trade_from_window`,
+  `loot_scenario.FixturePeer` (`start_trade`), `agent_scenarios/loot_roll_test.go`
+  (`start_trade`); `test_agent_workflow.py::test_peer_trade_accept_steps_are_validated`,
+  `::test_peer_trade_accept_clicks_then_both_sides_accept_what_the_addon_put_in`,
+  `::test_peer_trade_accept_lets_the_bot_open_the_trade`,
+  `::test_peer_trade_accept_cancels_an_empty_window`*
   *IMPLEMENTED (live, runs `b2b299f6e36e`, `b1b2079d8755`, and session
   `5d344d8b877e` on 2026-11-24; in the browser client: session `01e9eca72adc`, 2026-12-07,
   wotlk-client `3c9ab6b`, the trade finished and RaidLedger logged it). The failures of 2026-11-24 came from the

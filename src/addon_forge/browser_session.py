@@ -26,7 +26,7 @@ from .validate import check_addon, is_valid
 
 # Steps and fixtures the browser backend performs; peers only as the party fixture's bots (FR-10.11),
 # and not the SDK observer.
-STEPS = {"slash", "roll", "wait", "wait_until", "click", "hardware_click", "paste", "screenshot", "peer_roll", "peer_trade", "peer_say",
+STEPS = {"slash", "roll", "wait", "wait_until", "click", "hardware_click", "paste", "screenshot", "peer_roll", "peer_trade", "peer_trade_accept", "peer_say",
          "boss_kill", "boss_target", "chest_open", "quest_add", "shard_kill", "forge_boss"}
 FIXTURES = {"master_loot", "raid_lead", "boe_loot", "boss_loot", "boss_fight", "party"}
 PAGES = {"main": "1", "member": "2"}

@@ -266,7 +266,9 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   `agent_scenarios/` or the upstream smoke tests (FR-10.6). GM commands and
   SQL live in those tests, never in plans or agent input. The bot obeys only
   the fixed command-file actions (`roll`, `open_trade`, `accept_trade`,
-  `say`). `say` text MUST start with a letter and hold only letters, digits,
+  `start_trade`, `say`). `start_trade` opens a trade only with the plan's
+  own character, whose GUID the fixture took from its party, never a name or
+  GUID from a plan (FR-10.4). `say` text MUST start with a letter and hold only letters, digits,
   spaces and `, . : ! ? ' -` (1-60 characters), checked by the plan schema and
   again by the bot, and MUST go only to party chat, so it can never be a GM
   command (`.` or `!`), a slash command or an escape sequence (T-026); the

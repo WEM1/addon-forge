@@ -237,6 +237,65 @@ def test_peer_trade_reports_where_it_stopped():
         run_steps(step, 9, rpc=rpc, sleep=lambda s: None)
 
 
+def test_peer_trade_accept_steps_are_validated():
+    ok = validate_plan({**BASE, "fixtures": ["master_loot"], "steps": [
+        {"type": "peer_trade_accept", "value": ["click", "RaidLedgerAwardTrade"]},
+        {"type": "peer_trade_accept", "value": ["bot"]}],
+        "checks": [{"type": "player_in_world", "value": True}]})
+    assert [s["value"] for s in ok["steps"]] == [["click", "RaidLedgerAwardTrade"], ["bot"]]
+    for bad in (["click"], ["click", "../x"], ["click", "A", "B"], ["bot", "Flobot"], ["npc"], "bot", 20513):
+        with pytest.raises(ValueError, match="peer_trade_accept"):
+            validate_plan({**BASE, "fixtures": ["master_loot"], "steps": [{"type": "peer_trade_accept", "value": bad}],
+                           "checks": [{"type": "player_in_world", "value": True}]})
+    with pytest.raises(ValueError, match="master_loot"):
+        validate_plan({**BASE, "steps": [{"type": "peer_trade_accept", "value": ["bot"]}],
+                       "checks": [{"type": "player_in_world", "value": True}]})
+
+
+def test_peer_trade_accept_clicks_then_both_sides_accept_what_the_addon_put_in():
+    # FR-10.4 (2026-12-07): the addon fills the window (RaidLedger's HANDELN); the
+    # step only opens it by the addon's own button and accepts on both sides.
+    from addon_forge.plan_steps import run_steps
+    peer = FakePeer()
+    rpc, codes = lua_client([("GetTradePlayerItemLink", "20513,20513,40000")])
+    log = run_steps([{"type": "peer_trade_accept", "value": ["click", "RaidLedgerAwardTrade"]}],
+                    9, rpc=rpc, sleep=lambda s: None, peer=peer)
+    assert log[0]["result"] == "ok" and log[0]["traded"] == [20513, 20513, 40000]
+    assert peer.sent == ["open_trade", "armed?", "accept_trade"]
+    click = next(c for c in codes if "RaidLedgerAwardTrade" in c)
+    assert click.index("CloseLoot()") < click.index("f:Click()")
+    assert not any("PickupContainerItem" in c or "ClickTradeButton" in c for c in codes)
+    assert codes[-1] == "AcceptTrade() return 'ok'"
+
+
+def test_peer_trade_accept_lets_the_bot_open_the_trade():
+    from addon_forge.plan_steps import StepFailed, run_steps
+    peer = FakePeer()
+    rpc, codes = lua_client([("GetTradePlayerItemLink", "20513")])
+    log = run_steps([{"type": "peer_trade_accept", "value": ["bot"]}], 9, rpc=rpc, sleep=lambda s: None, peer=peer)
+    assert log[0]["traded"] == [20513]
+    assert peer.sent == ["start_trade", "accept_trade"]
+    assert not any("InitiateTrade" in c or "Click()" in c for c in codes)
+    with pytest.raises(StepFailed, match="bot_open:no_open_window"):
+        run_steps([{"type": "peer_trade_accept", "value": ["bot"]}], 9, rpc=rpc, sleep=lambda s: None,
+                  peer=FakePeer({"start_trade": "no_open_window"}))
+
+
+def test_peer_trade_accept_cancels_an_empty_window():
+    from addon_forge.plan_steps import StepFailed, run_steps
+    peer = FakePeer()
+    rpc, codes = lua_client([("GetTradePlayerItemLink", "")])
+    with pytest.raises(StepFailed, match="empty_window") as failure:
+        run_steps([{"type": "peer_trade_accept", "value": ["bot"]}], 9, rpc=rpc, sleep=lambda s: None, peer=peer)
+    assert failure.value.log[0]["traded"] == []
+    assert "accept_trade" not in peer.sent
+    assert codes[-1] == "CancelTrade() return 'ok'"
+    rpc, _ = lua_client([("f:Click()", "hidden")])
+    with pytest.raises(StepFailed, match="click:hidden"):
+        run_steps([{"type": "peer_trade_accept", "value": ["click", "RaidLedgerAwardTrade"]}], 9, rpc=rpc,
+                  sleep=lambda s: None, peer=FakePeer())
+
+
 def test_screenshot_step_saves_under_its_name():
     from addon_forge.plan_steps import StepFailed, run_steps
     shots = []
