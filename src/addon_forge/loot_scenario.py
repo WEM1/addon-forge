@@ -203,7 +203,7 @@ class FixturePeer:
     ``cmd-NNN.done.json``; actions are fixed (roll, open_trade, accept_trade, say).
     """
 
-    ACTIONS = {"roll", "open_trade", "accept_trade", "say", "boss_kill", "boss_spawn", "boss_remove", "chest_spawn",
+    ACTIONS = {"roll", "open_trade", "accept_trade", "start_trade", "say", "boss_kill", "boss_spawn", "boss_remove", "chest_spawn",
                "quest_add", "forge_boss"}
 
     def __init__(self, folder: Path, proc, name: str, *, clock=time.monotonic, sleep=time.sleep, client=None):

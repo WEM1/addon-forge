@@ -57,7 +57,7 @@ MAX_COMPANIONS = 3
 # data, not code: each type maps to one fixed, validated SDK action.
 SLASH = re.compile(r"/[a-z][a-z0-9]{1,19}(?: [A-Za-z0-9 _-]{1,60})?\Z")
 MAX_STEPS, MAX_WAIT_TOTAL = 30, 180   # 30 steps since 2026-12-02 (FR-5.3)
-PEER_STEPS = {"peer_roll", "peer_trade", "peer_say"}
+PEER_STEPS = {"peer_roll", "peer_trade", "peer_trade_accept", "peer_say"}
 # The boss_loot fixture's steps (FR-10.19): each names one of the fixture's own
 # bosses or chests; the fixture maps the name to its creature or chest IDs.
 BOSS_STEPS = {
@@ -93,6 +93,12 @@ def _step(item: dict) -> dict:
     elif kind == "peer_trade":
         if type(value) is not int or not 1 <= value <= 999999:
             raise ValueError("peer_trade step value must be the item ID to trade to the fixture's bot")
+    elif kind == "peer_trade_accept":
+        # FR-10.4: the addon fills the window; the step only opens it (the addon's own
+        # registered button, or the bot asks) and accepts on both sides.
+        if not (isinstance(value, list) and (value == ["bot"] or len(value) == 2 and value[0] == "click"
+                                             and isinstance(value[1], str) and NAME.fullmatch(value[1]))):
+            raise ValueError('peer_trade_accept step value must be ["click", "RegisteredFrame"] or ["bot"]')
     elif kind == "peer_say":
         if (not isinstance(value, list) or not 1 <= len(value) <= 2 or not isinstance(value[0], str)
                 or not SAY_TEXT.fullmatch(value[0])
@@ -136,7 +142,7 @@ def _step(item: dict) -> dict:
             raise ValueError(f"{kind} step value must be a frame name registered with ForgeTestBridge")
     else:
         raise ValueError(f"Unsupported step {kind!r}; use slash, roll, wait, wait_until, click, hardware_click, paste, "
-                         "screenshot, peer_roll, peer_trade, peer_say, boss_kill, boss_target, chest_open, quest_add, "
+                         "screenshot, peer_roll, peer_trade, peer_trade_accept, peer_say, boss_kill, boss_target, chest_open, quest_add, "
                          "shard_kill or forge_boss")
     return {"type": kind, "value": value}
 
@@ -271,7 +277,7 @@ def validate_plan(data: dict, *, lane: int = 1) -> dict:
     if steps and observer != "bridge":
         raise ValueError("Steps run with the bridge observer")
     if any(s["type"] in PEER_STEPS for s in steps) and "master_loot" not in fixtures:
-        raise ValueError("peer_roll, peer_trade and peer_say steps drive the master_loot fixture's bot; "
+        raise ValueError("peer_roll, peer_trade, peer_trade_accept and peer_say steps drive the master_loot fixture's bot; "
                          "add \"fixtures\": [\"master_loot\"]")
     if any(s["type"] in BOSS_STEPS for s in steps) and "boss_loot" not in fixtures:
         raise ValueError("boss_kill, boss_target, chest_open, quest_add and shard_kill steps drive the boss_loot fixture; "

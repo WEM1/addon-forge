@@ -146,7 +146,7 @@ func TestLootRollFixture(t *testing.T) {
 		if err := writeStateAtomic(ready, map[string]any{"status": "master_loot_ready", "item": 0, "corpse": 0, "names": []string{}}); err != nil {
 			t.Fatalf("could not publish loot readiness: %v", err)
 		}
-		serveCommands(t, bot, release, revive, boss, fight)
+		serveCommands(t, bot, release, revive, boss, fight, master)
 		return
 	}
 	creature, item := e2eharness.CreatureGroupLootFixture, e2eharness.ItemGroupLootFixture
@@ -182,13 +182,13 @@ func TestLootRollFixture(t *testing.T) {
 	if err := writeStateAtomic(ready, map[string]any{"status": "master_loot_ready", "item": item, "corpse": corpse, "names": names}); err != nil {
 		t.Fatalf("could not publish loot readiness: %v", err)
 	}
-	serveCommands(t, bot, release, revive, false, nil)
+	serveCommands(t, bot, release, revive, false, nil, master)
 }
 
 // serveCommands runs the plan's bot actions while the plan runs: steps (rolls,
 // waits, peer and boss actions) arrive as numbered command files, and each is
 // answered with its result (and what the client needs) until the release.
-func serveCommands(t *testing.T, bot *e2eharness.ScenarioBot, release string, revive func(), boss bool, fight *bossFight) {
+func serveCommands(t *testing.T, bot *e2eharness.ScenarioBot, release string, revive func(), boss bool, fight *bossFight, master uint64) {
 	commands := os.Getenv("FORGE_LOOT_COMMANDS")
 	// Boss steps spawn and kill (FR-10.19): the session's own limit (FR-16.14) ends it first.
 	deadline := time.Now().Add(240 * time.Second)
@@ -216,7 +216,7 @@ func serveCommands(t *testing.T, bot *e2eharness.ScenarioBot, release string, re
 						answer[key] = value
 					}
 				} else {
-					result = runPeerCommand(bot, data, func() { _ = writeStateAtomic(armed, map[string]any{"armed": true}) })
+					result = runPeerCommand(bot, data, master, func() { _ = writeStateAtomic(armed, map[string]any{"armed": true}) })
 				}
 				answer["result"] = result
 				t.Logf("peer command %d: %s -> %s", next, data, result)
@@ -399,7 +399,8 @@ func linkForItem(entry uint32) string {
 // reason. Failures are reported to the plan, never fatal for the fixture.
 // armed is called once the bot listens for trade statuses: the graphical client
 // must not initiate a trade before that, or BEGIN_TRADE arrives unobserved.
-func runPeerCommand(bot *e2eharness.ScenarioBot, data []byte, armed func()) string {
+// character is the plan's own character (from the party), the only one start_trade asks.
+func runPeerCommand(bot *e2eharness.ScenarioBot, data []byte, character uint64, armed func()) string {
 	var cmd peerCommand
 	if err := json.Unmarshal(data, &cmd); err != nil {
 		return "bad_command"
@@ -454,6 +455,27 @@ func runPeerCommand(bot *e2eharness.ScenarioBot, data []byte, armed func()) stri
 		// party chat only, never say, yell or a channel.
 		if err := bot.World.SendChatMessage(client.ChatMsgParty, client.LangCommon, message); err != nil {
 			return "send_failed"
+		}
+		return "ok"
+	case "start_trade":
+		// FR-10.4 peer_trade_accept ["bot"]: the bot opens the trade with the plan's character,
+		// which the 3.3.5a client begins at once (Wow.exe 0x5873e0, case 1). Never another
+		// player: the GUID is the fixture's own, from its party (SC-014).
+		if character == 0 {
+			return "no_character"
+		}
+		_ = bot.World.SendGMCommand(".gm off")
+		time.Sleep(500 * time.Millisecond)
+		statuses, cancel := watchTrade(bot.World)
+		defer cancel()
+		if err := bot.World.InitiateTrade(character); err != nil {
+			return "initiate_failed"
+		}
+		if !waitStatus(statuses, client.TradeStatusOpenWindow, 15*time.Second) {
+			if !bot.World.TradeStatusSeen() {
+				return "no_open_window:none"
+			}
+			return "no_open_window:" + client.TradeStatusName(bot.World.LastTradeStatus().Status)
 		}
 		return "ok"
 	case "accept_trade":

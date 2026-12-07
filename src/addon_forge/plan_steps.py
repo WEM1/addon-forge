@@ -146,6 +146,54 @@ def _trade_to_peer(item_id: int, peer, lua, sleep) -> str:
     return "ok" if result == "ok" else f"bot_accept:{result}"
 
 
+TRADE_ITEMS_CODE = ("local t = {} for i = 1, 6 do local l = GetTradePlayerItemLink(i) "
+                    "local id = l and string.match(l, 'item:(%d+)') if id then t[#t + 1] = id end end "
+                    "return table.concat(t, ',')")
+
+
+def _trade_from_window(value: list, peer, lua, sleep) -> tuple[str, list[int] | None]:
+    """FR-10.4 peer_trade_accept: the addon fills the trade window; this only opens it and accepts.
+
+    ``["click", frame]``: the bot listens, the client clicks the addon's registered button (which
+    opens the trade); ``["bot"]``: the bot opens the trade with the plan's character, which the
+    3.3.5a client begins at once. Then both sides accept what the addon put in, as a player who
+    checked the window would. Returns the result and the item IDs that were in the window.
+    """
+    if value[0] == "click":
+        opening = peer.send("open_trade")
+        ready = peer.wait_armed(opening, timeout=10)
+        if ready != "ok":
+            return f"bot_not_listening:{ready}", None
+        # A loot window still open from the fixture's corpse blocks a trade (session dcd15b9bda26).
+        clicked = lua("if LootFrame and LootFrame:IsShown() then CloseLoot() end "
+                      + _code({"type": "click", "value": value[1]}))
+        if clicked != "ok":
+            return f"click:{clicked}", None
+        result = peer.wait(opening, timeout=20)
+    else:
+        result = peer.wait(peer.send("start_trade"), timeout=20)
+    if result != "ok":
+        return f"bot_open:{result}:{lua(_trade_state_code(peer.name))}", None
+    for _ in range(20):
+        if lua(TRADE_OPEN_CODE) == "ok":
+            break
+        sleep(0.25)
+    else:
+        return "trade_window_not_shown", None
+    sleep(1.5)  # the addon fills the window on TRADE_SHOW; let the server's unaccepts settle
+    shown = lua(TRADE_ITEMS_CODE)
+    traded = [int(i) for i in str(shown).split(",") if i.isdigit()] if isinstance(shown, str) else []
+    if not traded:
+        lua("CancelTrade() return 'ok'")
+        return "empty_window", traded
+    accepting = peer.send("accept_trade")
+    sleep(0.5)
+    if lua("AcceptTrade() return 'ok'") != "ok":
+        return "client_accept_failed", traded
+    result = peer.wait(accepting, timeout=25)
+    return ("ok" if result == "ok" else f"bot_accept:{result}"), traded
+
+
 def _await_text_change(name: str, before: int, lua, sleep, tries: int = 20) -> str:
     """A paste is done once the client ran the box's OnTextChanged (its next frame), as it is before
     a player's next click: up to 2 s, else `no_text_changed`."""
@@ -251,9 +299,13 @@ def run_steps(steps: list[dict], pid: int, *, rpc, sleep=time.sleep, peer=None,
         elif kind in ("boss_kill", "boss_target", "chest_open", "quest_add", "shard_kill"):
             # The boss_loot fixture (FR-10.19): its bot and the graphical client together.
             result = getattr(peer, kind)(value) if peer is not None else "no_fixture_peer"
-        elif kind in ("peer_roll", "peer_trade", "peer_say"):
+        elif kind in ("peer_roll", "peer_trade", "peer_trade_accept", "peer_say"):
             if peer is None:
                 result = "no_fixture_peer"
+            elif kind == "peer_trade_accept":
+                result, traded = _trade_from_window(value, peer, lua, sleep)
+                if traded is not None:
+                    entry["traded"] = traded
             elif kind == "peer_roll":
                 result = peer.roll(*value)
             elif kind == "peer_say":
