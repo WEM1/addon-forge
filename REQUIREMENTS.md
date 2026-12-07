@@ -695,7 +695,9 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   the lock's opening spell), until the master-loot window opens. Loot is the realm's own 10-player
   normal loot. Names and IDs are fixed in the fixture; the plan names only
   the step's value. Every creature and chest the fixture spawns is removed
-  when the fixture ends. AzerothCore's Icecrown Citadel scripts attach only
+  when the fixture ends, and a `chest_open` first removes the chest the step
+  before it spawned: all chests stand on the same spot, and the client's click
+  opened the old one again (run `c559221ac8e0`, 2026-12-07; fix not run live yet). AzerothCore's Icecrown Citadel scripts attach only
   inside the instance (`GetIcecrownCitadelAI`), so the spawned bosses run plain
   AI and no script can act on them in the open world. Not covered: the
   chest's location in the instance (the open world has none) and a real

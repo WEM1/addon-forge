@@ -215,6 +215,7 @@ func unlockChest(bot *e2eharness.ScenarioBot) bool {
 type bossState struct {
 	living map[uint32]uint64
 	target string // the plan's character: quest_add gives its quests to it
+	chest  uint32 // the last chest's spawn: the next chest_spawn removes it first
 }
 
 // runBossCommand performs one boss_loot action: "ok" plus what the client needs
@@ -270,6 +271,12 @@ func runBossCommand(t *testing.T, bot *e2eharness.ScenarioBot, data []byte, stat
 		x, y, _, _ := bot.Pos()
 		cx, cy := chestSpot(x, y)
 		_ = bot.World.SendGMCommand(".gm on")
+		// Every chest stands on the same spot: the one before must go, or the client's click
+		// opens it again instead of the new one (live run c559221ac8e0).
+		if state.chest != 0 {
+			bot.DespawnGameObjectSpawn(t, state.chest)
+			state.chest = 0
+		}
 		_ = bot.World.SendGMCommand(fmt.Sprintf(".go xyz %.2f %.2f", cx, cy))
 		time.Sleep(1500 * time.Millisecond)
 		spawned := bot.SpawnGameObject(t, ids[0])
@@ -278,6 +285,7 @@ func runBossCommand(t *testing.T, bot *e2eharness.ScenarioBot, data []byte, stat
 		if spawned == 0 {
 			return "chest_not_spawned", nil
 		}
+		state.chest = spawned
 		// Every boss chest is spawned not selectable (FR-10.19); Forge's server script clears that.
 		if !unlockChest(bot) {
 			return "chest_locked", nil
