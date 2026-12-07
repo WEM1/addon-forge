@@ -1285,6 +1285,29 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   and the website branch, and whether the tag exists already (as of the last
   fetch). It MUST NOT start a client or write to either repository.
   *IMPLEMENTED: `test_release.py::test_preview_changes_nothing_and_starts_no_client`, `::test_cli_previews_a_release`*
+- **FR-15.7** `forge release <Addon> --only-new-since REF` MUST run only the
+  plans with a check that covers (FR-14.2) a requirement of the addon that is
+  new or changed since `REF`, a commit of the `wow-addons` checkout: a
+  requirement whose block in the requirements file (from its `###` heading to
+  the next heading) differs from that file at `REF`, or that the file at `REF`
+  lacks; when the file is missing at `REF`, every requirement counts as new.
+  Plans without `covers` never run in this mode. Without the option every plan
+  runs (FR-15.2). The preview and the result MUST name `REF` (as a full
+  commit), the new or changed requirements, the plans that run and the plans
+  left out, and the tag message MUST say that only those plans ran and name
+  the ones left out. When no plan covers a new or changed requirement, the
+  release MUST refuse; an unknown `REF` is an error. Everything else of
+  FR-15.1 to FR-15.6 holds as before (one commit, every selected plan live
+  on exactly its files, nothing pushed).
+  *IMPLEMENTED (offline): `release.new_requirements`, `release._scope_note`,
+  `forge release --only-new-since`; `test_release.py::test_only_new_runs_the_plans_covering_new_or_changed_requirements`,
+  `::test_without_the_file_at_ref_every_covered_requirement_counts_as_new`,
+  `::test_only_new_refuses_when_nothing_new_is_covered_and_rejects_unknown_refs`,
+  `::test_cli_passes_only_new_since`. Decided 2026-12-07 by the owner ("sollte beides möglich sein. je nachdem
+  was man in dem moment für angebracht hält"), after the RaidLedger 2.12.0
+  release failed on old plans unrelated to the new features
+  (`raid-feedback-2026-11-17`, `walkthrough`). Risk: a regression in an old
+  feature that a change causes goes unseen when its plan is left out.*
 
 ### 16. Browser backend (`automation_backend = "browser"`)
 

@@ -185,7 +185,53 @@ def _summary(outcome: dict) -> dict:
     return summary
 
 
-def release(cfg: Config, addon: Path, *, approve: bool = False, session=None, sync=None) -> dict:
+def _blocks(text: str) -> dict[str, str]:
+    """Each requirement's block: its ### heading up to the next heading (FR-15.7)."""
+    from .requirements import HEADING
+    blocks, current = {}, None
+    for line in text.replace("\r\n", "\n").splitlines():
+        heading = HEADING.match(line)
+        if heading:
+            current = heading.group(1)
+            blocks[current] = ""
+        elif line.startswith("#"):
+            current = None
+        if current:
+            blocks[current] += line.rstrip() + "\n"
+    return blocks
+
+
+def new_requirements(addons_repo: Path, addon: Path, since: str) -> tuple[str, list[str]]:
+    """The full commit of `since`, and the addon's requirements new or changed in HEAD since then:
+    a block that differs or that the file at `since` lacks; without the file there, all (FR-15.7)."""
+    from .requirements import file_of
+    resolved = _git(addons_repo, "rev-parse", "-q", "--verify", f"{since}^{{commit}}", check=False)
+    if resolved.returncode != 0:
+        raise ValueError(f"{since} is not a commit of {addons_repo}")
+    commit = resolved.stdout.strip()
+    path = file_of(addon).resolve()
+    if not path.is_relative_to(addons_repo):
+        raise ValueError(f"{addon.name} has no requirements file in {addons_repo}")
+    rel = path.relative_to(addons_repo).as_posix()
+    now = _git(addons_repo, "show", f"HEAD:{rel}", check=False)
+    if now.returncode != 0:
+        raise ValueError(f"{rel} is not committed; --only-new-since needs the addon's requirements file")
+    then = _git(addons_repo, "show", f"{commit}:{rel}", check=False)
+    before = _blocks(then.stdout) if then.returncode == 0 else {}
+    return commit, sorted(i for i, block in _blocks(now.stdout).items() if before.get(i) != block)
+
+
+def _scope_note(only_new: dict | None) -> str:
+    """The tag message says when only part of the plans ran (FR-15.7)."""
+    if not only_new:
+        return ""
+    left = "\n".join(f"- {plan}" for plan in only_new["left_out"]) or "- none"
+    return (f"\nOnly the plans covering requirements new or changed since {only_new['since'][:12]} ran "
+            f"({', '.join(only_new['requirements'])}). Not run:\n{left}\n")
+
+
+def release(cfg: Config, addon: Path, *, approve: bool = False, session=None, sync=None,
+            only_new_since: str | None = None) -> dict:
     """Preview (default) or run a release of `addon`; see the module docstring."""
     addon = addon.resolve()
     name = addon.name
@@ -204,10 +250,25 @@ def release(cfg: Config, addon: Path, *, approve: bool = False, session=None, sy
     plans = addon_plans(addon)
     if not plans:
         raise ValueError(f"{name} has no acceptance plans beside its folder or in forge/")
+    only_new = None
+    if only_new_since is not None:
+        # FR-15.7: only the plans that cover a requirement new or changed since the given commit.
+        from .requirements import plan_covers
+        commit, changed = new_requirements(addons_repo, addon, only_new_since)
+        covers = plan_covers(addon)
+        chosen = [p for p in plans if covers.get(p.name, set()) & set(changed)]
+        only_new = {"since": commit, "requirements": changed,
+                    "left_out": [p.name for p in plans if p not in chosen]}
+        plans = chosen
     website_repo = cfg.release_website_repo
     tag = f"{name}-{version}"
     in_repo = [f"{addon.relative_to(addons_repo).as_posix()}/{rel}" for rel in files]
     result = {"addon": name, "version": version, "plans": [p.name for p in plans], "files": files, "tag": tag}
+    if only_new is not None:
+        result["only_new"] = only_new
+        if not plans:
+            return {"status": "refused", **result,
+                    "error": f"no plan covers a requirement new or changed since {only_new['since'][:12]}"}
     if website_repo:
         result["branches"] = {"raid-website": f"addons/{name}-{version}"}
     if not approve:
@@ -271,7 +332,7 @@ def release(cfg: Config, addon: Path, *, approve: bool = False, session=None, sy
     try:
         _git(addons_repo, "tag", "-a", tag, "-m",
              f"{name} {version}\n\nReleased with forge release after every live plan passed on this commit:\n"
-             f"{runs}\n", head)
+             f"{runs}\n{_scope_note(only_new)}", head)
         result["commit"] = head
         if website_repo:
             with _Worktree(website_repo, branch) as site, tempfile.TemporaryDirectory(prefix="forge-sync-") as tmp:
