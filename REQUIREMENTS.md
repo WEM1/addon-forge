@@ -1358,8 +1358,9 @@ harder (ARCHITECTURE.md DR-10).
   `src/gateway/WtfFolder.ts`; `tests/addons.test.ts`. `/reload` live 2026-12-01 (wotlk-client `1684585`,
   manual check): `ReloadUI()` wrote the add-on's in-memory value, kept the
   character in the world, and the new interface read it back. Since 2026-12-08
-  a Forge session no longer logs out at its end (FR-16.23); the client still
-  writes on logout when a plan's own step logs out*
+  a Forge session no longer logs out at its end (FR-16.23), so only `/reload`
+  writes them during Forge runs (FR-16.19); the client's logout write stays as
+  built*
 - **FR-16.4** With `automation_backend = "browser"`, `agent session` MUST
   start the gateway and the web server bound to `127.0.0.1` only, start a
   headless Chromium with its own fresh profile, log in the plan's test
