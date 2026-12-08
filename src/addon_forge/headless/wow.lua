@@ -1438,6 +1438,10 @@ local function api(env)
     E.GetSubZoneText = function() return "" end
     E.GetMinimapZoneText = function() return W.zone end
     E.IsInInstance = function() return nil, "none" end
+    -- GetInstanceInfo (Wow.exe 0x51a8c0) in the open world, where the emulated player always is:
+    -- no name, "none", difficulty 0, "", 0 players, 0, nil (wotlk-client WorldApi.ts). A spec that
+    -- puts the player in an instance stubs it (FR-10.23).
+    E.GetInstanceInfo = function() return nil, "none", 0, "", 0, 0, nil end
     -- Guild (client Script_GetNumGuildMembers, Script_GetGuildRosterInfo):
     -- forge.guild{...} fills the roster; GuildRoster() asks the server, which
     -- answers with GUILD_ROSTER_UPDATE on the next frame.

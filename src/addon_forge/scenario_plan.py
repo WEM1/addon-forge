@@ -25,8 +25,10 @@ ALLOWED_SUITE = {"smoke", "peer"}
 # boss_target and chest_open steps bring Icecrown Citadel's loot (FR-10.19).
 # boss_fight extends master_loot: Forge's own boss fights the character in three
 # phases; the plan's forge_boss steps change the phase and kill it (FR-10.8).
-FIXTURES = {"master_loot", "raid_lead", "boe_loot", "boss_loot", "boss_fight", "party"}
-EXTENDS_MASTER_LOOT = ("raid_lead", "boe_loot", "boss_loot", "boss_fight")
+# icc25_instance extends master_loot: a real Icecrown Citadel 25-player instance; the plan's
+# instance_boss_kill step kills its boss there, which saves the character to it (FR-10.23).
+FIXTURES = {"master_loot", "raid_lead", "boe_loot", "boss_loot", "boss_fight", "icc25_instance", "party"}
+EXTENDS_MASTER_LOOT = ("raid_lead", "boe_loot", "boss_loot", "boss_fight", "icc25_instance")
 
 # type -> exact key set (besides "type")
 CHECK_KEYS = {
@@ -74,6 +76,8 @@ BOSS_STEPS = {
 }
 # The boss_fight fixture's step (FR-10.8), in the only order a fight can take.
 FIGHT_STEPS = {"forge_boss": ("phase_2", "phase_3", "kill")}
+# The icc25_instance fixture's step (FR-10.23): a boss of the instance, killed by the bot.
+INSTANCE_STEPS = {"instance_boss_kill": ("lord_marrowgar",)}
 # peer_say text is spoken by a GM bot (SC-014, T-026): it starts with a letter,
 # so it is never a GM (. !) or slash command, and holds no '|' escape.
 SAY_TEXT = re.compile(r"[A-Za-z][A-Za-z0-9 ,.:!?'-]{0,59}\Z")
@@ -131,6 +135,9 @@ def _step(item: dict) -> dict:
             raise ValueError('wait_until step value must be ["frame", "RegisteredFrame", "text", seconds] '
                              'or ["chat", "text", seconds], with seconds in (0, 60]')
         _text(value[-2], "wait_until text")
+    elif kind in INSTANCE_STEPS:
+        if value not in INSTANCE_STEPS[kind]:
+            raise ValueError(f"{kind} step value must be one of {', '.join(INSTANCE_STEPS[kind])}")
     elif kind in FIGHT_STEPS:
         if value not in FIGHT_STEPS[kind]:
             raise ValueError(f"{kind} step value must be one of {', '.join(FIGHT_STEPS[kind])}")
@@ -143,7 +150,7 @@ def _step(item: dict) -> dict:
     else:
         raise ValueError(f"Unsupported step {kind!r}; use slash, roll, wait, wait_until, click, hardware_click, paste, "
                          "screenshot, peer_roll, peer_trade, peer_trade_accept, peer_say, boss_kill, boss_target, chest_open, quest_add, "
-                         "shard_kill or forge_boss")
+                         "shard_kill, forge_boss or instance_boss_kill")
     return {"type": kind, "value": value}
 
 
@@ -266,7 +273,8 @@ def validate_plan(data: dict, *, lane: int = 1) -> dict:
         item, client = _split_client(raw, member, "Step")
         step = _step(item)
         if client == "member":
-            if step["type"] in PEER_STEPS or step["type"] in BOSS_STEPS or step["type"] in FIGHT_STEPS:
+            if (step["type"] in PEER_STEPS or step["type"] in BOSS_STEPS or step["type"] in FIGHT_STEPS
+                    or step["type"] in INSTANCE_STEPS):
                 raise ValueError(f"{step['type']} acts for the main client only")
             step["client"] = "member"
         parsed.append(step)
@@ -292,6 +300,11 @@ def validate_plan(data: dict, *, lane: int = 1) -> dict:
         raise ValueError("forge_boss steps go forward only: phase_2, phase_3, kill, each at most once")
     if "boss_fight" in fixtures and ("boss_loot" in fixtures or "boe_loot" in fixtures):
         raise ValueError("boss_fight brings its own boss; use it without boss_loot and boe_loot")
+    if any(s["type"] in INSTANCE_STEPS for s in steps) and "icc25_instance" not in fixtures:
+        raise ValueError("instance_boss_kill steps drive the icc25_instance fixture; "
+                         "add \"fixtures\": [\"master_loot\", \"icc25_instance\"]")
+    if "icc25_instance" in fixtures and ({"boe_loot", "boss_loot", "boss_fight"} & set(fixtures) or member):
+        raise ValueError("icc25_instance runs with master_loot alone (no boe_loot, boss_loot, boss_fight or member)")
     companions = data.get("companions", [])
     if (not isinstance(companions, list) or len(companions) > MAX_COMPANIONS
             or len(set(companions)) != len(companions)

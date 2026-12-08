@@ -142,11 +142,17 @@ func TestLootRollFixture(t *testing.T) {
 		t.Cleanup(revive) // the boss may have hit the character, also when the plan fails
 		fight = startBossFight(t, bot, target)
 	}
-	if boss || fight != nil {
+	// The icc25_instance fixture (FR-10.23): a real Icecrown Citadel 25-player
+	// instance; the plan's instance_boss_kill step kills its boss there.
+	icc := os.Getenv("FORGE_ICC25") == "1"
+	if icc {
+		enterIcc25(t, bot, target, master, revive)
+	}
+	if boss || fight != nil || icc {
 		if err := writeStateAtomic(ready, map[string]any{"status": "master_loot_ready", "item": 0, "corpse": 0, "names": []string{}}); err != nil {
 			t.Fatalf("could not publish loot readiness: %v", err)
 		}
-		serveCommands(t, bot, release, revive, boss, fight, master)
+		serveCommands(t, bot, release, revive, boss, fight, icc, master)
 		return
 	}
 	creature, item := e2eharness.CreatureGroupLootFixture, e2eharness.ItemGroupLootFixture
@@ -182,17 +188,17 @@ func TestLootRollFixture(t *testing.T) {
 	if err := writeStateAtomic(ready, map[string]any{"status": "master_loot_ready", "item": item, "corpse": corpse, "names": names}); err != nil {
 		t.Fatalf("could not publish loot readiness: %v", err)
 	}
-	serveCommands(t, bot, release, revive, false, nil, master)
+	serveCommands(t, bot, release, revive, false, nil, false, master)
 }
 
 // serveCommands runs the plan's bot actions while the plan runs: steps (rolls,
 // waits, peer and boss actions) arrive as numbered command files, and each is
 // answered with its result (and what the client needs) until the release.
-func serveCommands(t *testing.T, bot *e2eharness.ScenarioBot, release string, revive func(), boss bool, fight *bossFight, master uint64) {
+func serveCommands(t *testing.T, bot *e2eharness.ScenarioBot, release string, revive func(), boss bool, fight *bossFight, icc bool, master uint64) {
 	commands := os.Getenv("FORGE_LOOT_COMMANDS")
 	// Boss steps spawn and kill (FR-10.19): the session's own limit (FR-16.14) ends it first.
 	deadline := time.Now().Add(240 * time.Second)
-	if boss || fight != nil {
+	if boss || fight != nil || icc {
 		deadline = time.Now().Add(560 * time.Second)
 	}
 	state := &bossState{living: map[uint32]uint64{}, target: os.Getenv("FORGE_TARGET_CHARACTER")}
@@ -207,7 +213,9 @@ func serveCommands(t *testing.T, bot *e2eharness.ScenarioBot, release string, re
 				armed := filepath.Join(commands, fmt.Sprintf("cmd-%03d.armed", next))
 				answer := map[string]any{}
 				var result string
-				if fight != nil && isBossFightAction(data) {
+				if icc && isInstanceAction(data) {
+					result = runInstanceCommand(t, bot, data, revive)
+				} else if fight != nil && isBossFightAction(data) {
 					result = runBossFightCommand(t, bot, data, fight, revive)
 				} else if boss && isBossAction(data) {
 					var extra map[string]any

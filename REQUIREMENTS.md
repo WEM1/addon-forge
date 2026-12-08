@@ -319,7 +319,9 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `boss_kill`, `boss_target` and `chest_open`, each naming one of FR-10.19's
   fixed bosses or chests (added 2026-12-01), and with the `boss_fight` fixture
   `forge_boss` (`phase_2`, `phase_3`, `kill`; forward only, each at most once;
-  FR-10.8, added 2026-12-02: `test_agent_workflow.py::test_forge_boss_steps_are_validated`).
+  FR-10.8, added 2026-12-02: `test_agent_workflow.py::test_forge_boss_steps_are_validated`), and
+  with the `icc25_instance` fixture `instance_boss_kill` (`lord_marrowgar`;
+  FR-10.23, added 2026-12-08: `test_icc25_instance.py`).
   *IMPLEMENTED (`peer_say` live: session `d26c83592992`, bridge run `4b80e79fb9ad`, 2026-10-26):
   `test_scenario_plan.py::test_a_plan_may_have_up_to_30_steps_and_no_more`
   (raised from 20 by the owner on 2026-12-02: setting the 3 s roll timer
@@ -330,11 +332,13 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `::test_companions_and_paste_steps_are_validated`,
   `::test_hardware_click_steps_are_validated`*
 - **FR-5.4** The system MUST support the fixtures `master_loot`, `raid_lead`,
-  `boe_loot`, `boss_loot` and `boss_fight`. `raid_lead`, `boe_loot`,
+  `boe_loot`, `boss_loot`, `boss_fight` and `icc25_instance`. `raid_lead`, `boe_loot`,
   `boss_loot` and `boss_fight` MUST require `master_loot`; `boss_loot` MUST NOT
   be combined with `boe_loot`, `boss_fight` with neither of them, and
   `boss_kill`, `boss_target` and `chest_open` MUST require `boss_loot`, and
-  `forge_boss` MUST require `boss_fight`.
+  `forge_boss` MUST require `boss_fight`. `icc25_instance` MUST require
+  `master_loot` alone (no other loot fixture, no `member`), and
+  `instance_boss_kill` MUST require it (FR-10.23, added 2026-12-08).
   Fixtures and steps MUST require the bridge observer, and fixtures MUST
   require `peers` = 0, except the `party` fixture (FR-10.11), which MUST have
   `peers` 1-4, MUST stand alone (no other fixture, no `member`). `peer_roll`, `peer_trade`, `peer_trade_accept` and `peer_say` MUST require
@@ -1005,7 +1009,11 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   (with `master_loot`; not with `boe_loot`, `boss_loot` or `boss_fight`)
   turns the bot's party into a raid, sets the 25-player normal raid
   difficulty as its leader, and brings the bot and the character into the
-  instance (map 631) at a fixed spot. A step `instance_boss_kill`
+  instance (map 631) at a fixed spot: the bot with `.go xyz`, the character
+  with `.tele name <character> ICCInstance` (game_tele 1952), because
+  `.summon` into an instance needs a permission the bot lacks (live run
+  `d8f0d63dc6db`). The character is raised to level 80 (ICC's
+  `dungeon_access_template`) and gets its own level back at the end. A step `instance_boss_kill`
   (`lord_marrowgar`, Lord Marrowgar 36612, the instance's first boss) makes
   the bot kill the boss with `.damage`: a kill by a player of a creature
   with `CREATURE_FLAG_EXTRA_INSTANCE_BIND` binds every player in the instance
@@ -1020,10 +1028,24 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   Heroic difficulty and other bosses are `TO BE DECIDED` after the first live
   run. Issue #183, from robinschweitz/wow-addons#33; decided by the owner on
   2026-12-08 ("Ja, Fixture bauen"). (FR-10.22 is taken by #165.)
-  *NOT IMPLEMENTED. ASSUMPTION until a live run: a two-member raid of the bot
-  and the character may enter the instance by GM teleport at 25-player
-  difficulty, and wotlk-client follows the transfer and answers
-  `RequestRaidInfo` (wotlk-client `src/world/Instances.ts`)*
+  *IMPLEMENTED (live 2026-12-08, wotlk-client `3c9ab6b`:
+  `examples/forge-icc25-instance-scenario.json` with the observer addon
+  `examples/ForgeInstanceWatch` passed 10/10 twice in a row (one check, the deDE
+  text of `INSTANCE_SAVED`, was a diagnostic and removed afterwards), runs
+  `ee9016d1db3f` and `965068efd64d`: the client was in "Eiskronenzitadelle
+  (25 Spieler)", `GetInstanceInfo` gave raid, difficulty 2 and 25 players, the
+  bot's kill showed `INSTANCE_SAVED` and `GetSavedInstanceInfo` listed the
+  lock at difficulty 2; the second run got a new `INSTANCE_SAVED`, so the
+  first run's unbind had worked, and the log shows the level put back. The
+  instance's difficulty reaches addons only after `PLAYER_ENTERING_WORLD`
+  (run `bd9f8e684264` read 1 and 10 players there): read it again on
+  `UPDATE_INSTANCE_INFO` or `PLAYER_DIFFICULTY_CHANGED`, as the minimap does.
+  wotlk-client raises `SMSG_CALENDAR_RAID_LOCKOUT_ADDED is not handled` at the
+  bind (a client error, not the addon's). Offline:
+  `agent_scenarios/icc25_instance_test.go`,
+  `icc25_check_test.go::TestIcc25InstanceSendsOnlyFixedCommands`,
+  `tests/test_icc25_instance.py` (6 tests), and the emulator's open-world
+  `GetInstanceInfo` (`tests/emulation/ClientFidelity/tests/world.spec.lua`)*
 
 ### 11. Local realm and test client setup
 

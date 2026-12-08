@@ -27,8 +27,8 @@ from .validate import check_addon, is_valid
 # Steps and fixtures the browser backend performs; peers only as the party fixture's bots (FR-10.11),
 # and not the SDK observer.
 STEPS = {"slash", "roll", "wait", "wait_until", "click", "hardware_click", "paste", "screenshot", "peer_roll", "peer_trade", "peer_trade_accept", "peer_say",
-         "boss_kill", "boss_target", "chest_open", "quest_add", "shard_kill", "forge_boss"}
-FIXTURES = {"master_loot", "raid_lead", "boe_loot", "boss_loot", "boss_fight", "party"}
+         "boss_kill", "boss_target", "chest_open", "quest_add", "shard_kill", "forge_boss", "instance_boss_kill"}
+FIXTURES = {"master_loot", "raid_lead", "boe_loot", "boss_loot", "boss_fight", "icc25_instance", "party"}
 PAGES = {"main": "1", "member": "2"}
 
 
@@ -140,6 +140,9 @@ SESSION_BASE_SECONDS = 240
 MARROWGAR_SECONDS = 600
 BOSS_STEP_SECONDS = 45   # TO BE DECIDED after one measured browser run of a lord_marrowgar plan
 FIGHT_START_SECONDS, FIGHT_STEP_SECONDS = 60, 30   # boss_fight (FR-10.8): ASSUMPTION until measured live
+# icc25_instance (FR-10.23): entering the instance, and leaving and unbinding at the end; each
+# instance_boss_kill step. ASSUMPTION until measured live.
+INSTANCE_START_SECONDS, INSTANCE_STEP_SECONDS = 120, 60
 
 
 def session_limit(plan: dict) -> float:
@@ -152,7 +155,9 @@ def session_limit(plan: dict) -> float:
     boss += sum(BOSS_STEP_SECONDS * SHARD_KILLS for s in steps if s["type"] == "shard_kill")
     fight = (FIGHT_START_SECONDS if "boss_fight" in plan.get("fixtures", []) else 0) + sum(
         FIGHT_STEP_SECONDS for s in steps if s["type"] == "forge_boss")
-    return SESSION_BASE_SECONDS + sum(s["value"] for s in steps if s["type"] == "wait") + boss + fight
+    instance = (INSTANCE_START_SECONDS if "icc25_instance" in plan.get("fixtures", []) else 0) + sum(
+        INSTANCE_STEP_SECONDS for s in steps if s["type"] == "instance_boss_kill")
+    return SESSION_BASE_SECONDS + sum(s["value"] for s in steps if s["type"] == "wait") + boss + fight + instance
 
 
 class _Watchdog:
@@ -546,6 +551,7 @@ def _run(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...]
                     cfg, character=plan["character"], output=own, member=plan.get("member"), lane=lane,
                     lead="raid_lead" in plan["fixtures"], boe="boe_loot" in plan["fixtures"],
                     boss="boss_loot" in plan["fixtures"], fight="boss_fight" in plan["fixtures"],
+                    instance="icc25_instance" in plan["fixtures"],
                     client=fixture_client))
             except RuntimeError as exc:
                 return {"status": "infrastructure_error", "stage": "fixture", "error": f"master_loot fixture failed: {exc}",
