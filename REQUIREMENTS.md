@@ -1395,7 +1395,10 @@ harder (ARCHITECTURE.md DR-10).
   logged out and RaidLedger's file holds the scale it set): `src/world/SavedVariables.ts`,
   `src/gateway/WtfFolder.ts`; `tests/addons.test.ts`. `/reload` live 2026-12-01 (wotlk-client `1684585`,
   manual check): `ReloadUI()` wrote the add-on's in-memory value, kept the
-  character in the world, and the new interface read it back*
+  character in the world, and the new interface read it back. Since 2026-12-08
+  a Forge session no longer logs out at its end (FR-16.23), so only `/reload`
+  writes them during Forge runs (FR-16.19); the client's logout write stays as
+  built*
 - **FR-16.4** With `automation_backend = "browser"`, `agent session` MUST
   start the gateway and the web server bound to `127.0.0.1` only, start a
   headless Chromium with its own fresh profile, log in the plan's test
@@ -1659,6 +1662,27 @@ harder (ARCHITECTURE.md DR-10).
   `::test_the_cli_creates_lanes_and_prints_the_config_line`. Decided 2026-12-02 by the owner ("leg den zweiten
   Test-Account an ... so, dass jeder Test als eigener User laufen
   könnte")*
+- **FR-16.23** After the last plan of a session or batch has been judged and
+  its evidence taken, the session MUST end its clients without `Logout()` and
+  without waiting for the client's 20 s logout timer: it closes the browser
+  client's processes (FR-16.9), which drops the realm connections. The next
+  session logs the same accounts in over the old session. A login the realm
+  refuses MUST end that session as `infrastructure_error` naming the client's
+  login message (for example `LOGIN_ALREADYONLINE`), never `passed`. Nothing
+  later reads the SavedVariables a logout would write: each session has its
+  own WTF folder (FR-16.3, FR-16.5).
+  *IMPLEMENTED (live 2026-12-08, wotlk-client `3c9ab6b`, with PR #165's loot
+  bosses merged locally: `RaidWishlist-two-player` and right after it, with the
+  same accounts, `RaidWishlist-raider-beute` passed, runs `b0cfb1ba95fa`
+  (19/19) and `14d06a554011` (7/7); the second logged in over the first in
+  8.0 s, and `logout` took 1.2 and 1.1 s instead of 21.8 and 21.1 s (runs
+  `071cf616dc55`, `fc2373aa0406`); the second plan's total fell from 52.9 to
+  32.1 s): `browser_session._live`, `BrowserClient._login_message`;
+  `test_browser_backend.py::test_a_full_run_judges_the_bridge_report_and_ends_without_logout`,
+  `::test_a_refused_login_names_the_clients_message`,
+  `test_browser_batch.py::test_plans_with_the_same_login_share_one_client_and_reload_between_them`.
+  A refused login is checked offline only. Issue #166, decided 2026-12-08 by
+  the owner ("it should work to just log over the active session")*
 
 
 ### 17. Easy start (`forge`, `forge test`)

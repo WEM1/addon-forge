@@ -186,7 +186,8 @@ def test_use_object_clicks_the_chest_only_where_the_interface_does_not_cover_it(
         client.use_object("201873; .gm on")
 
 
-def test_a_full_run_judges_the_bridge_report_and_logs_out(tmp_path):
+def test_a_full_run_judges_the_bridge_report_and_ends_without_logout(tmp_path):
+    """FR-16.23: the clients end by closing their processes, not by Logout() and its 20 s timer."""
     cfg, plan = _plan(tmp_path, steps=[{"type": "screenshot", "value": "start"}])
     FakeClient.instances.clear()
     result = run_browser_session(cfg, plan, approve=True, client_factory=_factory(),
@@ -194,13 +195,43 @@ def test_a_full_run_judges_the_bridge_report_and_logs_out(tmp_path):
     client = FakeClient.instances[0]
     assert result["status"] == "passed", result
     assert result["backend"] == "browser" and result["client_commit"] == "c0ffee"
-    assert client.entered == [("1", "Forgechar")] and client.logged_out == ["1"] and client.closed
+    assert client.entered == [("1", "Forgechar")] and client.logged_out == [] and client.closed
+    assert not any("Logout" in str(sent) for sent in client.sent)
     assert (client.addons_dir / "ForgeExample").is_dir() and (client.addons_dir / "ForgeTestBridge").is_dir()
     assert not (client.addons_dir / "ForgeExample" / "tests").exists()
     # The client gets the realm, the files of the marked copy and the vault logins, never a password in a file.
     assert client.kwargs["logins"] == {"1": CREDS["main"]}
     assert "secret-main" not in (tmp_path / ".forge-runs" / f"{result['run_id']}.json").read_text()
     assert result["screenshots"]
+
+
+def test_a_refused_login_names_the_clients_message(tmp_path):
+    """FR-16.23 AC-04: when the realm refuses the login (for example the account is still online), the
+    error names what the client showed, so the session ends as infrastructure_error, never passed."""
+    from addon_forge.browser_client import BrowserClient
+    client = BrowserClient(client_dir=tmp_path, client_files=tmp_path, run_dir=tmp_path, realm=(1, 2), logins={})
+    client.wait_lua = lambda condition, page="1", timeout=60: False
+    client.lua = lambda code, page="1": ("Dieser Account ist bereits angemeldet." if "GlueDialog" in code else None)
+    with pytest.raises(BrowserError, match="bereits angemeldet"):
+        client.enter_world("Forgechar", timeout=0.01)
+    client.lua = lambda code, page="1": None    # no dialog: the old message stays
+    with pytest.raises(BrowserError, match="reached neither character select nor the world"):
+        client.enter_world("Forgechar", timeout=0.01)
+
+    def broken(code, page="1"):
+        raise BrowserError("no Lua state")
+    client.lua = broken
+    with pytest.raises(BrowserError, match="reached neither character select nor the world"):
+        client.enter_world("Forgechar", timeout=0.01)
+    cfg, plan = _plan(tmp_path / "s")
+
+    class Refused(FakeClient):
+        def enter_world(self, character, *, page="1"):
+            raise BrowserError("Page 1 reached neither character select nor the world: login refused: "
+                               "Dieser Account ist bereits angemeldet.")
+    result = run_browser_session(cfg, plan, approve=True, client_factory=lambda **kw: Refused(**kw),
+                                 credentials=CREDS.get, checkout=lambda _: "c0ffee")
+    assert result["status"] == "infrastructure_error" and "bereits angemeldet" in result["error"]
 
 
 def test_a_missing_client_api_is_an_infrastructure_error(tmp_path):

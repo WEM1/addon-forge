@@ -479,9 +479,9 @@ def _live(cfg: Config, batch: list[dict], *, client_factory, time_limit: float |
                 results[n].update(_run(client, cfg, plan, prepared["owners"], run_ids[n], evidence[n], pages,
                                        BRIDGE_VERSION, mark=mark, lane=lane, since=since, say=say))
                 say(results[n].get("status", "?"))
+            # FR-16.23: no Logout() and its 20 s timer. Leaving the `with client` closes the processes,
+            # which drops the realm connections; the next session logs in over the old one.
             mark("logout")
-            for page in pages.values():
-                client.logout(page=page)
     except BrowserError as exc:
         results[current].update(status="infrastructure_error", error=str(exc))
         for later in results[current + 1:]:
