@@ -17,6 +17,9 @@ import (
 // CREATURE_FLAG_EXTRA_INSTANCE_BIND -> InstanceMap::PermBindAllPlayers). Every
 // map, spot, creature and command is fixed here (SC-014).
 
+// testLevel: the test characters' level; raid_lead and icc25_instance set it.
+const testLevel = 80
+
 const (
 	iccMap = 631
 	// iccLevel: ICC's dungeon_access_template asks level 80 of every non-GM.
@@ -41,13 +44,14 @@ var iccBosses = map[string]iccBoss{
 	"lord_marrowgar": {36612, -401.37, 2211.14, 42.08},
 }
 
-// iccLevelCommands: the GM commands that raise the character to ICC's level and
-// put its own level back afterwards; none when it is already there.
-func iccLevelCommands(character string, level int) (up, down string) {
-	if !safeName.MatchString(character) || level <= 0 || level >= iccLevel {
-		return "", ""
+// raiseLevelCommand: the GM command that raises a character to `min`; none when
+// it is there already. The character stays there (owner decision 2026-12-08: a
+// level-80 test character is more realistic and harms no other plan).
+func raiseLevelCommand(character string, level, min int) string {
+	if !safeName.MatchString(character) || level <= 0 || level >= min {
+		return ""
 	}
-	return fmt.Sprintf(".character level %s %d", character, iccLevel), fmt.Sprintf(".character level %s %d", character, level)
+	return fmt.Sprintf(".character level %s %d", character, min)
 }
 
 // iccEnterCommand teleports the character to the instance's entrance (game_tele
@@ -103,12 +107,11 @@ func enterIcc25(t *testing.T, bot *e2eharness.ScenarioBot, target string, master
 	if err != nil {
 		t.Fatalf("read the character's level: %v", err)
 	}
-	if up, down := iccLevelCommands(target, level); up != "" {
+	if up := raiseLevelCommand(target, level, iccLevel); up != "" {
 		bot.GM(t, up)
-		t.Cleanup(func() { bot.GM(t, down) })
 		t.Logf("icc25: %s raised from level %d to %d", target, level, iccLevel)
 	}
-	// Leave the instance first, then unbind (runs before the level is put back).
+	// Leave the instance first, then unbind.
 	t.Cleanup(func() {
 		bot.Teleport(t, homeX, homeY, homeZ, homeMap)
 		bot.GM(t, ".summon "+target)

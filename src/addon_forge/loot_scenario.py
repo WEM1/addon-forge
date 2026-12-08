@@ -445,7 +445,7 @@ BOE_LIMITATIONS = ["The Rake's stock world-loot reference may add a random grey 
 INSTANCE_PLAN_CHANGES = [
     "Kills no creature at the start (icc25_instance): turns the bot's party into a raid at the 25-player "
     "normal difficulty and brings the bot and the character into Icecrown Citadel (map 631)",
-    "Raises the character to level 80 (Icecrown Citadel's entry level) and puts its own level back at the end",
+    "Raises the character to level 80 (Icecrown Citadel's entry level); it stays at 80",
     "The plan's instance_boss_kill step: the bot kills Lord Marrowgar (36612) in the instance, which saves "
     "the bot and the character to it",
     "At the end, also on failure: brings both back to the open world, then removes their Icecrown Citadel "

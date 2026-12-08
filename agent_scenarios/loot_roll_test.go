@@ -122,10 +122,11 @@ func TestLootRollFixture(t *testing.T) {
 	// The raid_lead fixture: the graphical character leads the party, so it
 	// can invite, convert to a raid and sort groups like a real raid lead.
 	if os.Getenv("FORGE_LEAD_TO_TARGET") == "1" {
-		// Characters below level 10 cannot form a raid.
-		bot.GM(t, ".character level "+target+" 10")
+		// Characters below level 10 cannot form a raid. The test characters' level is
+		// 80, as icc25_instance needs (owner decision 2026-12-08: more realistic).
+		bot.GM(t, fmt.Sprintf(".character level %s %d", target, testLevel))
 		if member := os.Getenv("FORGE_MEMBER_CHARACTER"); member != "" {
-			bot.GM(t, ".character level "+member+" 10")
+			bot.GM(t, fmt.Sprintf(".character level %s %d", member, testLevel))
 		}
 		if err := bot.World.GroupSetLeader(master); err != nil {
 			t.Fatalf("hand party leadership: %v", err)
@@ -749,7 +750,6 @@ func sweepBags(t *testing.T, bot *e2eharness.ScenarioBot, characters []uint64) {
 	}
 	_ = bot.World.SetTarget(0)
 }
-
 
 // The Northshire start, where every fixture bot logs in; lane 1 keeps it.
 const laneStartX, laneStartY = -8949.95, -132.49

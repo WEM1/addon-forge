@@ -1013,7 +1013,9 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   with `.tele name <character> ICCInstance` (game_tele 1952), because
   `.summon` into an instance needs a permission the bot lacks (live run
   `d8f0d63dc6db`). The character is raised to level 80 (ICC's
-  `dungeon_access_template`) and gets its own level back at the end. A step `instance_boss_kill`
+  `dungeon_access_template`) and stays at 80 (owner decision 2026-12-08: more
+  realistic: 80 is the test characters' level now, and `raid_lead` sets 80
+  instead of 10). A step `instance_boss_kill`
   (`lord_marrowgar`, Lord Marrowgar 36612, the instance's first boss) makes
   the bot kill the boss with `.damage`: a kill by a player of a creature
   with `CREATURE_FLAG_EXTRA_INSTANCE_BIND` binds every player in the instance
@@ -1036,7 +1038,7 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   (25 Spieler)", `GetInstanceInfo` gave raid, difficulty 2 and 25 players, the
   bot's kill showed `INSTANCE_SAVED` and `GetSavedInstanceInfo` listed the
   lock at difficulty 2; the second run got a new `INSTANCE_SAVED`, so the
-  first run's unbind had worked, and the log shows the level put back. The
+  first run's unbind had worked, and the log shows the level put back (since changed: the character stays at 80). The
   instance's difficulty reaches addons only after `PLAYER_ENTERING_WORLD`
   (run `bd9f8e684264` read 1 and 10 players there): read it again on
   `UPDATE_INSTANCE_INFO` or `PLAYER_DIFFICULTY_CHANGED`, as the minimap does.

@@ -8,14 +8,13 @@ import (
 // TestIcc25InstanceSendsOnlyFixedCommands needs no realm (FR-10.23, SC-014): the
 // level change, the unbind and the boss all come from the fixture itself.
 func TestIcc25InstanceSendsOnlyFixedCommands(t *testing.T) {
-	up, down := iccLevelCommands("Test", 20)
-	if up != ".character level Test 80" || down != ".character level Test 20" {
-		t.Fatalf("level commands: %q %q", up, down)
+	if up := raiseLevelCommand("Test", 20, 80); up != ".character level Test 80" {
+		t.Fatalf("level command: %q", up)
 	}
-	if up, down := iccLevelCommands("Test", 80); up != "" || down != "" {
+	if raiseLevelCommand("Test", 80, 80) != "" {
 		t.Fatal("a level-80 character is left as it is")
 	}
-	if up, _ := iccLevelCommands("Test; .server shutdown", 20); up != "" {
+	if up := raiseLevelCommand("Test; .server shutdown", 20, 80); up != "" {
 		t.Fatal("a name that is not a character name gets no command")
 	}
 	if iccEnterCommand("Test") != ".tele name Test ICCInstance" || iccEnterCommand("Test ICC") != "" {
