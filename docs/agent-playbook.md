@@ -19,7 +19,9 @@ isolated test client (German `deDE`, build 12340) unless marked otherwise.
    3.3.5a (CalendarAddEvent, SendChatMessage) and are not used.
 3. Write offline specs in `projects/Name/tests/*.spec.lua` **before** fixing a
    bug: reproduce it as a failing spec, then fix, then watch it pass.
-4. `forge spec projects/Name` until green, including `forge.layoutIssues(frame)`
+4. `forge spec projects/Name` until green (while fixing one failure,
+   `--file NAME` runs only `tests/NAME.spec.lua`; a subset is never a pass:
+   end with a full run, FR-4.17), including `forge.layoutIssues(frame)`
    for any UI. For a window that real data fills (a 25-player raid, long German
    names, many items), add a spec that sets that data up and calls
    `forge.sketch("name", frame)`: it saves `.forge-runs/sketches/Addon-name.svg`,

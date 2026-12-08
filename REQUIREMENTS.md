@@ -292,6 +292,20 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   *IMPLEMENTED (2026-12-01): `headless/wow.lua` (`loadSource` for addon and spec
   files), `lua51.compile_chunk`; `test_offline.py::test_precompiled_bytecode_is_refused_by_check_and_spec`. THREAT_MODEL.md T-004 (such a file loaded
   and ran on 2026-10-21)*
+- **FR-4.17** `forge spec <Addon> --file NAME ...`, `forge test <Addon> --file
+  NAME ...` and the MCP tools `forge_spec` and `forge_test` (`files`) MUST run
+  only the named spec files (`NAME` or `NAME.spec.lua` in `tests/`), each in
+  every world it runs in (FR-4.12), plus the load smoke run. The result MUST
+  name the files as `subset` and say that it is not a full offline pass. A name
+  with no spec file MUST fail and list the addon's spec files. A subset result
+  MUST NOT be stored as the offline gate's passing result (FR-16.16), and
+  `forge test --file` MUST NOT run live plans.
+  *IMPLEMENTED (2026-12-08, offline): `headless.select_spec_files`,
+  `run_specs(files=...)`, `spec_cache.offline_gate` (never stores or reuses a
+  subset), `cli.py` (`--file`), `workbench.test_addon`, `mcp_server.Forge`;
+  `test_spec_subset.py` (5 tests). Issue #168, decided 2026-12-08 by the owner
+  (all three entry points). While fixing one bug the whole suite ran after each
+  edit (RaidLedger: about 85 s)*
 
 ### 5. Acceptance plans (schema)
 

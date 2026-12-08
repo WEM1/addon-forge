@@ -292,16 +292,40 @@ def spec_locales(spec: Path) -> tuple[str, ...]:
     return (pinned.group(1).decode(),) if pinned else LOCALES
 
 
-def run_specs(addon_dir: Path) -> dict:
+def select_spec_files(addon_dir: Path, names) -> list[Path]:
+    """The spec files a quick round names (FR-4.17): `NAME` or `NAME.spec.lua` in tests/, in suite
+    order. An unknown name fails and lists the addon's spec files."""
+    if isinstance(names, (str, bytes)) or not names:
+        raise ValueError("files must be a non-empty list of spec file names")
+    known = {spec.name: spec for spec in spec_files(addon_dir)}
+    chosen = set()
+    for name in names:
+        name = str(name)
+        file = name if name.endswith(".spec.lua") else f"{name}.spec.lua"
+        if file not in known:
+            listing = ", ".join(known) or "none"
+            raise ValueError(f"No spec file {name!r} in {addon_dir.name}/tests. Spec files: {listing}")
+        chosen.add(file)
+    return [spec for spec in known.values() if spec.name in chosen]
+
+
+def run_specs(addon_dir: Path, files=None) -> dict:
     """Load smoke plus every spec file, in an English and a German world (FR-4.12). Each run gets a
-    fresh world; a spec passes only when it passes in every world it runs in."""
+    fresh world; a spec passes only when it passes in every world it runs in. With `files`, only those
+    spec files run (FR-4.17): the result names them as `subset` and is not a full offline pass."""
     addon_dir = addon_dir.resolve()
+    specs = spec_files(addon_dir) if files is None else select_spec_files(addon_dir, files)
     runs = [run_addon(addon_dir, locale=locale) for locale in LOCALES]
     runs += [run_addon(addon_dir, spec, locale=locale)
-             for spec in spec_files(addon_dir) for locale in spec_locales(spec)]
+             for spec in specs for locale in spec_locales(spec)]
     tests = sum(len(r["tests"]) for r in runs)
     passed = sum(1 for r in runs for t in r["tests"] if t.get("status") == "passed")
-    return {"status": "passed" if all(r["status"] == "passed" for r in runs) else "failed",
-            "addon": addon_dir.name, "specs": len(spec_files(addon_dir)), "tests": tests, "passed": passed,
-            "runs": runs,
-            "note": "Offline emulation: fast feedback, not proof of in-client behaviour."}
+    result = {"status": "passed" if all(r["status"] == "passed" for r in runs) else "failed",
+              "addon": addon_dir.name, "specs": len(specs), "tests": tests, "passed": passed,
+              "runs": runs,
+              "note": "Offline emulation: fast feedback, not proof of in-client behaviour."}
+    if files is not None:
+        result["subset"] = [spec.name for spec in specs]
+        result["note"] = (f"Subset: only {', '.join(result['subset'])} and the load smoke run ran; "
+                          "not a full offline pass. " + result["note"])
+    return result

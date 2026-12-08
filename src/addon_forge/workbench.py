@@ -58,15 +58,19 @@ def addon_summary(addon: Path) -> dict:
     return {"addon": addon.name, "path": addon.as_posix(), "spec_files": len(specs), "plans": len(plans_of(addon))}
 
 
-def test_addon(addon: Path) -> dict:
-    """Static check and offline specs, plus the live plans that `--live` would run."""
+def test_addon(addon: Path, files=None) -> dict:
+    """Static check and offline specs, plus the live plans that `--live` would run. With `files`, only
+    those spec files run (FR-4.17)."""
     from .headless import run_specs
     from .validate import check_addon, is_valid
     diagnostics = check_addon(addon)
     check = {"passed": is_valid(diagnostics),
              "errors": [d.message for d in diagnostics if d.severity == "error"],
              "warnings": [d.message for d in diagnostics if d.severity == "warning"]}
-    specs = run_specs(addon) if check["passed"] else None
+    if files is not None:
+        from .headless import select_spec_files
+        select_spec_files(addon, files)   # an unknown name fails before anything runs
+    specs = run_specs(addon, files) if check["passed"] else None
     failed = []
     if specs:
         for run in specs["runs"]:
@@ -75,7 +79,8 @@ def test_addon(addon: Path) -> dict:
     status = "passed" if check["passed"] and specs and specs["status"] == "passed" else "failed"
     return {"status": status, "addon": addon.name, "check": check,
             "specs": None if specs is None else {"status": specs["status"], "passed": specs["passed"],
-                                                  "tests": specs["tests"], "files": specs["specs"], "failed": failed},
+                                                  "tests": specs["tests"], "files": specs["specs"], "failed": failed,
+                                                  **({"subset": specs["subset"]} if "subset" in specs else {})},
             "plans": plans_of(addon)}
 
 
@@ -154,6 +159,8 @@ def print_result(result: dict) -> None:
             print(f"       {line}")
         if specs["failed"]:
             print(f"       details: forge spec {result['addon']}")
+        if specs.get("subset"):
+            print(f"       subset: only {', '.join(specs['subset'])}; not a full offline pass")
     plans = result["plans"]
     if not plans:
         print("  3. Live plans     none (copy examples/forge-example-scenario.json beside the addon)")
