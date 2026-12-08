@@ -997,6 +997,34 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   on the plan, not the fixture). `party`, `create-player` and `create-lanes`
   in the container are not run live yet*
 
+- **FR-10.23** A plan MUST be able to put its character into a real
+  Icecrown Citadel 25-player instance and have it saved there, so an addon
+  can read the instance's ID and lock (`GetInstanceInfo`, `RequestRaidInfo`,
+  `GetSavedInstanceInfo`, `UPDATE_INSTANCE_INFO`, the system line
+  `INSTANCE_SAVED`; RaidLedger FR-RL-075). The fixture `icc25_instance`
+  (with `master_loot`; not with `boe_loot`, `boss_loot` or `boss_fight`)
+  turns the bot's party into a raid, sets the 25-player normal raid
+  difficulty as its leader, and brings the bot and the character into the
+  instance (map 631) at a fixed spot. A step `instance_boss_kill`
+  (`lord_marrowgar`, Lord Marrowgar 36612, the instance's first boss) makes
+  the bot kill the boss with `.damage`: a kill by a player of a creature
+  with `CREATURE_FLAG_EXTRA_INSTANCE_BIND` binds every player in the instance
+  (AzerothCore `Unit::Kill`, `InstanceMap::PermBindAllPlayers`), and the
+  server tells the client with `SMSG_INSTANCE_SAVE_CREATED`. When the
+  fixture ends, also on failure, it MUST bring the character and the bot back
+  to the open world and then remove their Icecrown Citadel locks with
+  `.instance unbind 631` (which keeps the lock of the map a character is on,
+  so the teleport comes first), so no later plan starts in the instance or
+  with its lock (FR-10.17). Every command, map, spot and creature is fixed in
+  the fixture; a plan names only the fixture and the step's value (SC-014).
+  Heroic difficulty and other bosses are `TO BE DECIDED` after the first live
+  run. Issue #183, from robinschweitz/wow-addons#33; decided by the owner on
+  2026-12-08 ("Ja, Fixture bauen"). (FR-10.22 is taken by #165.)
+  *NOT IMPLEMENTED. ASSUMPTION until a live run: a two-member raid of the bot
+  and the character may enter the instance by GM teleport at 25-player
+  difficulty, and wotlk-client follows the transfer and answers
+  `RequestRaidInfo` (wotlk-client `src/world/Instances.ts`)*
+
 ### 11. Local realm and test client setup
 
 - **FR-11.1** `local-realm setup` MUST preview its changes unless
