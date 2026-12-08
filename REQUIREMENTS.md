@@ -1725,7 +1725,8 @@ commands and test an addon without reading the specs.
   `::test_a_failing_addon_says_what_failed`, `::test_check_and_spec_take_an_addon_name_too`*
 - **FR-17.3** `forge test <Addon> --live` MUST run the addon's live plans
   (FR-15.2) only with `--approve-fixtures`, and otherwise say that the plans
-  need that approval; `--plan` picks plans by name. How they run: FR-17.8
+  need that approval; `--plan` picks plans by name, `--affected` the plans a
+  change touches (FR-17.10). How they run: FR-17.8
   (until 2026-12-02 one at a time, stopping at the first
   `infrastructure_error`).
   *IMPLEMENTED (2026-12-01): `workbench.run_live`;
@@ -1799,6 +1800,27 @@ commands and test an addon without reading the specs.
   `test_workbench.py::test_live_plans_run_only_with_approval_as_batches_over_lanes`.
   Not run live through `forge test` yet; it calls the same `run_browser_lanes`
   as `agent session --lanes` (FR-16.21, live)*
+- **FR-17.10** `forge test <Addon> --live --affected [--since REF]
+  --approve-fixtures` MUST run exactly the addon's plans that `forge agent
+  affected` (FR-16.18) lists for the change since `REF` (default as there): of
+  the plans in the addon's plan folders (FR-14.7) that name the addon as
+  `addon` or as a companion (a member add-on is always one of those), the ones
+  whose plan file, addon or companion files changed, or Forge's live path when
+  the addon lives in Forge's repository. They run as batches over lanes
+  (FR-17.8). The output MUST name each plan that runs with its reasons, and
+  each plan left out and why. When no plan is affected, nothing starts and it
+  says so. Without approval it names the plans that would run. An unknown
+  `REF`, an addon outside a git checkout, and `--since` without `--affected`
+  or `--affected` without `--live` MUST fail. `forge release` still runs
+  every plan (FR-15.2).
+  *IMPLEMENTED (2026-12-08, offline): `workbench.plans_using`,
+  `affected_plans`, `print_affected`, `run_live(plans=...)`, `cli.py`
+  (`--affected`, `--since`); `test_live_affected.py` (6 tests). Tried without
+  approval in `wow-addons` (nothing started): since the last commit, which
+  changed `RaidLedger.lua`, all 37 plans that load RaidLedger were listed,
+  because the check works per file. Issue #177, from the brainstorm of
+  2026-12-07 (owner: "genau"): after a fix the related plans were picked by
+  hand*
 - **FR-17.9** `forge setup` (FR-17.7) and live tests on the browser backend
   MUST work on Linux (any distribution with glibc; Nix not required), as on
   Windows:
