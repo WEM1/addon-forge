@@ -167,6 +167,10 @@ The single steps still exist (`forge local-realm setup`, `local-realm create-pla
 .venv\Scripts\forge test ForgeExample --live --approve-fixtures --plan party
 ```
 
+After a fix, `--affected` runs only the plans the change touches since your branch left `main` (or
+`--since REF`), and names the ones it leaves out. A change to the addon's Lua touches every plan that
+loads it; a change to only one plan file, a companion addon, specs or docs runs far fewer.
+
 `--approve-fixtures` is your OK to change the test realm: plans log in the test players and may spawn and
 kill a creature, open a master-loot window, bring a bot that rolls, trades or talks, or form a raid.
 Plans that play the same character share one login and reload the interface between them; with a
