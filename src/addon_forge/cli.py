@@ -26,6 +26,8 @@ def make_parser():
                       help="Browser clients at once (default: 2 when [browser] lanes names one, else 1)")
     test.add_argument("--file", action="append", dest="files", metavar="NAME",
                       help="Only this spec file (tests/NAME.spec.lua); repeat for more. Not with --live")
+    test.add_argument("--jobs", type=int, default=None, metavar="N",
+                      help="Spec worker processes (default: FORGE_SPEC_JOBS, else one per CPU core)")
     test.add_argument("--json", action="store_true", help="Print the full JSON result")
     sub.add_parser("doctor", help="What is installed and configured")
     check = sub.add_parser("check", help="Static checks: TOC, Lua 5.1 syntax, 3.3.5a API use")
@@ -34,6 +36,8 @@ def make_parser():
     spec.add_argument("addon", type=Path, help="Addon name (examples/, projects/) or folder")
     spec.add_argument("--file", action="append", dest="files", metavar="NAME",
                       help="Only this spec file (tests/NAME.spec.lua); repeat for more")
+    spec.add_argument("--jobs", type=int, default=None, metavar="N",
+                      help="Spec worker processes (default: FORGE_SPEC_JOBS, else one per CPU core)")
     spec.add_argument("--json", action="store_true", help="Print the full JSON result")
     new = sub.add_parser("new", help="Create an addon skeleton, offline spec and acceptance plan")
     new.add_argument("name")
@@ -160,7 +164,7 @@ def main(argv=None) -> int:
                 print("--file runs a subset of the specs; live plans need them all: leave out --file",
                       file=sys.stderr)
                 return 2
-            result = workbench.test_addon(addon, args.files)
+            result = workbench.test_addon(addon, args.files, jobs=args.jobs)
             if args.live and args.approve_fixtures and result["status"] == "passed":
                 result["live"] = workbench.run_live(load_config(args.config), addon, plan_filter=args.plan,
                                                    lanes=args.lanes)
@@ -188,7 +192,7 @@ def main(argv=None) -> int:
             return 1
         if args.command == "spec":
             from .headless import run_specs
-            result = run_specs(args.addon, args.files)
+            result = run_specs(args.addon, args.files, jobs=args.jobs)
             if args.json:
                 print(json.dumps(result, indent=2))
             else:

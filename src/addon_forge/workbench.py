@@ -58,7 +58,7 @@ def addon_summary(addon: Path) -> dict:
     return {"addon": addon.name, "path": addon.as_posix(), "spec_files": len(specs), "plans": len(plans_of(addon))}
 
 
-def test_addon(addon: Path, files=None) -> dict:
+def test_addon(addon: Path, files=None, *, jobs: int | None = None) -> dict:
     """Static check and offline specs, plus the live plans that `--live` would run. With `files`, only
     those spec files run (FR-4.17)."""
     from .headless import run_specs
@@ -70,7 +70,7 @@ def test_addon(addon: Path, files=None) -> dict:
     if files is not None:
         from .headless import select_spec_files
         select_spec_files(addon, files)   # an unknown name fails before anything runs
-    specs = run_specs(addon, files) if check["passed"] else None
+    specs = run_specs(addon, files, jobs=jobs) if check["passed"] else None
     failed = []
     if specs:
         for run in specs["runs"]:

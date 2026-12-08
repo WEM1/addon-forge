@@ -292,6 +292,24 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   *IMPLEMENTED (2026-12-01): `headless/wow.lua` (`loadSource` for addon and spec
   files), `lua51.compile_chunk`; `test_offline.py::test_precompiled_bytecode_is_refused_by_check_and_spec`. THREAT_MODEL.md T-004 (such a file loaded
   and ran on 2026-10-21)*
+- **FR-4.16** `forge spec`, `forge test`, the MCP tools and the live offline
+  gate MUST run the spec runs (load smoke and each spec file in each world,
+  every one a fresh world, FR-4.2) in parallel worker processes: by default
+  one per CPU core, never more, and set by `--jobs N` (`spec`, `test`) or the
+  environment variable `FORGE_SPEC_JOBS`; 1 runs them one after another in
+  Forge's own process. The result MUST be the same as a serial run's, in the
+  same order. Workers MUST read the same API data and font sizes as Forge's
+  process. A worker that dies MUST fail its run with the error, never pass it;
+  a run over its instruction budget or memory cap fails only that run
+  (SC-008).
+  *IMPLEMENTED (2026-12-08, offline): `headless.spec_jobs`, `_run_jobs` (a
+  process pool; workers get the parent's `wowapi` paths and `FONTS_PATH`),
+  `cli.py` (`--jobs`); `test_parallel_specs.py` (7 tests; Forge's own tests
+  run serially unless they ask for workers, `conftest.py`). Measured on the
+  owner's PC (20 threads): `forge spec RaidLedger` (918 tests, 155 runs) took
+  26.5 s with one worker and 4.6 s with 20, with an identical JSON result.
+  Issue #167, planned 2026-12-07 (owner: "das Testen muss effizienter
+  werden")*
 - **FR-4.17** `forge spec <Addon> --file NAME ...`, `forge test <Addon> --file
   NAME ...` and the MCP tools `forge_spec` and `forge_test` (`files`) MUST run
   only the named spec files (`NAME` or `NAME.spec.lua` in `tests/`), each in
