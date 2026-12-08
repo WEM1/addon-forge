@@ -264,7 +264,8 @@ class BrowserClient:
         """From the login (autologin) into the world as `character`, the account's only character."""
         if not self.wait_lua("CURRENT_GLUE_SCREEN == 'charselect' and CharSelectEnterWorldButton:IsShown() "
                              "or (PlayerFrame and PlayerFrame:IsShown())", page=page, timeout=timeout):
-            raise BrowserError(f"Page {page} reached neither character select nor the world")
+            raise BrowserError(f"Page {page} reached neither character select nor the world"
+                               + self._login_message(page))
         state = self.command("state", page=page)
         if not (isinstance(state, dict) and state.get("screen") == "world"):
             # Character select can show before the server's character list arrives (run da0297c3367e
@@ -393,13 +394,18 @@ class BrowserClient:
         result = self.command("errors", {"since": int(since)}, page=page)
         return list(result.get("entries", [])) if isinstance(result, dict) else []
 
-    def logout(self, *, page: str = "1", timeout: float = 40) -> bool:
-        """Logout(): the client writes SavedVariables once the server lets the character go."""
+    # The glue dialog the client shows a refused login in (GlueXML GlueDialog; the text of LOGIN_* strings).
+    LOGIN_MESSAGE = ("return GlueDialog and GlueDialog:IsShown() and GlueDialogText "
+                     "and GlueDialogText:GetText() or nil")
+
+    def _login_message(self, page: str) -> str:
+        """FR-16.23: what the client shows when the realm refuses a login (for example the account is
+        still online), for the error; empty when it shows nothing or cannot be asked."""
         try:
-            self.lua("Logout() return 'ok'", page=page)
-            return self.wait_lua("CURRENT_GLUE_SCREEN == 'charselect'", page=page, timeout=timeout)
+            text = self.lua(self.LOGIN_MESSAGE, page=page)
         except BrowserError:
-            return False
+            return ""
+        return f": login refused: {' '.join(text.split())[:200]}" if isinstance(text, str) and text.strip() else ""
 
     def close(self) -> None:
         """Ends the processes this client started, newest first; never any other process. Safe to call
