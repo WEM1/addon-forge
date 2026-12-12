@@ -78,3 +78,37 @@ def test_the_preview_names_the_level_the_unbind_and_the_boss():
     assert plan["fixture"] == "icc25_instance"
     assert "level 80" in text and ".instance unbind 631 1" in text and "Lord Marrowgar (36612)" in text
     assert "Crimson Templar" not in text
+
+
+def test_shard_steps_run_in_the_instance_only_with_fixed_names():
+    steps = [{"type": "quest_add", "value": "shadowmourne_shards"}, {"type": "instance_shard_kill", "value": "festergut"}]
+    assert validate_plan({**BASE, "fixtures": FIXTURES, "steps": steps, "checks": CHECKS})["steps"] == steps
+    for bad in ("festergut_25h", "lord_marrowgar", "36626"):
+        with pytest.raises(ValueError, match="instance_shard_kill"):
+            validate_plan({**BASE, "fixtures": FIXTURES, "steps": [{**steps[1], "value": bad}], "checks": CHECKS})
+    with pytest.raises(ValueError, match="icc25_instance fixture"):
+        validate_plan({**BASE, "fixtures": ["master_loot"], "steps": steps[1:], "checks": CHECKS})
+    with pytest.raises(ValueError, match="boss_loot"):   # open-world bosses stay out of the instance
+        validate_plan({**BASE, "fixtures": FIXTURES, "steps": [{"type": "shard_kill", "value": "festergut_25h"}],
+                       "checks": CHECKS})
+
+
+def test_the_instance_boss_is_killed_again_until_a_shard_at_most_ten_times(monkeypatch):
+    from addon_forge import loot_scenario
+    from addon_forge.loot_scenario import SHARD_SEEN_CODE, FixturePeer
+    walked: list = []
+    sent, seen = [], iter([False, False, True])
+    peer = FixturePeer.__new__(FixturePeer)
+    peer.send = lambda action, **args: sent.append((action, args)) or len(sent)
+    peer.answer = lambda number, timeout: {"result": "ok", "names": ["Fauldarm"], "entry": 36626}
+    peer._close_loot = lambda: True
+    peer.client = type("C", (), {"pid": 1, "rpc": None, "interact": None, "walk_to_unit": staticmethod(walked.append)})()
+    monkeypatch.setattr(loot_scenario, "_open_corpse", lambda *a, **k: ("Fauldarm", 4))
+    peer._lua = lambda code: next(seen) if code == SHARD_SEEN_CODE else "ok"
+    assert peer.instance_shard_kill("festergut") == "ok"
+    assert sent == [("instance_boss_kill", {"name": "festergut"})] * 3 and walked == [36626] * 3
+    sent.clear()
+    peer._lua = lambda code: False if code == SHARD_SEEN_CODE else "ok"
+    assert peer.instance_shard_kill("rotface") == "no_shard" and len(sent) == 10
+    with pytest.raises(ValueError):
+        peer.instance_shard_kill("sindragosa")

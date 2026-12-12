@@ -133,6 +133,12 @@ func isBossAction(data []byte) bool {
 	return false
 }
 
+// isQuestAction: quest_add is the one boss_loot action icc25_instance takes too (FR-10.25).
+func isQuestAction(data []byte) bool {
+	var cmd bossCommand
+	return json.Unmarshal(data, &cmd) == nil && cmd.Action == "quest_add"
+}
+
 // bossKill spawns a creature and kills it under GM; it waits for a lootable
 // corpse only where the creature carries loot.
 func bossKill(t *testing.T, bot *e2eharness.ScenarioBot, entry uint32, lootable bool) uint64 {

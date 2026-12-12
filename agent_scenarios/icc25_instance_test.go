@@ -1,9 +1,13 @@
 package main
 
 import (
+	"bytes"
+	"compress/zlib"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"io"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,6 +33,9 @@ const (
 	cmsgGroupRaidConvert    = 0x28E // CMSG_GROUP_RAID_CONVERT
 	msgSetRaidDifficulty    = 0x4EB // MSG_SET_RAID_DIFFICULTY
 	smsgInstanceSaveCreated = 0x2CB // SMSG_INSTANCE_SAVE_CREATED
+	smsgUpdateObject        = 0x0A9 // SMSG_UPDATE_OBJECT
+	smsgCompressedUpdate    = 0x1F6 // SMSG_COMPRESSED_UPDATE_OBJECT
+	smsgPartyKillLog        = 0x1F5 // SMSG_PARTYKILLLOG: killer, victim
 )
 
 // iccEntrance: the instance's entrance (areatrigger_teleport 5670).
@@ -37,11 +44,16 @@ var iccEntrance = [3]float32{76.86, 2211.37, 30.0}
 type iccBoss struct {
 	entry   uint32
 	x, y, z float32
+	// tele: the boss's fixed spot (game_tele) for the plan's character, whose client
+	// opens this boss's loot (FR-10.25); empty for a boss that is only killed.
+	tele string
 }
 
 // iccBosses: the bosses an instance_boss_kill may kill, at their spawns in the instance.
 var iccBosses = map[string]iccBoss{
-	"lord_marrowgar": {36612, -401.37, 2211.14, 42.08},
+	"lord_marrowgar": {36612, -401.37, 2211.14, 42.08, ""},
+	"festergut":      {36626, 4268.18, 3115.11, 360.386, "BossFestergut"}, // game_tele 1960, 20 yards in
+	"rotface":        {36627, 4445.64, 3112.77, 360.386, "BossRotface"},   // game_tele 1961, 20 yards in
 }
 
 // raiseLevelCommand: the GM command that raises a character to `min`; none when
@@ -61,6 +73,14 @@ func iccEnterCommand(character string) string {
 		return ""
 	}
 	return ".tele name " + character + " ICCInstance"
+}
+
+// iccBossTeleCommand brings the character to a boss whose loot its client opens, "" for none.
+func iccBossTeleCommand(character string, boss iccBoss) string {
+	if !safeName.MatchString(character) || boss.tele == "" {
+		return ""
+	}
+	return ".tele name " + character + " " + boss.tele
 }
 
 // iccUnbindCommands remove the Icecrown Citadel locks of the bot and the
@@ -147,17 +167,67 @@ func enterIcc25(t *testing.T, bot *e2eharness.ScenarioBot, target string, master
 
 // runInstanceCommand kills the named boss in the instance and waits until the
 // server binds the bot to it ("ok"), or returns a short reason.
-func runInstanceCommand(t *testing.T, bot *e2eharness.ScenarioBot, data []byte, revive func()) string {
+// A looted boss brings the character along and may be killed again: it respawns first.
+func runInstanceCommand(t *testing.T, bot *e2eharness.ScenarioBot, data []byte, target, locale string, revive func()) (string, map[string]any) {
 	var cmd iccCommand
 	if json.Unmarshal(data, &cmd) != nil {
-		return "bad_command"
+		return "bad_command", nil
 	}
 	boss, ok := iccBosses[cmd.Name]
 	if !ok {
-		return "unknown_boss"
+		return "unknown_boss", nil
 	}
+	if boss.tele == "" {
+		bot.Teleport(t, boss.x+10, boss.y, boss.z, iccMap)
+		guid := bot.FindUnit(boss.entry, 60)
+		if guid == 0 {
+			return "boss_not_found", nil
+		}
+		return killInstanceBoss(t, bot, guid, revive), nil
+	}
+	corpse := iccKilled[boss.entry]
+	var seen atomic.Uint64
+	cancel := bot.World.AddPacketHook(func(opcode uint16, data []byte) {
+		if found := creatureGUID(opcode, data, boss.entry); found != 0 && found != corpse {
+			seen.Store(found)
+		}
+	})
+	defer cancel()
+	if corpse == 0 {
+		bot.Teleport(t, boss.x, boss.y, boss.z, iccMap)
+	}
+	bot.GM(t, iccBossTeleCommand(target, boss))
+	if corpse == 0 {
+		time.Sleep(6 * time.Second) // the character's client loads the place
+	} else {
+		// The same boss once more, for another draw of its loot, with the character back on its
+		// spot, out of the boss's reach. The server respawns it as a new creature with a new GUID.
+		time.Sleep(3 * time.Second)
+		_ = bot.World.SetTarget(corpse)
+		time.Sleep(200 * time.Millisecond)
+		_ = bot.World.SendGMCommand(".respawn")
+	}
+	for deadline := time.Now().Add(10 * time.Second); seen.Load() == 0 && time.Now().Before(deadline); {
+		time.Sleep(100 * time.Millisecond)
+	}
+	guid := seen.Load()
+	if guid == 0 {
+		return "boss_not_found", nil
+	}
+	if result := killInstanceBoss(t, bot, guid, revive); result != "ok" {
+		return result, nil
+	}
+	iccKilled[boss.entry] = guid
+	return "ok", map[string]any{"names": corpseNames(t, boss.entry, locale), "entry": boss.entry}
+}
+
+func killInstanceBoss(t *testing.T, bot *e2eharness.ScenarioBot, guid uint64, revive func()) string {
 	saved := make(chan struct{}, 1)
-	cancel := bot.World.AddPacketHook(func(opcode uint16, _ []byte) {
+	var killed atomic.Bool
+	cancel := bot.World.AddPacketHook(func(opcode uint16, data []byte) {
+		if killedUnit(opcode, data) == guid {
+			killed.Store(true)
+		}
 		if opcode == smsgInstanceSaveCreated {
 			select {
 			case saved <- struct{}{}:
@@ -166,25 +236,61 @@ func runInstanceCommand(t *testing.T, bot *e2eharness.ScenarioBot, data []byte, 
 		}
 	})
 	defer cancel()
-	bot.Teleport(t, boss.x+10, boss.y, boss.z, iccMap)
-	guid := bot.FindUnit(boss.entry, 60)
-	if guid == 0 {
-		return "boss_not_found"
+	// One blow kills, so the boss never reaches a player. Only the server's kill message counts,
+	// because the harness can lose or keep an old health (creatureGUID).
+	for deadline := time.Now().Add(30 * time.Second); !killed.Load() && time.Now().Before(deadline); time.Sleep(500 * time.Millisecond) {
+		bot.Damage(t, guid, 1_000_000_000)
 	}
-	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
-		if hp, max := bot.UnitHP(guid); max > 0 && hp == 0 {
-			break
-		}
-		bot.Damage(t, guid, 10_000_000)
-	}
-	if hp, max := bot.UnitHP(guid); max == 0 || hp != 0 {
+	if !killed.Load() {
 		return "boss_alive"
 	}
 	revive()
+	if iccSaved {
+		return "ok" // the raid is saved once, by its first kill
+	}
 	select {
 	case <-saved:
+		iccSaved = true
 		return "ok"
 	case <-time.After(15 * time.Second):
 		return "not_saved"
 	}
+}
+
+// iccKilled: the GUIDs of the looted bosses this fixture killed; iccSaved: a kill saved the raid.
+var (
+	iccKilled = map[uint32]uint64{}
+	iccSaved  bool
+)
+
+// creatureGUID finds a creature of `entry` in an object update, 0 for none. The harness
+// loses its place in the crowded Plagueworks updates and drops the bosses (live run
+// 612fc640fe94), so this reads OBJECT_FIELD_GUID from the raw bytes: 3 bytes counter,
+// 3 bytes entry, 0xF130, little-endian.
+func creatureGUID(opcode uint16, data []byte, entry uint32) uint64 {
+	if opcode == smsgCompressedUpdate && len(data) > 4 {
+		r, err := zlib.NewReader(bytes.NewReader(data[4:]))
+		if err != nil {
+			return 0
+		}
+		defer r.Close()
+		if data, err = io.ReadAll(io.LimitReader(r, 4<<20)); err != nil {
+			return 0
+		}
+	} else if opcode != smsgUpdateObject {
+		return 0
+	}
+	mark := []byte{byte(entry), byte(entry >> 8), byte(entry >> 16), 0x30, 0xF1}
+	if i := bytes.Index(data, mark); i >= 3 {
+		return binary.LittleEndian.Uint64(data[i-3:])
+	}
+	return 0
+}
+
+// killedUnit is the victim of a kill by the bot's raid, 0 for another packet.
+func killedUnit(opcode uint16, data []byte) uint64 {
+	if opcode != smsgPartyKillLog || len(data) != 16 {
+		return 0
+	}
+	return binary.LittleEndian.Uint64(data[8:])
 }

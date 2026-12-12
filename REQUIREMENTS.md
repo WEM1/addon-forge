@@ -353,7 +353,8 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `forge_boss` (`phase_2`, `phase_3`, `kill`; forward only, each at most once;
   FR-10.8, added 2026-12-02: `test_agent_workflow.py::test_forge_boss_steps_are_validated`), and
   with the `icc25_instance` fixture `instance_boss_kill` (`lord_marrowgar`;
-  FR-10.23, added 2026-12-08: `test_icc25_instance.py`), and with `raid_lead`
+  FR-10.23, added 2026-12-08: `test_icc25_instance.py`), `quest_add` and
+  `instance_shard_kill` (`festergut`, `rotface`; FR-10.25, added 2026-12-12), and with `raid_lead`
   `master_looter` (`self`, `peer`, `member`; FR-10.24, added 2026-12-12).
   *IMPLEMENTED (`peer_say` live: session `d26c83592992`, bridge run `4b80e79fb9ad`, 2026-10-26):
   `test_scenario_plan.py::test_a_plan_may_have_up_to_30_steps_and_no_more`
@@ -1089,8 +1090,8 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   so the teleport comes first), so no later plan starts in the instance or
   with its lock (FR-10.17). Every command, map, spot and creature is fixed in
   the fixture; a plan names only the fixture and the step's value (SC-014).
-  Heroic difficulty and other bosses are `TO BE DECIDED` after the first live
-  run. Issue #183, from robinschweitz/wow-addons#33; decided by the owner on
+  Festergut and Rotface can be looted there too (FR-10.25). Heroic difficulty
+  and other bosses are `TO BE DECIDED`. Issue #183, from robinschweitz/wow-addons#33; decided by the owner on
   2026-12-08 ("Ja, Fixture bauen"). (FR-10.22 is taken by #165.)
   *IMPLEMENTED (live 2026-12-08, wotlk-client `3c9ab6b`:
   `examples/forge-icc25-instance-scenario.json` with the observer addon
@@ -1130,6 +1131,36 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `tests/test_raid_group.py`. Decided 2026-12-12 while testing
   wow-addons#44 live: since then nobody in a plain party may edit a ledger
   unless listed, so the loot plans need a raid*
+
+- **FR-10.25** A plan MUST be able to loot the Shadowmourne quest items in the
+  real Icecrown Citadel as master looter. AzerothCore hands a raid quest's item
+  to a raid group only inside a raid of that size (`Player::HasQuestForItem`),
+  so `boss_loot`'s open-world 25-player bosses (FR-10.19) cannot give them to a
+  raid, and since wow-addons#44 a ledger needs a raid. With `icc25_instance`
+  (25-player normal) a plan may use `quest_add` (FR-10.19's two quests) and the
+  step `instance_shard_kill` (`festergut`, `rotface`): the bot brings the
+  character to the boss in the instance (`.tele name <character> BossFestergut`
+  or `BossRotface`), kills the instance's own boss with `.damage` and revives the
+  character, which walks to the corpse in the client (the server summons no
+  player inside an instance) and opens it as master looter. While the client
+  saw no Shadowfrost Shard in the loot window, the bot respawns that boss
+  (`.respawn`) and kills it again, at most 10 times (38 % per kill: all ten miss
+  in under 1 % of runs), else the step fails as `no_shard`. The boss's Acidic
+  Blood always drops. Heroic stays out: it asks the character for the
+  achievement 4597.
+  The instance's crowded Plagueworks make the bot library lose the bosses, so the
+  fixture reads their GUIDs and deaths from the raw packets; a respawned boss is a
+  new creature with a new GUID.
+  *IMPLEMENTED (live 2026-12-12, wotlk-client `8f93c71`, with wow-addons' plans:
+  `RaidLedger-shard-blood` 11/11 (runs `5afdc1db7b29`, `40dcd7b263e2` after three
+  respawns, `d6ccba01b76a`, `d73088b68d5d`), `RaidLedger-tokens-materials` 7/7
+  (runs `085faa804077`, `22ef2809ac67`, `3cc1ef6f6c30`), Rotface 11/11 (a copy of
+  the shard-blood plan, run `333e94be2b04`); Lord Marrowgar still 9/9 (run
+  `eed756b76ea3`)): `agent_scenarios/icc25_instance_test.go`,
+  `loot_scenario.FixturePeer.instance_shard_kill`, `BrowserClient.walk_to_unit`;
+  `test_icc25_instance.py`, `icc25_check_test.go`,
+  `test_browser_backend.py::test_walk_to_unit_sends_only_a_unit_entry`. A boss
+  without a shard in ten kills is checked offline only. Decided 2026-12-12*
 
 ### 11. Local realm and test client setup
 

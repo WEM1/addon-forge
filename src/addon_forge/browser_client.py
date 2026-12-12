@@ -35,7 +35,7 @@ from . import node_runtime
 PINNED_COMMIT = "8f93c716d0569e80c0d82d08d56a8d82a5cc5b52"
 # The automation commands Forge sends (SC-027); `lua` carries only fixed templates.
 COMMANDS = frozenset({"state", "lua", "click", "wait", "errors", "events", "packets", "screenshot", "key", "camera",
-                      "click-unit", "hover-unit"})
+                      "click-unit", "hover-unit", "walk-to"})
 # The frame under the mouse: none (or WorldFrame) means the pointer is over the 3D world.
 FOCUS_CODE = "local f = GetMouseFocus() return f and (f:GetName() or '?') or ''"
 # On a covered click: the frame holding the mouse and its parents, each with + (visible) or - (not),
@@ -337,6 +337,14 @@ class BrowserClient:
     def select_unit(self, entry: int, *, page: str = "1") -> None:
         """A real left click on the nearest unit with this entry: the player targets it (FR-10.19)."""
         self._click_entry(entry, "LeftButton", page=page)
+
+    def walk_to_unit(self, entry: int, *, page: str = "1") -> None:
+        """The character walks to the nearest unit with this entry, as a player would (FR-10.25)."""
+        if type(entry) is not int or not 1 <= entry <= 999999:
+            raise BrowserError("Bad unit entry")
+        walked = self.command("walk-to", {"target": str(entry), "within": 3}, page=page, timeout=45)
+        if not isinstance(walked, dict) or walked.get("arrived") is not True:
+            raise BrowserError(f"The character did not reach unit {entry}: {walked}")
 
     def use_object(self, entry: int, *, page: str = "1") -> None:
         """A real right click on the nearest game object with this entry (a chest, FR-10.19): the camera

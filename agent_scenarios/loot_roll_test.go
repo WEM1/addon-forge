@@ -228,10 +228,14 @@ func serveCommands(t *testing.T, bot *e2eharness.ScenarioBot, release string, re
 				answer := map[string]any{}
 				var result string
 				if icc && isInstanceAction(data) {
-					result = runInstanceCommand(t, bot, data, revive)
+					var extra map[string]any
+					result, extra = runInstanceCommand(t, bot, data, os.Getenv("FORGE_TARGET_CHARACTER"), os.Getenv("FORGE_CLIENT_LOCALE"), revive)
+					for key, value := range extra {
+						answer[key] = value
+					}
 				} else if fight != nil && isBossFightAction(data) {
 					result = runBossFightCommand(t, bot, data, fight, revive)
-				} else if boss && isBossAction(data) {
+				} else if boss && isBossAction(data) || icc && isQuestAction(data) {
 					var extra map[string]any
 					result, extra = runBossCommand(t, bot, data, state, revive, os.Getenv("FORGE_CLIENT_LOCALE"))
 					for key, value := range extra {

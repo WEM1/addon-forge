@@ -285,6 +285,8 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   `quest_add` (FR-10.19) sends only `.quest add <id> <character>` for the two
   fixed Shadowmourne quests (24548, 24545) and the plan's own character, and
   the fixture sends `.quest remove` for exactly those when it ends.
+  `instance_shard_kill` (FR-10.25) names one of two fixed bosses; the bot sends only
+  `.tele name <character>` with that boss's fixed spot, `.damage` and `.respawn` on it.
   To unlock a chest it sends only the fixed `.forgechest unlock`; Forge's
   server script `forge_boss_chests.lua` (FR-10.13) answers it only for a GM
   character, and only clears `GO_FLAG_NOT_SELECTABLE` on Forge's four chest
@@ -501,7 +503,8 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
   automation commands Forge names (`state`, `lua` with a fixed template,
   `click`, `wait`, `errors`, `screenshot`, `key`, and `camera` plus
   `click-unit` to right-click the fixture's corpse or chest, with `hover-unit`
-  to see first that no interface frame covers it), never plan or agent
+  to see first that no interface frame covers it, and `walk-to` with an instance
+  boss's fixed entry, FR-10.25), never plan or agent
   text as code. Test passwords reach the gateway only through its child
   environment (SC-011), never its `.env`, argv or the page URL. Chromium runs
   with a fresh profile in a Forge folder, never the user's own profile. The

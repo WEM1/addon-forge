@@ -78,7 +78,9 @@ BOSS_STEPS = {
 # The boss_fight fixture's step (FR-10.8), in the only order a fight can take.
 FIGHT_STEPS = {"forge_boss": ("phase_2", "phase_3", "kill")}
 # The icc25_instance fixture's step (FR-10.23): a boss of the instance, killed by the bot.
-INSTANCE_STEPS = {"instance_boss_kill": ("lord_marrowgar",)}
+INSTANCE_STEPS = {"instance_boss_kill": ("lord_marrowgar",),
+                  # Killed and looted in the instance until the client saw a Shadowfrost Shard (FR-10.25).
+                  "instance_shard_kill": ("festergut", "rotface")}
 # Who the main client, leading the group, makes master looter (FR-10.24).
 MASTER_LOOTERS = ("self", "peer", "member")
 # peer_say text is spoken by a GM bot (SC-014, T-026): it starts with a letter,
@@ -293,7 +295,8 @@ def validate_plan(data: dict, *, lane: int = 1) -> dict:
     if any(s["type"] in PEER_STEPS for s in steps) and "master_loot" not in fixtures:
         raise ValueError("peer_roll, peer_trade, peer_trade_accept and peer_say steps drive the master_loot fixture's bot; "
                          "add \"fixtures\": [\"master_loot\"]")
-    if any(s["type"] in BOSS_STEPS for s in steps) and "boss_loot" not in fixtures:
+    if (any(s["type"] in BOSS_STEPS and not (s["type"] == "quest_add" and "icc25_instance" in fixtures)
+            for s in steps) and "boss_loot" not in fixtures):
         raise ValueError("boss_kill, boss_target, chest_open, quest_add and shard_kill steps drive the boss_loot fixture; "
                          "add \"fixtures\": [\"master_loot\", \"boss_loot\"]")
     if "boss_loot" in fixtures and "boe_loot" in fixtures:
@@ -307,7 +310,7 @@ def validate_plan(data: dict, *, lane: int = 1) -> dict:
     if "boss_fight" in fixtures and ("boss_loot" in fixtures or "boe_loot" in fixtures):
         raise ValueError("boss_fight brings its own boss; use it without boss_loot and boe_loot")
     if any(s["type"] in INSTANCE_STEPS for s in steps) and "icc25_instance" not in fixtures:
-        raise ValueError("instance_boss_kill steps drive the icc25_instance fixture; "
+        raise ValueError("instance_boss_kill and instance_shard_kill steps drive the icc25_instance fixture; "
                          "add \"fixtures\": [\"master_loot\", \"icc25_instance\"]")
     if "icc25_instance" in fixtures and ({"boe_loot", "boss_loot", "boss_fight"} & set(fixtures) or member):
         raise ValueError("icc25_instance runs with master_loot alone (no boe_loot, boss_loot, boss_fight or member)")

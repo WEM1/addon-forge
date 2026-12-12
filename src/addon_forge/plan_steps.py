@@ -307,9 +307,9 @@ def run_steps(steps: list[dict], pid: int, *, rpc, sleep=time.sleep, peer=None,
                 result = "no_fixture_peer" if value == "peer" else "no_member"
             else:
                 result = lua(_master_looter_code(names[value]))
-        elif kind == "instance_boss_kill":
-            # The icc25_instance fixture (FR-10.23): its bot kills the boss inside the instance.
-            result = peer.instance_boss_kill(value) if peer is not None else "no_fixture_peer"
+        elif kind in ("instance_boss_kill", "instance_shard_kill"):
+            # The icc25_instance fixture (FR-10.23, FR-10.25): its bot kills the boss inside the instance.
+            result = getattr(peer, kind)(value) if peer is not None else "no_fixture_peer"
         elif kind == "forge_boss":
             # The boss_fight fixture (FR-10.8): its bot asks Forge's server script.
             result = peer.forge_boss(value) if peer is not None else "no_fixture_peer"
