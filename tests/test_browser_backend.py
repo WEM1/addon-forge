@@ -124,7 +124,7 @@ def test_master_loot_runs_on_the_browser_with_its_own_client_and_bot(tmp_path, m
             return "ok"
 
     @contextmanager
-    def fixture(cfg, *, character, output, member=None, lead=False, boe=False, boss=False, fight=False, instance=False, client=None, lane=1):
+    def fixture(cfg, *, character, output, member=None, lead=False, boe=False, boss=False, fight=False, instance=False, raid=False, client=None, lane=1):
         seen.update(character=character, lead=lead, boe=boe, boss=boss, fight=fight, client=client)
         yield {"item": 20513, "peer": Bot()}
     monkeypatch.setattr(loot_scenario, "master_loot_fixture", fixture)

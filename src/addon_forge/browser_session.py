@@ -27,8 +27,8 @@ from .validate import check_addon, is_valid
 # Steps and fixtures the browser backend performs; peers only as the party fixture's bots (FR-10.11),
 # and not the SDK observer.
 STEPS = {"slash", "roll", "wait", "wait_until", "click", "hardware_click", "paste", "screenshot", "peer_roll", "peer_trade", "peer_trade_accept", "peer_say",
-         "boss_kill", "boss_target", "chest_open", "quest_add", "shard_kill", "forge_boss", "instance_boss_kill"}
-FIXTURES = {"master_loot", "raid_lead", "boe_loot", "boss_loot", "boss_fight", "icc25_instance", "party"}
+         "boss_kill", "boss_target", "chest_open", "quest_add", "shard_kill", "forge_boss", "instance_boss_kill", "master_looter"}
+FIXTURES = {"master_loot", "raid_lead", "raid_group", "boe_loot", "boss_loot", "boss_fight", "icc25_instance", "party"}
 PAGES = {"main": "1", "member": "2"}
 
 
@@ -551,7 +551,7 @@ def _run(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...]
                     cfg, character=plan["character"], output=own, member=plan.get("member"), lane=lane,
                     lead="raid_lead" in plan["fixtures"], boe="boe_loot" in plan["fixtures"],
                     boss="boss_loot" in plan["fixtures"], fight="boss_fight" in plan["fixtures"],
-                    instance="icc25_instance" in plan["fixtures"],
+                    instance="icc25_instance" in plan["fixtures"], raid="raid_group" in plan["fixtures"],
                     client=fixture_client))
             except RuntimeError as exc:
                 return {"status": "infrastructure_error", "stage": "fixture", "error": f"master_loot fixture failed: {exc}",
@@ -588,7 +588,7 @@ def _judge(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ..
             suffix = "" if which == "main" else "-" + which
             return client.screenshot(evidence_dir / run_id / f"step-{name}{suffix}.png", page=pages[which])
         try:
-            out["steps"] = run_steps(plan["steps"], pids["main"], rpc=rpc, pids={k: v for k, v in pids.items() if k != "main"},
+            out["steps"] = run_steps(plan["steps"], pids["main"], rpc=rpc, member=plan.get("member"), pids={k: v for k, v in pids.items() if k != "main"},
                                      screenshot=screenshot, hardware_click=browser_hardware_click(client), peer=peer,
                                      progress=lambda i, count, step: say(
                                          f"step {i}/{count} {step['type']} {str(step['value'])[:60]}"))

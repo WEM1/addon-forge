@@ -321,7 +321,8 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `forge_boss` (`phase_2`, `phase_3`, `kill`; forward only, each at most once;
   FR-10.8, added 2026-12-02: `test_agent_workflow.py::test_forge_boss_steps_are_validated`), and
   with the `icc25_instance` fixture `instance_boss_kill` (`lord_marrowgar`;
-  FR-10.23, added 2026-12-08: `test_icc25_instance.py`).
+  FR-10.23, added 2026-12-08: `test_icc25_instance.py`), and with `raid_lead`
+  `master_looter` (`self`, `peer`, `member`; FR-10.24, added 2026-12-12).
   *IMPLEMENTED (`peer_say` live: session `d26c83592992`, bridge run `4b80e79fb9ad`, 2026-10-26):
   `test_scenario_plan.py::test_a_plan_may_have_up_to_30_steps_and_no_more`
   (raised from 20 by the owner on 2026-12-02: setting the 3 s roll timer
@@ -338,7 +339,9 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `boss_kill`, `boss_target` and `chest_open` MUST require `boss_loot`, and
   `forge_boss` MUST require `boss_fight`. `icc25_instance` MUST require
   `master_loot` alone (no other loot fixture, no `member`), and
-  `instance_boss_kill` MUST require it (FR-10.23, added 2026-12-08).
+  `instance_boss_kill` MUST require it (FR-10.23, added 2026-12-08). `raid_group`
+  MUST require `master_loot` and MUST NOT be combined with `icc25_instance`
+  (FR-10.24, added 2026-12-12).
   Fixtures and steps MUST require the bridge observer, and fixtures MUST
   require `peers` = 0, except the `party` fixture (FR-10.11), which MUST have
   `peers` 1-4, MUST stand alone (no other fixture, no `member`). `peer_roll`, `peer_trade`, `peer_trade_accept` and `peer_say` MUST require
@@ -1048,6 +1051,26 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `icc25_check_test.go::TestIcc25InstanceSendsOnlyFixedCommands`,
   `tests/test_icc25_instance.py` (6 tests), and the emulator's open-world
   `GetInstanceInfo` (`tests/emulation/ClientFidelity/tests/world.spec.lua`)*
+
+- **FR-10.24** A plan MUST be able to run its loot fixture in a raid group, and
+  to choose who the master looter is, so that rules that hold only in a raid
+  (RaidLedger FR-RL-055: the raid leader is always an editor) can be tested.
+  The fixture `raid_group` (with `master_loot`) raises the plan's characters to
+  level 80 and turns the bot's party into a raid before anything is killed; the
+  fixture fails as `infrastructure_error` unless the client then sees a raid.
+  The bot stays raid leader, or hands the raid to the plan's character with
+  `raid_lead`. It MAY be combined with every fixture that extends
+  `master_loot`, except `icc25_instance`, which makes its own raid. The step
+  `master_looter` (`self`, `peer` or `member`) makes the main client, which
+  must lead the group (`raid_lead`), give the master looter role to itself, the
+  fixture bot or the plan's `member`, through the client's own `SetLootMethod`
+  with a fixed template; names come from the fixture and the plan, never from
+  the step.
+  *PARTIAL (offline): `scenario_plan`, `plan_steps._master_looter_code`,
+  `loot_scenario.master_loot_fixture`, `agent_scenarios/loot_roll_test.go`;
+  `tests/test_raid_group.py`. Decided 2026-12-12 while testing
+  wow-addons#44 live: since then nobody in a plain party may edit a ledger
+  unless listed, so the loot plans need a raid*
 
 ### 11. Local realm and test client setup
 

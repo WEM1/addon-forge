@@ -442,6 +442,9 @@ BOE_LIMITATIONS = ["The Rake's stock world-loot reference may add a random grey 
                    "extra item beside Lionfur Armor"]
 
 
+RAID_PLAN_CHANGE = ("Raises the plan's characters to level 80 (they stay there) and turns the bot's party into "
+                    "a raid (raid_group)")
+
 INSTANCE_PLAN_CHANGES = [
     "Kills no creature at the start (icc25_instance): turns the bot's party into a raid at the 25-player "
     "normal difficulty and brings the bot and the character into Icecrown Citadel (map 631)",
@@ -482,8 +485,12 @@ FIGHT_LIMITATIONS = ["Phases change by plan steps, not by real damage",
                      "One yell language per fight: the graphical character's"]
 
 
-def fixture_plan(*, boe: bool = False, boss: bool = False, fight: bool = False, instance: bool = False) -> dict:
+def fixture_plan(*, boe: bool = False, boss: bool = False, fight: bool = False, instance: bool = False,
+                 raid: bool = False) -> dict:
     """What the fixture changes, for the plan preview and the result."""
+    if raid:
+        plan = fixture_plan(boe=boe, boss=boss, fight=fight, instance=instance)
+        return {**plan, "changes": plan["changes"][:1] + [RAID_PLAN_CHANGE] + plan["changes"][1:]}
     if instance:
         changes = [c for c in PLAN["changes"] if "Crimson Templar" not in c and "Abyssal Crest" not in c
                    and "(at most 8 kills)" not in c]
@@ -524,7 +531,7 @@ class FixtureClient:
 @contextmanager
 def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None = None, lead: bool = False,
                         boe: bool = False, boss: bool = False, fight: bool = False, instance: bool = False,
-                        client: FixtureClient,
+                        raid: bool = False, client: FixtureClient,
                         lane: int = 1):
     """Hold a real master-loot window open on the graphical client for the duration.
 
@@ -568,6 +575,7 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
                     "FORGE_LOOT_COMMANDS": str(folder),
                     "FORGE_MEMBER_CHARACTER": member or "",
                     "FORGE_LEAD_TO_TARGET": "1" if lead else "",
+                    "FORGE_RAID_GROUP": "1" if raid else "",
                     "FORGE_LOOT_BOE": "1" if boe else "",
                     "FORGE_LOOT_BOSS": "1" if boss else "",
                     "FORGE_BOSS_FIGHT": "1" if fight else "",
@@ -594,6 +602,11 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
                             output / "loot-invite-member.png", "member"))
                     # icc25_instance: the bot and the character go into the instance first (FR-10.23).
                     state = _wait_for_status(ready, "master_loot_ready", proc, timeout=150 if instance else 80)
+                    if raid:   # FR-10.24: the client must see the raid, or the plan tests a party
+                        size = _poll_lua("return GetNumRaidMembers()", pid,
+                                         lambda n: isinstance(n, (int, float)) and n > 1, timeout=10, rpc=rpc)
+                        if not isinstance(size, (int, float)) or size < 2:
+                            raise RuntimeError("The party did not become a raid")
                     corpse, items = None, 0
                     try:
                         if not (boss or fight or instance):   # boss_loot / boss_fight / icc25: no corpse
@@ -607,7 +620,7 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
                     log.seek(0)
                     tail = log.read()[-4000:].decode("utf-8", "replace")
                     raise RuntimeError(str(exc) + "\nFixture log:\n" + tail) from exc
-                yield {**fixture_plan(boe=boe, boss=boss, fight=fight, instance=instance),
+                yield {**fixture_plan(boe=boe, boss=boss, fight=fight, instance=instance, raid=raid),
                        **({"server_scripts_written": scripts} if boss or fight else {}),
                        "item": state.get("item"), "corpse_name": corpse,
                        "loot_items": items, "screenshot": str(image), "invite_screenshot": str(invite_image),

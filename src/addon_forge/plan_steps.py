@@ -63,6 +63,14 @@ def _code(step: dict) -> str:
     raise ValueError(f"No Lua action for step {kind!r}")
 
 
+def _master_looter_code(name: str | None) -> str:
+    """Make a group member (None: this client's player) master looter (FR-10.24). The name is the
+    fixture bot's or the plan member's, checked by the caller, never a step's text."""
+    target = "UnitName('player')" if name is None else json.dumps(name)
+    return ("if not (IsRaidLeader() or IsPartyLeader()) then return 'not_leader' end "
+            f"SetLootMethod('master', {target}) return 'ok'")
+
+
 def _find_item_code(item_id: int) -> str:
     return ("for bag = 0, 4 do for slot = 1, GetContainerNumSlots(bag) do "
             "local link = GetContainerItemLink(bag, slot) "
@@ -246,7 +254,7 @@ def _wait_until(value: list, lua, sleep, clock) -> str:
 
 def run_steps(steps: list[dict], pid: int, *, rpc, sleep=time.sleep, peer=None,
               screenshot=None, pids: dict | None = None, hardware_click=None, clock=time.monotonic,
-              progress=None) -> list[dict]:
+              progress=None, member: str | None = None) -> list[dict]:
     """Run steps in order; stop at the first one the client did not perform.
 
     `rpc` is the client's Lua channel, SDK-shaped (`rpc("lua.evaluate", {"code": ...},
@@ -293,6 +301,12 @@ def run_steps(steps: list[dict], pid: int, *, rpc, sleep=time.sleep, peer=None,
                     result = f"screenshot_failed:{type(exc).__name__}"
         elif kind == "hardware_click":
             result = hardware_click(value, lua, client) if hardware_click is not None else "no_hardware_input"
+        elif kind == "master_looter":
+            names = {"self": None, "peer": getattr(peer, "name", None), "member": member}
+            if value != "self" and not names[value]:
+                result = "no_fixture_peer" if value == "peer" else "no_member"
+            else:
+                result = lua(_master_looter_code(names[value]))
         elif kind == "instance_boss_kill":
             # The icc25_instance fixture (FR-10.23): its bot kills the boss inside the instance.
             result = peer.instance_boss_kill(value) if peer is not None else "no_fixture_peer"

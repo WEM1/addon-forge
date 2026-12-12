@@ -27,8 +27,9 @@ ALLOWED_SUITE = {"smoke", "peer"}
 # phases; the plan's forge_boss steps change the phase and kill it (FR-10.8).
 # icc25_instance extends master_loot: a real Icecrown Citadel 25-player instance; the plan's
 # instance_boss_kill step kills its boss there, which saves the character to it (FR-10.23).
-FIXTURES = {"master_loot", "raid_lead", "boe_loot", "boss_loot", "boss_fight", "icc25_instance", "party"}
-EXTENDS_MASTER_LOOT = ("raid_lead", "boe_loot", "boss_loot", "boss_fight", "icc25_instance")
+# raid_group extends master_loot: the party becomes a raid before the loot (FR-10.24).
+FIXTURES = {"master_loot", "raid_lead", "raid_group", "boe_loot", "boss_loot", "boss_fight", "icc25_instance", "party"}
+EXTENDS_MASTER_LOOT = ("raid_lead", "raid_group", "boe_loot", "boss_loot", "boss_fight", "icc25_instance")
 
 # type -> exact key set (besides "type")
 CHECK_KEYS = {
@@ -78,6 +79,8 @@ BOSS_STEPS = {
 FIGHT_STEPS = {"forge_boss": ("phase_2", "phase_3", "kill")}
 # The icc25_instance fixture's step (FR-10.23): a boss of the instance, killed by the bot.
 INSTANCE_STEPS = {"instance_boss_kill": ("lord_marrowgar",)}
+# Who the main client, leading the group, makes master looter (FR-10.24).
+MASTER_LOOTERS = ("self", "peer", "member")
 # peer_say text is spoken by a GM bot (SC-014, T-026): it starts with a letter,
 # so it is never a GM (. !) or slash command, and holds no '|' escape.
 SAY_TEXT = re.compile(r"[A-Za-z][A-Za-z0-9 ,.:!?'-]{0,59}\Z")
@@ -94,6 +97,9 @@ def _step(item: dict) -> dict:
         if (not isinstance(value, list) or len(value) != 2 or any(type(v) is not int for v in value)
                 or not 1 <= value[0] <= value[1] <= 10000):
             raise ValueError(f"{kind} step value must be [low, high] with 1 <= low <= high <= 10000")
+    elif kind == "master_looter":
+        if value not in MASTER_LOOTERS:
+            raise ValueError(f"master_looter step value must be one of {list(MASTER_LOOTERS)}")
     elif kind == "peer_trade":
         if type(value) is not int or not 1 <= value <= 999999:
             raise ValueError("peer_trade step value must be the item ID to trade to the fixture's bot")
@@ -274,7 +280,7 @@ def validate_plan(data: dict, *, lane: int = 1) -> dict:
         step = _step(item)
         if client == "member":
             if (step["type"] in PEER_STEPS or step["type"] in BOSS_STEPS or step["type"] in FIGHT_STEPS
-                    or step["type"] in INSTANCE_STEPS):
+                    or step["type"] in INSTANCE_STEPS or step["type"] == "master_looter"):
                 raise ValueError(f"{step['type']} acts for the main client only")
             step["client"] = "member"
         parsed.append(step)
@@ -305,6 +311,14 @@ def validate_plan(data: dict, *, lane: int = 1) -> dict:
                          "add \"fixtures\": [\"master_loot\", \"icc25_instance\"]")
     if "icc25_instance" in fixtures and ({"boe_loot", "boss_loot", "boss_fight"} & set(fixtures) or member):
         raise ValueError("icc25_instance runs with master_loot alone (no boe_loot, boss_loot, boss_fight or member)")
+    if "icc25_instance" in fixtures and "raid_group" in fixtures:
+        raise ValueError("icc25_instance makes its own raid; use it without raid_group")
+    looters = [s["value"] for s in steps if s["type"] == "master_looter"]
+    if looters and "raid_lead" not in fixtures:
+        raise ValueError("master_looter steps need the main client to lead the group; "
+                         "add \"fixtures\": [\"master_loot\", \"raid_lead\"]")
+    if "member" in looters and not member:
+        raise ValueError("master_looter member needs a plan with a member")
     companions = data.get("companions", [])
     if (not isinstance(companions, list) or len(companions) > MAX_COMPANIONS
             or len(set(companions)) != len(companions)

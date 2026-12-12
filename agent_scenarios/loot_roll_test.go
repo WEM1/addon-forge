@@ -119,6 +119,18 @@ func TestLootRollFixture(t *testing.T) {
 	removeFixtureItems(t, bot, characters)
 	t.Cleanup(func() { removeFixtureItems(t, bot, characters) })
 	bot.SetLootMethod(t, client.LootMethodMasterLoot, master, e2eharness.LootThresholdUncommon)
+	// The raid_group fixture (FR-10.24): the party becomes a raid. Characters below
+	// level 10 cannot form one.
+	if os.Getenv("FORGE_RAID_GROUP") == "1" {
+		bot.GM(t, fmt.Sprintf(".character level %s %d", target, testLevel))
+		if member := os.Getenv("FORGE_MEMBER_CHARACTER"); member != "" {
+			bot.GM(t, fmt.Sprintf(".character level %s %d", member, testLevel))
+		}
+		if err := bot.World.SendPacketRaw(cmsgGroupRaidConvert, nil); err != nil {
+			t.Fatalf("convert to raid: %v", err)
+		}
+		time.Sleep(time.Second)
+	}
 	// The raid_lead fixture: the graphical character leads the party, so it
 	// can invite, convert to a raid and sort groups like a real raid lead.
 	if os.Getenv("FORGE_LEAD_TO_TARGET") == "1" {
