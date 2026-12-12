@@ -41,11 +41,17 @@ TOOLS = [
     {"name": "forge_test", "description": "Test an addon in one step: static check, then its offline specs, "
      "and list its live acceptance plans (run them with forge_session). Start here.",
      "inputSchema": {"type": "object", "required": ["addon"], "properties": {
-         "addon": {"type": "string", "description": "Addon folder name under projects/"}}}},
+         "addon": {"type": "string", "description": "Addon folder name under projects/"},
+         "files": {"type": "array", "items": {"type": "string"}, "maxItems": 50,
+                   "description": "Only these spec files (NAME or NAME.spec.lua in tests/), for a quick "
+                   "round; the result says subset and is not a full pass"}}}},
     {"name": "forge_spec", "description": "Load the addon in the headless 3.3.5a emulation and run its "
      "tests/*.spec.lua. Fast feedback; not proof of in-client behaviour.",
      "inputSchema": {"type": "object", "required": ["addon"], "properties": {
-         "addon": {"type": "string"}}}},
+         "addon": {"type": "string"},
+         "files": {"type": "array", "items": {"type": "string"}, "maxItems": 50,
+                   "description": "Only these spec files (NAME or NAME.spec.lua in tests/), for a quick "
+                   "round; the result says subset and is not a full pass"}}}},
     {"name": "forge_api_lookup", "description": "Does a global (e.g. GetNumGroupMembers) or Widget:Method "
      "(e.g. Button:SetTextColor) exist on 3.3.5a? Returns hints for replacements.",
      "inputSchema": {"type": "object", "required": ["names"], "properties": {
@@ -96,14 +102,23 @@ class Forge:
         diagnostics = check_addon(self._inside(addon))
         return {"valid": is_valid(diagnostics), "diagnostics": [asdict(d) for d in diagnostics]}
 
-    def forge_spec(self, addon: str):
-        from .headless import run_specs
-        return run_specs(self._inside(addon))
+    @staticmethod
+    def _files(files):
+        """FR-4.17: spec file names, never paths (select_spec_files matches names only)."""
+        if files is None:
+            return None
+        if not isinstance(files, list) or not files or len(files) > 50:
+            raise ValueError("files must be a list of 1-50 spec file names")
+        return [str(f) for f in files]
 
-    def forge_test(self, addon: str):
+    def forge_spec(self, addon: str, files: list | None = None):
+        from .headless import run_specs
+        return run_specs(self._inside(addon), self._files(files))
+
+    def forge_test(self, addon: str, files: list | None = None):
         """FR-17.5: the same one-step test as `forge test` (nothing live)."""
         from .workbench import test_addon
-        return test_addon(self._inside(addon))
+        return test_addon(self._inside(addon), self._files(files))
 
     def forge_api_lookup(self, names: list):
         from .wowapi import lookup

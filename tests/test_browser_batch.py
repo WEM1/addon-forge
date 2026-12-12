@@ -43,7 +43,7 @@ def test_plans_with_the_same_login_share_one_client_and_reload_between_them(tmp_
     assert [r["status"] for r in results] == ["passed", "passed", "passed"]
     assert len(FakeClient.instances) == 1
     client = FakeClient.instances[0]
-    assert client.entered == [("1", "Forgechar")] and client.logged_out == ["1"]
+    assert client.entered == [("1", "Forgechar")] and client.logged_out == [] and client.closed   # FR-16.23
     assert client.reloads == [("1", "Forgechar"), ("1", "Forgechar")]
     assert len({r["run_id"] for r in results}) == 3
     assert [r["batch"]["index"] for r in results] == [1, 2, 3]

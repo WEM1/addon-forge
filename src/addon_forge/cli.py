@@ -22,14 +22,26 @@ def make_parser():
     test.add_argument("--live", action="store_true", help="Also run the addon's live plans in the browser client")
     test.add_argument("--approve-fixtures", action="store_true", help="Human approval: live plans change the test realm")
     test.add_argument("--plan", help="Only the live plans whose file name contains this")
+    test.add_argument("--affected", action="store_true",
+                      help="With --live: only the plans a change touches (FR-17.10); see forge agent affected")
+    test.add_argument("--since", metavar="REF", help="With --affected: compare with this git ref "
+                      "(default: where the branch left main)")
     test.add_argument("--lanes", type=int, default=None,
                       help="Browser clients at once (default: 2 when [browser] lanes names one, else 1)")
+    test.add_argument("--file", action="append", dest="files", metavar="NAME",
+                      help="Only this spec file (tests/NAME.spec.lua); repeat for more. Not with --live")
+    test.add_argument("--jobs", type=int, default=None, metavar="N",
+                      help="Spec worker processes (default: FORGE_SPEC_JOBS, else one per CPU core)")
     test.add_argument("--json", action="store_true", help="Print the full JSON result")
     sub.add_parser("doctor", help="What is installed and configured")
     check = sub.add_parser("check", help="Static checks: TOC, Lua 5.1 syntax, 3.3.5a API use")
     check.add_argument("addon", type=Path, help="Addon name (examples/, projects/) or folder")
     spec = sub.add_parser("spec", help="Run offline headless specs (addon/tests/*.spec.lua)")
     spec.add_argument("addon", type=Path, help="Addon name (examples/, projects/) or folder")
+    spec.add_argument("--file", action="append", dest="files", metavar="NAME",
+                      help="Only this spec file (tests/NAME.spec.lua); repeat for more")
+    spec.add_argument("--jobs", type=int, default=None, metavar="N",
+                      help="Spec worker processes (default: FORGE_SPEC_JOBS, else one per CPU core)")
     spec.add_argument("--json", action="store_true", help="Print the full JSON result")
     new = sub.add_parser("new", help="Create an addon skeleton, offline spec and acceptance plan")
     new.add_argument("name")
@@ -129,6 +141,8 @@ def _print_specs(result: dict) -> None:
             if d["severity"] != "info" or run["status"] != "passed":
                 print(f"  {d['severity'].upper()}: {d['where']}: {d['message']}")
     print(f"{result['passed']}/{result['tests']} spec tests passed in {result['specs']} spec file(s). {result['note']}")
+    if result.get("subset"):
+        print("SUBSET run: run without --file before calling the addon done.")
 
 
 def main(argv=None) -> int:
@@ -150,22 +164,39 @@ def main(argv=None) -> int:
                 workbench.print_list(workbench.find_addons())
                 return 0
             addon = workbench.resolve_addon(args.addon)
-            result = workbench.test_addon(addon)
+            if args.files and args.live:   # FR-4.17: live plans need the full offline suite
+                print("--file runs a subset of the specs; live plans need them all: leave out --file",
+                      file=sys.stderr)
+                return 2
+            if args.since and not args.affected or args.affected and not args.live:
+                print("--since needs --affected, and --affected needs --live", file=sys.stderr)
+                return 2
+            # FR-17.10: an unknown ref fails before anything runs.
+            selection = workbench.affected_plans(addon, args.since) if args.affected else None
+            result = workbench.test_addon(addon, args.files, jobs=args.jobs)
+            if selection is not None:
+                result["affected"] = selection
             if args.live and args.approve_fixtures and result["status"] == "passed":
-                result["live"] = workbench.run_live(load_config(args.config), addon, plan_filter=args.plan,
-                                                   lanes=args.lanes)
-                if any(r["status"] != "passed" for r in result["live"]):
-                    result["status"] = "failed"
+                if selection is None or selection["run"]:
+                    result["live"] = workbench.run_live(
+                        load_config(args.config), addon, plan_filter=args.plan, lanes=args.lanes,
+                        plans=None if selection is None else selection["run"])
+                    if any(r["status"] != "passed" for r in result["live"]):
+                        result["status"] = "failed"
             if args.json:
                 print(json.dumps(result, indent=2))
             else:
                 workbench.print_result(result)
+                if selection is not None:
+                    workbench.print_affected(selection)
+                    if not selection["run"]:
+                        print(f"\nNo live plan of {addon.name} is affected by the change: nothing started")
                 if result.get("live"):
                     workbench.print_live(result["live"])
                 elif args.live and not args.approve_fixtures:
                     print("\nLive plans need your approval, because they change the test realm: "
                           "add --approve-fixtures")
-                elif args.live:
+                elif args.live and (selection is None or selection["run"]):
                     print("\nLive plans not run: fix the check and specs first")
             return 0 if result["status"] == "passed" else 1
         if args.command == "check":
@@ -178,7 +209,7 @@ def main(argv=None) -> int:
             return 1
         if args.command == "spec":
             from .headless import run_specs
-            result = run_specs(args.addon)
+            result = run_specs(args.addon, args.files, jobs=args.jobs)
             if args.json:
                 print(json.dumps(result, indent=2))
             else:

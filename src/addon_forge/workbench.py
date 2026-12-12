@@ -44,13 +44,70 @@ def resolve_addon(name: str | Path) -> Path:
 def plans_of(addon: Path) -> list[dict]:
     """The addon's live acceptance plans (FR-15.2) with what each one does."""
     from .release import addon_plans
-    out = []
-    for path in addon_plans(addon):
-        data = json.loads(path.read_text(encoding="utf-8"))
-        out.append({"plan": path.name, "path": str(path), "checks": len(data.get("checks", [])),
-                    "steps": len(data.get("steps", [])), "fixtures": data.get("fixtures", []),
-                    "two_players": bool(data.get("member"))})
-    return out
+    return [_plan_info(path, json.loads(path.read_text(encoding="utf-8"))) for path in addon_plans(addon)]
+
+
+def _plan_info(path: Path, data: dict) -> dict:
+    return {"plan": path.name, "path": str(path), "checks": len(data.get("checks", [])),
+            "steps": len(data.get("steps", [])), "fixtures": data.get("fixtures", []),
+            "two_players": bool(data.get("member"))}
+
+
+def plans_using(addon: Path) -> list[dict]:
+    """The plans in the addon's plan folders (FR-14.7) that name it as `addon` or as a companion (a member
+    add-on is always one of those, FR-5.6)."""
+    from .layout import plan_folders
+    found = []
+    for path in [p for folder in plan_folders(addon) for p in sorted(folder.glob("*.json"))]:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if (isinstance(data, dict) and data.get("version") == 1
+                and addon.name in [data.get("addon"), *(data.get("companions") or [])]):
+            found.append(_plan_info(path, data))
+    return found
+
+
+def affected_plans(addon: Path, since: str | None = None) -> dict:
+    """FR-17.10: the addon's plans that a change since `since` touches (FR-16.18), each with its reasons,
+    and the ones left out with why. Starts nothing."""
+    import subprocess
+    from .affected import affected, default_since
+
+    def git(*args: str) -> str:
+        return subprocess.run(["git", *args], cwd=addon, capture_output=True, text=True, check=True).stdout.strip()
+    try:
+        repo = Path(git("rev-parse", "--show-toplevel"))
+    except (subprocess.CalledProcessError, OSError):
+        raise ValueError(f"--affected needs {addon.name} in a git checkout") from None
+    try:
+        ref = git("rev-parse", "--verify", "--quiet", f"{since or default_since(repo)}^{{commit}}")
+    except subprocess.CalledProcessError:
+        raise ValueError(f"Unknown git ref {since!r} in {repo}") from None
+    touched = {Path(p["plan"]).resolve(): p["reasons"]
+               for p in affected(repo, since=ref, plans_dir=repo)["plans"]}
+    run, left_out = [], []
+    for plan in plans_using(addon):
+        reasons = touched.get(Path(plan["path"]).resolve())
+        if reasons:
+            run.append({**plan, "reasons": reasons})
+        else:
+            left_out.append({"plan": plan["plan"],
+                             "why": f"not affected since {ref[:12]}: its plan file, addons and companions are unchanged"})
+    return {"since": ref, "run": run, "left_out": left_out}
+
+
+def print_affected(selection: dict) -> None:
+    print(f"\nPlans affected since {selection['since'][:12]}:")
+    for plan in selection["run"]:
+        print(f"  {plan['plan']}: " + "; ".join(plan["reasons"]))
+    if not selection["run"]:
+        print("  none")
+    if selection["left_out"]:
+        print("Left out:")
+        for plan in selection["left_out"]:
+            print(f"  {plan['plan']}: {plan['why']}")
 
 
 def addon_summary(addon: Path) -> dict:
@@ -58,15 +115,19 @@ def addon_summary(addon: Path) -> dict:
     return {"addon": addon.name, "path": addon.as_posix(), "spec_files": len(specs), "plans": len(plans_of(addon))}
 
 
-def test_addon(addon: Path) -> dict:
-    """Static check and offline specs, plus the live plans that `--live` would run."""
+def test_addon(addon: Path, files=None, *, jobs: int | None = None) -> dict:
+    """Static check and offline specs, plus the live plans that `--live` would run. With `files`, only
+    those spec files run (FR-4.17)."""
     from .headless import run_specs
     from .validate import check_addon, is_valid
     diagnostics = check_addon(addon)
     check = {"passed": is_valid(diagnostics),
              "errors": [d.message for d in diagnostics if d.severity == "error"],
              "warnings": [d.message for d in diagnostics if d.severity == "warning"]}
-    specs = run_specs(addon) if check["passed"] else None
+    if files is not None:
+        from .headless import select_spec_files
+        select_spec_files(addon, files)   # an unknown name fails before anything runs
+    specs = run_specs(addon, files, jobs=jobs) if check["passed"] else None
     failed = []
     if specs:
         for run in specs["runs"]:
@@ -75,7 +136,8 @@ def test_addon(addon: Path) -> dict:
     status = "passed" if check["passed"] and specs and specs["status"] == "passed" else "failed"
     return {"status": status, "addon": addon.name, "check": check,
             "specs": None if specs is None else {"status": specs["status"], "passed": specs["passed"],
-                                                  "tests": specs["tests"], "files": specs["specs"], "failed": failed},
+                                                  "tests": specs["tests"], "files": specs["specs"], "failed": failed,
+                                                  **({"subset": specs["subset"]} if "subset" in specs else {})},
             "plans": plans_of(addon)}
 
 
@@ -85,11 +147,13 @@ def default_lanes(cfg) -> int:
 
 
 def run_live(cfg, addon: Path, *, plan_filter: str | None = None, lanes: int | None = None,
-             runner=None) -> list[dict]:
-    """Every live plan of the addon, as batches over the lanes (FR-17.8, FR-16.19, FR-16.21)."""
+             runner=None, plans: list[dict] | None = None) -> list[dict]:
+    """Every live plan of the addon (or the given `plans`, FR-17.10), as batches over the lanes (FR-17.8,
+    FR-16.19, FR-16.21)."""
     if runner is None:
         from .browser_session import run_browser_lanes as runner
-    plans = [p for p in plans_of(addon) if not plan_filter or plan_filter.lower() in p["plan"].lower()]
+    plans = [p for p in (plans_of(addon) if plans is None else plans)
+             if not plan_filter or plan_filter.lower() in p["plan"].lower()]
     if not plans:
         raise ValueError(f"No live plan of {addon.name} matches {plan_filter!r}")
     outcomes = runner(cfg, [Path(p["path"]) for p in plans], lanes=lanes or default_lanes(cfg), approve=True)
@@ -154,6 +218,8 @@ def print_result(result: dict) -> None:
             print(f"       {line}")
         if specs["failed"]:
             print(f"       details: forge spec {result['addon']}")
+        if specs.get("subset"):
+            print(f"       subset: only {', '.join(specs['subset'])}; not a full offline pass")
     plans = result["plans"]
     if not plans:
         print("  3. Live plans     none (copy examples/forge-example-scenario.json beside the addon)")

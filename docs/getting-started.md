@@ -53,7 +53,8 @@ Three parts:
 1. **Static check**: real Lua 5.1 compile, and every API the addon uses that 3.3.5a lacks, with the
    file, the line and the 3.3.5a replacement. Ask about one API with `forge api lookup IsInGroup`.
 2. **Offline specs**: every spec file in an emulated 3.3.5a client. If one fails, `forge spec ForgeExample`
-   prints every test with its error and stack.
+   prints every test with its error and stack. While you fix one failure, `forge spec ForgeExample
+   --file layout` runs only `tests/layout.spec.lua` (repeat `--file` for more); finish with a full run.
 3. **Live plans**: listed, not run (step 6).
 
 Do this after every change; it takes seconds. A new addon: `forge new MyAddon` writes
@@ -165,6 +166,10 @@ The single steps still exist (`forge local-realm setup`, `local-realm create-pla
 ```powershell
 .venv\Scripts\forge test ForgeExample --live --approve-fixtures --plan party
 ```
+
+After a fix, `--affected` runs only the plans the change touches since your branch left `main` (or
+`--since REF`), and names the ones it leaves out. A change to the addon's Lua touches every plan that
+loads it; a change to only one plan file, a companion addon, specs or docs runs far fewer.
 
 `--approve-fixtures` is your OK to change the test realm: plans log in the test players and may spawn and
 kill a creature, open a master-loot window, bring a bot that rolls, trades or talks, or form a raid.

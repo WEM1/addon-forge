@@ -54,7 +54,7 @@ SHARD_SEEN_CODE = "return ForgeShardSeen == true"
 LEAVE_PARTY_CODE = "if GetNumPartyMembers() > 0 or GetNumRaidMembers() > 0 then LeaveParty() end return true"
 
 
-def _corpse_names(state: dict, fallback: str = "Crimson Templar") -> list[str]:
+def _corpse_names(state: dict, fallback: str = "Forge Loot Boss") -> list[str]:
     """Validated corpse names from the fixture (localized first)."""
     names = state.get("names")
     clean = [n for n in names if isinstance(n, str) and 0 < len(n) <= 64
@@ -418,7 +418,9 @@ def _stop(proc, release: Path) -> None:
 PLAN = {"fixture": "master_loot", "changes": [
     "Creates one temporary AzerothGhost bot and a temporary party with the graphical test character",
     "Revives the graphical test character (and the member character) first if they are dead, and again after the kill (the creature can hit them before it dies)",
-    "Spawns, kills and cleans up the fixed Crimson Templar loot fixture",
+    "Spawns, kills and cleans up Forge Loot Boss (creature 9500002), Forge's own boss that drops only the "
+    "fixture item (FR-10.22; written once from agent_scenarios/sql/forge_loot_bosses.sql, a new realm "
+    "needs one worldserver restart)",
     "Kills a new creature (at most 8 kills) until the corpse holds no other item of uncommon "
     "quality or better beside the fixture item, so a plan's roll lands on it",
     "Designates the graphical character as master looter for Abyssal Crest (item 20513)",
@@ -431,15 +433,13 @@ PLAN = {"fixture": "master_loot", "changes": [
                     "temporarily bound CTRL-SHIFT-F12 interact key (previous binding restored)",
                     "Does not automate a player vote or award"]}
 
-# The boe_loot option: a stock creature whose loot table always drops a
-# bind-on-equip item. Unchanged world data; the Go fixture confirms the drop
-# with a fixed read-only query before spawning.
+# The boe_loot option: Forge's BoE boss always drops a bind-on-equip item and
+# nothing else (FR-10.22); the Go fixture checks its loot row before spawning.
 BOE_PLAN_CHANGES = [
-    "Spawns, kills and cleans up The Rake (creature 5807) instead of the Crimson Templar",
+    "Spawns, kills and cleans up Forge BoE Boss (creature 9500003) instead of Forge Loot Boss",
     "Designates the graphical character as master looter for Lionfur Armor (item 17922, "
-    "uncommon, binds when equipped; stock 100% drop)"]
-BOE_LIMITATIONS = ["The Rake's stock world-loot reference may add a random grey or white "
-                   "extra item beside Lionfur Armor"]
+    "uncommon, binds when equipped; its only drop, at 100%)"]
+BOE_LIMITATIONS: list[str] = []
 
 
 RAID_PLAN_CHANGE = ("Raises the plan's characters to level 80 (they stay there) and turns the bot's party into "
@@ -497,18 +497,18 @@ def fixture_plan(*, boe: bool = False, boss: bool = False, fight: bool = False, 
         return {**PLAN, "fixture": "icc25_instance", "changes": changes[:1] + INSTANCE_PLAN_CHANGES + changes[1:],
                 "limitations": PLAN["limitations"] + INSTANCE_LIMITATIONS}
     if fight:
-        changes = [c for c in PLAN["changes"] if "Crimson Templar" not in c and "Abyssal Crest" not in c
+        changes = [c for c in PLAN["changes"] if "Forge Loot Boss" not in c and "Abyssal Crest" not in c
                    and "(at most 8 kills)" not in c]
         return {**PLAN, "fixture": "boss_fight", "changes": changes[:1] + FIGHT_PLAN_CHANGES + changes[1:],
                 "limitations": PLAN["limitations"] + FIGHT_LIMITATIONS}
     if boss:
-        changes = [c for c in PLAN["changes"] if "Crimson Templar" not in c and "Abyssal Crest" not in c
+        changes = [c for c in PLAN["changes"] if "Forge Loot Boss" not in c and "Abyssal Crest" not in c
                    and "(at most 8 kills)" not in c]
         return {**PLAN, "fixture": "boss_loot", "changes": changes[:1] + BOSS_PLAN_CHANGES + changes[1:],
                 "limitations": PLAN["limitations"] + BOSS_LIMITATIONS}
     if not boe:
         return PLAN
-    changes = [c for c in PLAN["changes"] if "Crimson Templar" not in c and "Abyssal Crest" not in c]
+    changes = [c for c in PLAN["changes"] if "Forge Loot Boss" not in c and "Abyssal Crest" not in c]
     return {**PLAN, "changes": changes[:1] + BOE_PLAN_CHANGES + changes[1:],
             "limitations": PLAN["limitations"] + BOE_LIMITATIONS}
 
@@ -611,7 +611,7 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
                     try:
                         if not (boss or fight or instance):   # boss_loot / boss_fight / icc25: no corpse
                             corpse, items = _open_corpse(
-                                _corpse_names(state, "The Rake" if boe else "Crimson Templar"), pid, rpc=rpc,
+                                _corpse_names(state, "Forge BoE Boss" if boe else "Forge Loot Boss"), pid, rpc=rpc,
                                 interact=client.interact)
                     finally:
                         image = client.screenshot(output / "loot-open.png", "main")

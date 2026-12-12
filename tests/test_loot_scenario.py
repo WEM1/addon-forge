@@ -80,8 +80,8 @@ def test_stop_kills_a_hung_fixture(tmp_path):
 def test_corpse_names_are_validated_and_localized_first():
     assert loot_scenario._corpse_names({"names": ["Purpurroter Templer", "Crimson Templar"]}) == \
         ["Purpurroter Templer", "Crimson Templar"]
-    assert loot_scenario._corpse_names({"names": ['x") os.exit() --', "a\\b", 3]}) == ["Crimson Templar"]
-    assert loot_scenario._corpse_names({}) == ["Crimson Templar"]
+    assert loot_scenario._corpse_names({"names": ['x") os.exit() --', "a\\b", 3]}) == ["Forge Loot Boss"]
+    assert loot_scenario._corpse_names({}) == ["Forge Loot Boss"]
     assert 'TargetUnit("Purpurroter Templer")' in loot_scenario._target_code("Purpurroter Templer")
     code = loot_scenario._target_code("Kriegshymnenschläger")
     assert 'TargetUnit("Kriegshymnenschläger")' in code  # raw UTF-8: Lua 5.1 has no escapes for it
@@ -215,12 +215,14 @@ def test_fixture_peer_waits_until_the_bot_listens(tmp_path):
 def test_boe_variant_describes_its_own_corpse_and_item():
     plan = loot_scenario.fixture_plan(boe=True)
     text = " ".join(plan["changes"])
-    assert "Lionfur Armor (item 17922" in text and "The Rake" in text
-    assert "Abyssal Crest" not in text and "fixed Crimson Templar loot fixture" not in text
-    assert plan["fixture"] == "master_loot" and len(plan["limitations"]) == len(loot_scenario.PLAN["limitations"]) + 1
+    # FR-10.22: Forge's BoE boss drops only Lionfur Armor, so there is no extra-drop limitation.
+    assert "Lionfur Armor (item 17922" in text and "Forge BoE Boss (creature 9500003)" in text
+    assert "Abyssal Crest" not in text and "Forge Loot Boss (creature 9500002)" not in text
+    assert plan["fixture"] == "master_loot" and plan["limitations"] == loot_scenario.PLAN["limitations"]
     assert loot_scenario.fixture_plan() is loot_scenario.PLAN
-    assert loot_scenario._corpse_names({}, "The Rake") == ["The Rake"]
-    assert loot_scenario._corpse_names({"names": ["Der Kratzer"]}, "The Rake") == ["Der Kratzer"]
+    assert "Forge Loot Boss (creature 9500002)" in " ".join(loot_scenario.PLAN["changes"])
+    assert loot_scenario._corpse_names({}, "Forge BoE Boss") == ["Forge BoE Boss"]
+    assert loot_scenario._corpse_names({"names": ["Forge-BoE-Boss"]}, "Forge BoE Boss") == ["Forge-BoE-Boss"]
 
 
 def test_fixture_peer_says_only_safe_text(tmp_path):

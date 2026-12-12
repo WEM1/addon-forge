@@ -168,11 +168,12 @@ func TestLootRollFixture(t *testing.T) {
 		serveCommands(t, bot, release, revive, boss, fight, icc, master)
 		return
 	}
-	creature, item := e2eharness.CreatureGroupLootFixture, e2eharness.ItemGroupLootFixture
+	// FR-10.22: a boss, not trash, so addons that track only boss loot see it.
+	creature, item := lootBossEntry, e2eharness.ItemGroupLootFixture
 	if os.Getenv("FORGE_LOOT_BOE") == "1" {
-		creature, item = boeLootCreature, boeLootItem
-		requireBoeLoot(t)
+		creature, item = boeBossEntry, boeLootItem
 	}
+	ensureLootBoss(t, bot, creature)
 	// FR-10.15: the plan's roll must land on the fixture item, so a corpse with
 	// another uncommon or better drop (Crimson Templar also drops Essence of
 	// Fire and cloth tokens) is removed and a new creature killed.
@@ -331,35 +332,9 @@ func corpseExtras(t *testing.T, bot *e2eharness.ScenarioBot, corpse uint64, want
 	return extraDrops(items, want, quality, int(e2eharness.LootThresholdUncommon))
 }
 
-// The boe_loot variant: The Rake (5807), a stock level-10 rare whose loot
-// table drops Lionfur Armor (17922, uncommon, binds when equipped) at 100%.
-// Stock world data, so no realm change is needed; its other fixed drops are
-// grey and stay below the master-loot threshold.
-const (
-	boeLootCreature uint32 = 5807
-	boeLootItem     uint32 = 17922
-)
-
-// requireBoeLoot confirms with fixed read-only queries that the realm's world
-// data still guarantees the bind-on-equip drop, so a changed loot table fails
-// the fixture instead of silently dropping something else.
-func requireBoeLoot(t *testing.T) {
-	db, err := e2eharness.OpenWorldDB()
-	if err != nil {
-		t.Fatalf("world DB unavailable to confirm the BoE drop: %v", err)
-	}
-	defer db.Close()
-	var chance float64
-	var quality, bonding int
-	err = db.QueryRow("SELECT l.Chance, i.Quality, i.bonding FROM creature_loot_template l "+
-		"JOIN creature_template c ON c.lootid = l.Entry JOIN item_template i ON i.entry = l.Item "+
-		"WHERE c.entry = ? AND l.Item = ? AND l.Reference = 0 AND l.GroupId = 0 AND l.QuestRequired = 0",
-		boeLootCreature, boeLootItem).Scan(&chance, &quality, &bonding)
-	if err != nil || chance < 100 || quality < int(e2eharness.LootThresholdUncommon) || bonding != 2 {
-		t.Fatalf("creature %d no longer drops BoE item %d at 100%% (chance=%v quality=%d bonding=%d err=%v)",
-			boeLootCreature, boeLootItem, chance, quality, bonding, err)
-	}
-}
+// boeLootItem is the boe_loot item: Lionfur Armor (17922, uncommon, binds when
+// equipped), which Forge's BoE boss drops at 100 % (FR-10.22).
+const boeLootItem uint32 = 17922
 
 // msgRandomRoll is MSG_RANDOM_ROLL (AzerothCore Opcodes.h, 0x1FB): the client
 // sends uint32 min, uint32 max and the server broadcasts the result to the group.

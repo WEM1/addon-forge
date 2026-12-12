@@ -292,6 +292,38 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   *IMPLEMENTED (2026-12-01): `headless/wow.lua` (`loadSource` for addon and spec
   files), `lua51.compile_chunk`; `test_offline.py::test_precompiled_bytecode_is_refused_by_check_and_spec`. THREAT_MODEL.md T-004 (such a file loaded
   and ran on 2026-10-21)*
+- **FR-4.16** `forge spec`, `forge test`, the MCP tools and the live offline
+  gate MUST run the spec runs (load smoke and each spec file in each world,
+  every one a fresh world, FR-4.2) in parallel worker processes: by default
+  one per CPU core, never more, and set by `--jobs N` (`spec`, `test`) or the
+  environment variable `FORGE_SPEC_JOBS`; 1 runs them one after another in
+  Forge's own process. The result MUST be the same as a serial run's, in the
+  same order. Workers MUST read the same API data and font sizes as Forge's
+  process. A worker that dies MUST fail its run with the error, never pass it;
+  a run over its instruction budget or memory cap fails only that run
+  (SC-008).
+  *IMPLEMENTED (2026-12-08, offline): `headless.spec_jobs`, `_run_jobs` (a
+  process pool; workers get the parent's `wowapi` paths and `FONTS_PATH`),
+  `cli.py` (`--jobs`); `test_parallel_specs.py` (7 tests; Forge's own tests
+  run serially unless they ask for workers, `conftest.py`). Measured on the
+  owner's PC (20 threads): `forge spec RaidLedger` (918 tests, 155 runs) took
+  26.5 s with one worker and 4.6 s with 20, with an identical JSON result.
+  Issue #167, planned 2026-12-07 (owner: "das Testen muss effizienter
+  werden")*
+- **FR-4.17** `forge spec <Addon> --file NAME ...`, `forge test <Addon> --file
+  NAME ...` and the MCP tools `forge_spec` and `forge_test` (`files`) MUST run
+  only the named spec files (`NAME` or `NAME.spec.lua` in `tests/`), each in
+  every world it runs in (FR-4.12), plus the load smoke run. The result MUST
+  name the files as `subset` and say that it is not a full offline pass. A name
+  with no spec file MUST fail and list the addon's spec files. A subset result
+  MUST NOT be stored as the offline gate's passing result (FR-16.16), and
+  `forge test --file` MUST NOT run live plans.
+  *IMPLEMENTED (2026-12-08, offline): `headless.select_spec_files`,
+  `run_specs(files=...)`, `spec_cache.offline_gate` (never stores or reuses a
+  subset), `cli.py` (`--file`), `workbench.test_addon`, `mcp_server.Forge`;
+  `test_spec_subset.py` (5 tests). Issue #168, decided 2026-12-08 by the owner
+  (all three entry points). While fixing one bug the whole suite ran after each
+  edit (RaidLedger: about 85 s)*
 
 ### 5. Acceptance plans (schema)
 
@@ -604,7 +636,7 @@ handling, sandbox limits, loopback-only binding, input validation) are in
 ### 10. Realm fixtures and peers
 
 - **FR-10.1** `master_loot` MUST spawn a creature near the graphical character,
-  kill it, form a party with a bot under master loot, open the real loot
+  kill it (since 2026-12-07 Forge's own loot boss, FR-10.22), form a party with a bot under master loot, open the real loot
   window on the client, and hold it open for the plan. Afterwards it MUST
   remove the creature and the party. The handshake files between Forge and
   the fixture MUST survive Windows briefly refusing a rename (another process
@@ -624,6 +656,29 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   in the container measurement (OQ-15) one targeting try failed twice (runs
   `689e079a4f93`, `67aa4cf2dbf2`); retry offline:
   `test_loot_scenario.py::test_a_slow_client_gets_time_to_see_the_corpse`*
+- **FR-10.22** `master_loot` and `boe_loot` MUST kill a boss, not trash, so
+  addons that track only boss loot can be tested (RaidLedger FR-RL-074,
+  decided 2026-12-07 by the owner of `wow-addons`). The bosses are Forge's own
+  creatures, written once from the reviewed `agent_scenarios/sql/forge_loot_bosses.sql`
+  (`INSERT IGNORE` only, as FR-10.8): "Forge Loot Boss" (entry 9500002, deDE
+  "Forge-Beuteboss") drops the Abyssal Crest (20513) and "Forge BoE Boss"
+  (9500003, deDE "Forge-BoE-Boss") the Lionfur Armor (17922), each at 100 %
+  and nothing else. Both are rank 3 (`UnitClassification` "worldboss"), level
+  80, with almost no melee damage, no AI script and no script name. Because
+  their loot is fixed, the first kill is always good (FR-10.15 then never
+  re-kills). A realm that does not know them yet ends the fixture as
+  `infrastructure_error` that asks for one worldserver restart.
+  *IMPLEMENTED (live 2026-12-07, wotlk-client `3c9ab6b`, the owner's realm after
+  one restart: every `master_loot` plan of wow-addons' RaidLedger targeted and
+  looted "Forge-Beuteboss", for example `RaidLedger-acceptance.json` run
+  `0eb3b8bac44c` (20/20), and `RaidLedger-boe-popup-acceptance.json` passed on
+  the BoE boss, run `5d2ff5ab9b07`; all 34 RaidLedger plans passed, the last
+  three after reruns `193b25d4ab20`, `327ec1f5dc3c`, `259f9529e183`):
+  `agent_scenarios/sql/forge_loot_bosses.sql`, `loot_boss_test.go`
+  (`ensureLootBoss`), `loot_roll_test.go`, `loot_scenario.py`;
+  `agent_scenarios/loot_boss_check_test.go::TestLootBossesAreFixedBossesWithOneItemEach`,
+  `test_loot_scenario.py`. The restart request on a realm without the rows is
+  checked offline only*
 - **FR-10.15** The corpse that `master_loot` (and `boe_loot`) hands to the plan
   MUST hold no item at or above the master-loot threshold (uncommon) other
   than the fixture's item, so a plan's roll always lands on that item. The
@@ -785,7 +840,8 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   because the character was still in Icecrown Citadel (map 631) from the
   Marrowgar sessions and never got the party invite.*
 - **FR-10.3** `raid_lead` MUST make the plan's character the party leader.
-  `boe_loot` MUST use a creature that always drops a bind-on-equip item.
+  `boe_loot` MUST use a creature that always drops a bind-on-equip item
+  (since 2026-12-07 Forge's own BoE boss, FR-10.22).
   *IMPLEMENTED (live, runs `81bb5148cbe4`, `88000397b237`):
   `test_loot_scenario.py::test_boe_variant_describes_its_own_corpse_and_item`*
 - **FR-10.4** `peer_roll` MUST make the fixture bot roll in the given range,
@@ -1435,7 +1491,10 @@ harder (ARCHITECTURE.md DR-10).
   logged out and RaidLedger's file holds the scale it set): `src/world/SavedVariables.ts`,
   `src/gateway/WtfFolder.ts`; `tests/addons.test.ts`. `/reload` live 2026-12-01 (wotlk-client `1684585`,
   manual check): `ReloadUI()` wrote the add-on's in-memory value, kept the
-  character in the world, and the new interface read it back*
+  character in the world, and the new interface read it back. Since 2026-12-08
+  a Forge session no longer logs out at its end (FR-16.23), so only `/reload`
+  writes them during Forge runs (FR-16.19); the client's logout write stays as
+  built*
 - **FR-16.4** With `automation_backend = "browser"`, `agent session` MUST
   start the gateway and the web server bound to `127.0.0.1` only, start a
   headless Chromium with its own fresh profile, log in the plan's test
@@ -1699,6 +1758,27 @@ harder (ARCHITECTURE.md DR-10).
   `::test_the_cli_creates_lanes_and_prints_the_config_line`. Decided 2026-12-02 by the owner ("leg den zweiten
   Test-Account an ... so, dass jeder Test als eigener User laufen
   könnte")*
+- **FR-16.23** After the last plan of a session or batch has been judged and
+  its evidence taken, the session MUST end its clients without `Logout()` and
+  without waiting for the client's 20 s logout timer: it closes the browser
+  client's processes (FR-16.9), which drops the realm connections. The next
+  session logs the same accounts in over the old session. A login the realm
+  refuses MUST end that session as `infrastructure_error` naming the client's
+  login message (for example `LOGIN_ALREADYONLINE`), never `passed`. Nothing
+  later reads the SavedVariables a logout would write: each session has its
+  own WTF folder (FR-16.3, FR-16.5).
+  *IMPLEMENTED (live 2026-12-08, wotlk-client `3c9ab6b`, with PR #165's loot
+  bosses merged locally: `RaidWishlist-two-player` and right after it, with the
+  same accounts, `RaidWishlist-raider-beute` passed, runs `b0cfb1ba95fa`
+  (19/19) and `14d06a554011` (7/7); the second logged in over the first in
+  8.0 s, and `logout` took 1.2 and 1.1 s instead of 21.8 and 21.1 s (runs
+  `071cf616dc55`, `fc2373aa0406`); the second plan's total fell from 52.9 to
+  32.1 s): `browser_session._live`, `BrowserClient._login_message`;
+  `test_browser_backend.py::test_a_full_run_judges_the_bridge_report_and_ends_without_logout`,
+  `::test_a_refused_login_names_the_clients_message`,
+  `test_browser_batch.py::test_plans_with_the_same_login_share_one_client_and_reload_between_them`.
+  A refused login is checked offline only. Issue #166, decided 2026-12-08 by
+  the owner ("it should work to just log over the active session")*
 
 
 ### 17. Easy start (`forge`, `forge test`)
@@ -1723,7 +1803,8 @@ commands and test an addon without reading the specs.
   `::test_a_failing_addon_says_what_failed`, `::test_check_and_spec_take_an_addon_name_too`*
 - **FR-17.3** `forge test <Addon> --live` MUST run the addon's live plans
   (FR-15.2) only with `--approve-fixtures`, and otherwise say that the plans
-  need that approval; `--plan` picks plans by name. How they run: FR-17.8
+  need that approval; `--plan` picks plans by name, `--affected` the plans a
+  change touches (FR-17.10). How they run: FR-17.8
   (until 2026-12-02 one at a time, stopping at the first
   `infrastructure_error`).
   *IMPLEMENTED (2026-12-01): `workbench.run_live`;
@@ -1797,6 +1878,27 @@ commands and test an addon without reading the specs.
   `test_workbench.py::test_live_plans_run_only_with_approval_as_batches_over_lanes`.
   Not run live through `forge test` yet; it calls the same `run_browser_lanes`
   as `agent session --lanes` (FR-16.21, live)*
+- **FR-17.10** `forge test <Addon> --live --affected [--since REF]
+  --approve-fixtures` MUST run exactly the addon's plans that `forge agent
+  affected` (FR-16.18) lists for the change since `REF` (default as there): of
+  the plans in the addon's plan folders (FR-14.7) that name the addon as
+  `addon` or as a companion (a member add-on is always one of those), the ones
+  whose plan file, addon or companion files changed, or Forge's live path when
+  the addon lives in Forge's repository. They run as batches over lanes
+  (FR-17.8). The output MUST name each plan that runs with its reasons, and
+  each plan left out and why. When no plan is affected, nothing starts and it
+  says so. Without approval it names the plans that would run. An unknown
+  `REF`, an addon outside a git checkout, and `--since` without `--affected`
+  or `--affected` without `--live` MUST fail. `forge release` still runs
+  every plan (FR-15.2).
+  *IMPLEMENTED (2026-12-08, offline): `workbench.plans_using`,
+  `affected_plans`, `print_affected`, `run_live(plans=...)`, `cli.py`
+  (`--affected`, `--since`); `test_live_affected.py` (6 tests). Tried without
+  approval in `wow-addons` (nothing started): since the last commit, which
+  changed `RaidLedger.lua`, all 37 plans that load RaidLedger were listed,
+  because the check works per file. Issue #177, from the brainstorm of
+  2026-12-07 (owner: "genau"): after a fix the related plans were picked by
+  hand*
 - **FR-17.9** `forge setup` (FR-17.7) and live tests on the browser backend
   MUST work on Linux (any distribution with glibc; Nix not required), as on
   Windows:

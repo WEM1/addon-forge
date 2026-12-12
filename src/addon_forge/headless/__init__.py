@@ -19,6 +19,7 @@ instruction budget and a memory cap.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import re
 
@@ -292,16 +293,104 @@ def spec_locales(spec: Path) -> tuple[str, ...]:
     return (pinned.group(1).decode(),) if pinned else LOCALES
 
 
-def run_specs(addon_dir: Path) -> dict:
+def select_spec_files(addon_dir: Path, names) -> list[Path]:
+    """The spec files a quick round names (FR-4.17): `NAME` or `NAME.spec.lua` in tests/, in suite
+    order. An unknown name fails and lists the addon's spec files."""
+    if isinstance(names, (str, bytes)) or not names:
+        raise ValueError("files must be a non-empty list of spec file names")
+    known = {spec.name: spec for spec in spec_files(addon_dir)}
+    chosen = set()
+    for name in names:
+        name = str(name)
+        file = name if name.endswith(".spec.lua") else f"{name}.spec.lua"
+        if file not in known:
+            listing = ", ".join(known) or "none"
+            raise ValueError(f"No spec file {name!r} in {addon_dir.name}/tests. Spec files: {listing}")
+        chosen.add(file)
+    return [spec for spec in known.values() if spec.name in chosen]
+
+
+def spec_jobs(jobs: int | None = None) -> int:
+    """How many worker processes run specs (FR-4.16): `jobs`, else FORGE_SPEC_JOBS, else one per CPU
+    core; never more than the cores."""
+    cores = os.cpu_count() or 1
+    if jobs is None:
+        setting = os.environ.get("FORGE_SPEC_JOBS", "").strip()
+        try:
+            jobs = int(setting) if setting else cores
+        except ValueError:
+            raise ValueError(f"FORGE_SPEC_JOBS must be a whole number, not {setting!r}") from None
+    if jobs < 1:
+        raise ValueError(f"Spec jobs must be at least 1, not {jobs}")
+    return min(jobs, cores)
+
+
+def _jobs(addon_dir: Path, specs) -> list[tuple]:
+    """The spec runs in suite order: the load smoke run per world, then each spec file per world."""
+    return ([(addon_dir, None, locale) for locale in LOCALES]
+            + [(addon_dir, spec, locale) for spec in specs for locale in spec_locales(spec)])
+
+
+def _run_job(job: tuple) -> dict:
+    addon_dir, spec, locale = job
+    return run_addon(addon_dir, spec, locale=locale)
+
+
+def _settings() -> dict:
+    """What a worker must read like Forge's process: the API data and the font sizes (FR-4.16)."""
+    return {"DUMP_PATH": wowapi.DUMP_PATH, "CODEX_DIR": wowapi.CODEX_DIR, "DECOMP_DIR": wowapi.DECOMP_DIR,
+            "FONTS_PATH": FONTS_PATH}
+
+
+def _init_worker(settings: dict) -> None:
+    global FONTS_PATH
+    for name in ("DUMP_PATH", "CODEX_DIR", "DECOMP_DIR"):
+        setattr(wowapi, name, settings[name])
+    FONTS_PATH = settings["FONTS_PATH"]
+
+
+def _worker_died(job: tuple, error: BaseException) -> dict:
+    addon_dir, spec, locale = job
+    return {"status": "failed", "spec": spec.relative_to(addon_dir).as_posix() if spec else None,
+            "locale": locale, "load_errors": [f"The spec worker process died before this run ended: {error}"],
+            "errors": [], "tests": [], "diagnostics": [], "chat": [], "sent": [], "sketches": []}
+
+
+def _run_jobs(jobs: list[tuple], workers: int, fn=_run_job) -> list[dict]:
+    """Each job in its own fresh world, in parallel worker processes when there is more than one;
+    the runs come back in job order. A worker that dies fails its runs (FR-4.16)."""
+    if workers <= 1 or len(jobs) <= 1:
+        return [fn(job) for job in jobs]
+    from concurrent.futures import ProcessPoolExecutor
+    from concurrent.futures.process import BrokenProcessPool
+    runs = []
+    with ProcessPoolExecutor(max_workers=min(workers, len(jobs)), initializer=_init_worker,
+                             initargs=(_settings(),)) as pool:
+        futures = [pool.submit(fn, job) for job in jobs]
+        for job, future in zip(jobs, futures):
+            try:
+                runs.append(future.result())
+            except BrokenProcessPool as exc:
+                runs.append(_worker_died(job, exc))
+    return runs
+
+
+def run_specs(addon_dir: Path, files=None, *, jobs: int | None = None) -> dict:
     """Load smoke plus every spec file, in an English and a German world (FR-4.12). Each run gets a
-    fresh world; a spec passes only when it passes in every world it runs in."""
+    fresh world; a spec passes only when it passes in every world it runs in. With `files`, only those
+    spec files run (FR-4.17): the result names them as `subset` and is not a full offline pass. The
+    runs go to `jobs` worker processes (FR-4.16, `spec_jobs`)."""
     addon_dir = addon_dir.resolve()
-    runs = [run_addon(addon_dir, locale=locale) for locale in LOCALES]
-    runs += [run_addon(addon_dir, spec, locale=locale)
-             for spec in spec_files(addon_dir) for locale in spec_locales(spec)]
+    specs = spec_files(addon_dir) if files is None else select_spec_files(addon_dir, files)
+    runs = _run_jobs(_jobs(addon_dir, specs), spec_jobs(jobs))
     tests = sum(len(r["tests"]) for r in runs)
     passed = sum(1 for r in runs for t in r["tests"] if t.get("status") == "passed")
-    return {"status": "passed" if all(r["status"] == "passed" for r in runs) else "failed",
-            "addon": addon_dir.name, "specs": len(spec_files(addon_dir)), "tests": tests, "passed": passed,
-            "runs": runs,
-            "note": "Offline emulation: fast feedback, not proof of in-client behaviour."}
+    result = {"status": "passed" if all(r["status"] == "passed" for r in runs) else "failed",
+              "addon": addon_dir.name, "specs": len(specs), "tests": tests, "passed": passed,
+              "runs": runs,
+              "note": "Offline emulation: fast feedback, not proof of in-client behaviour."}
+    if files is not None:
+        result["subset"] = [spec.name for spec in specs]
+        result["note"] = (f"Subset: only {', '.join(result['subset'])} and the load smoke run ran; "
+                          "not a full offline pass. " + result["note"])
+    return result

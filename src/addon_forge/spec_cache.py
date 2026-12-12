@@ -56,12 +56,14 @@ def offline_gate(addon: Path, *, run: Callable[[Path], dict], roots: Iterable[Pa
     record = record_path(addon)
     try:
         saved = json.loads(record.read_text(encoding="utf-8"))
-        if saved.get("fingerprint") == key and saved.get("result", {}).get("status") == "passed":
+        if (saved.get("fingerprint") == key and saved.get("result", {}).get("status") == "passed"
+                and "subset" not in saved["result"]):   # FR-4.17: a quick round is never the gate's pass
             return {**saved["result"], "cached": True}
     except (OSError, ValueError, AttributeError):
         pass
     result = run(addon)
-    if result.get("status") == "passed" and fingerprint(addon, roots, listed) == key:
+    if (result.get("status") == "passed" and "subset" not in result
+            and fingerprint(addon, roots, listed) == key):
         record.parent.mkdir(parents=True, exist_ok=True)
         # Lanes may write at once (FR-16.21): a whole file or none.
         import os
