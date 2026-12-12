@@ -148,7 +148,7 @@ def _read_state(path: Path) -> dict | None:
         if path.is_symlink() or path.stat().st_size > 4096:
             raise RuntimeError("Untrusted or oversized loot fixture state")
         state = json.loads(path.read_text(encoding="utf-8"))
-    except (FileNotFoundError, ValueError, UnicodeError):
+    except (FileNotFoundError, PermissionError, ValueError, UnicodeError):   # Windows refuses a file another process holds; callers ask again
         return None
     return state if isinstance(state, dict) else None
 

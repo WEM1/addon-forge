@@ -477,3 +477,20 @@ def test_shard_kill_gives_up_after_five_kills_without_a_shard(tmp_path):
         (tmp_path / f"cmd-{number:03d}.done.json").write_text('{"result": "ok", "names": ["Rotface"]}')
     assert peer.shard_kill("rotface_25h") == "no_shard"
     assert (tmp_path / "cmd-005.json").exists() and not (tmp_path / "cmd-006.json").exists(), "at most 5 kills"
+
+
+def test_a_briefly_held_answer_is_read_again(tmp_path, monkeypatch):
+    """Windows refuses to open a file another process holds; a whole live batch ended on it (2026-12-12)."""
+    (tmp_path / "cmd-001.done.json").write_text('{"result": "ok"}')
+    real, calls = Path.read_text, []
+
+    def held(self, *args, **kwargs):
+        calls.append(self)
+        if len(calls) == 1:
+            raise PermissionError(13, "Permission denied")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", held)
+    clock, sleep = fake_clock()
+    peer = loot_scenario.FixturePeer(tmp_path, Proc(), "Flobot", clock=clock, sleep=sleep)
+    assert peer.wait(1, timeout=1) == "ok" and len(calls) == 2

@@ -608,7 +608,10 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   window on the client, and hold it open for the plan. Afterwards it MUST
   remove the creature and the party. The handshake files between Forge and
   the fixture MUST survive Windows briefly refusing a rename (another process
-  holding the file): both sides retry for up to 5 s. The client MUST keep
+  holding the file): both sides retry for up to 5 s.
+  A read Windows refuses for the same reason MUST be tried again until the
+  step's own timeout (2026-12-12, it had ended a whole batch:
+  `test_loot_scenario.py::test_a_briefly_held_answer_is_read_again`). The client MUST keep
   trying to target the corpse for up to 10 s, because a slow client learns of
   it later than the bot kills it.
   *IMPLEMENTED (live): `loot_scenario.py`, `agent_scenarios/loot_roll_test.go`;
