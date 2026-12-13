@@ -1,0 +1,4 @@
+## Interface: 30300
+## Title: ForgeInstanceWatch
+## Notes: Example companion for the icc25_instance fixture: records the raid instance and its lock
+Core.lua

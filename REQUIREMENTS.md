@@ -339,7 +339,30 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   (dotted path, at most 10 per client), `chat_contains`, `event_fired`,
   `no_lua_errors`, `player_in_world`, `target_player` (needs a peer) and
   `party_count_at_least` (0-4).
-  *IMPLEMENTED: `test_agent_workflow.py::test_new_checks_are_strict_about_keys_and_values`*
+  `frame_text_contains` passes only when the frame is visible (the bridge's
+  `visible`, `IsVisible`) and its text contains the value; a hidden frame
+  fails with `hidden` as what was seen, because a hidden row keeps its last
+  text (added 2026-12-11, issue #175: in robinschweitz/wow-addons#23 a
+  hidden row kept its old text and a plan passed on the old code).
+  `global_count` (`path`, a dotted global path to a table, and `value`,
+  0-1000) passes when that table has exactly `value` array entries (`#t`);
+  a path that is not a table fails with what was seen. Its path counts
+  toward the 10 watched globals per client (added 2026-12-11, issue #176:
+  plans said "one award" with `history.2.itemID = null`).
+  *IMPLEMENTED: `test_agent_workflow.py::test_new_checks_are_strict_about_keys_and_values`;
+  `global_count` (offline): `test_scenario_plan.py::test_global_count_counts_a_tables_entries`,
+  `::test_global_count_is_strictly_validated`, `wow/ForgeTestBridge/tests/bridge.spec.lua`
+  (bridge v5 `counts`). Live 2026-12-13 (wotlk-client `3c9ab6b`, wow-addons
+  `5bbc5f9`): wow-addons' `RaidLedger-new-raid-group-acceptance.json` with its
+  two `history.2.itemID = null` checks replaced by `global_count
+  RaidLedgerDB.history` (lead and member) passed with value 1 (run
+  `c82ddbe7eed1`, 13/13) and failed only those two checks with value 2
+  ("expected 2, seen 1", run `c82d08767a63`);
+  hidden frames: `test_scenario_plan.py::test_frame_text_contains_fails_on_a_hidden_frame`;
+  live 2026-12-13 (wotlk-client `8f93c71`, wow-addons `040d3de`, two lanes): of
+  wow-addons' 50 plans, 37 passed and 13 failed only on checks of hidden frames
+  (batch `b6d5da7281ba`); with those checks moved to where their frames are shown
+  (robinschweitz/wow-addons#52) all 13 passed (batch `2b985e6cc710`)*
 - **FR-5.3** The system MUST support at most 30 steps with at most 180 s of
   waiting in total: `slash`, `roll` and `peer_roll` (1 <= low <= high <= 10000),
   `wait` (0-60 s), `wait_until` (FR-16.17), `click`, `hardware_click`, `paste` (registered edit box,
@@ -351,7 +374,11 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `boss_kill`, `boss_target` and `chest_open`, each naming one of FR-10.19's
   fixed bosses or chests (added 2026-12-01), and with the `boss_fight` fixture
   `forge_boss` (`phase_2`, `phase_3`, `kill`; forward only, each at most once;
-  FR-10.8, added 2026-12-02: `test_agent_workflow.py::test_forge_boss_steps_are_validated`).
+  FR-10.8, added 2026-12-02: `test_agent_workflow.py::test_forge_boss_steps_are_validated`), and
+  with the `icc25_instance` fixture `instance_boss_kill` (`lord_marrowgar`;
+  FR-10.23, added 2026-12-08: `test_icc25_instance.py`), `quest_add` and
+  `instance_shard_kill` (`festergut`, `rotface`; FR-10.25, added 2026-12-12), and with `raid_lead`
+  `master_looter` (`self`, `peer`, `member`; FR-10.24, added 2026-12-12).
   *IMPLEMENTED (`peer_say` live: session `d26c83592992`, bridge run `4b80e79fb9ad`, 2026-10-26):
   `test_scenario_plan.py::test_a_plan_may_have_up_to_30_steps_and_no_more`
   (raised from 20 by the owner on 2026-12-02: setting the 3 s roll timer
@@ -362,11 +389,15 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `::test_companions_and_paste_steps_are_validated`,
   `::test_hardware_click_steps_are_validated`*
 - **FR-5.4** The system MUST support the fixtures `master_loot`, `raid_lead`,
-  `boe_loot`, `boss_loot` and `boss_fight`. `raid_lead`, `boe_loot`,
+  `boe_loot`, `boss_loot`, `boss_fight` and `icc25_instance`. `raid_lead`, `boe_loot`,
   `boss_loot` and `boss_fight` MUST require `master_loot`; `boss_loot` MUST NOT
   be combined with `boe_loot`, `boss_fight` with neither of them, and
   `boss_kill`, `boss_target` and `chest_open` MUST require `boss_loot`, and
-  `forge_boss` MUST require `boss_fight`.
+  `forge_boss` MUST require `boss_fight`. `icc25_instance` MUST require
+  `master_loot` alone (no other loot fixture, no `raid_lead`, no `member`), and
+  `instance_boss_kill` MUST require it (FR-10.23, added 2026-12-08). `raid_group`
+  MUST require `master_loot` and MUST NOT be combined with `icc25_instance`
+  (FR-10.24, added 2026-12-12).
   Fixtures and steps MUST require the bridge observer, and fixtures MUST
   require `peers` = 0, except the `party` fixture (FR-10.11), which MUST have
   `peers` 1-4, MUST stand alone (no other fixture, no `member`). `peer_roll`, `peer_trade`, `peer_trade_accept` and `peer_say` MUST require
@@ -418,8 +449,8 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   *IMPLEMENTED (live): `test_agent_workflow.py::test_report_success_requires_independent_snapshot`,
   `::test_no_telemetry_never_passes`;
   `test_scenario_plan.py::test_check_frame_not_reported_is_not_a_false_pass`*
-- **FR-6.6** A report from a bridge other than the current version (v4 since
-  2026-12-01, FR-6.13) MUST give
+- **FR-6.6** A report from a bridge other than the current version (v5 since
+  2026-12-11, FR-8.2; v4 since 2026-12-01, FR-6.13) MUST give
   `infrastructure_error` with restart instructions.
   *IMPLEMENTED: `test_agent_workflow.py::test_old_bridge_report_is_infrastructure_error`*
 - **FR-6.7** `no_lua_errors` MUST count errors from the addon, its companions,
@@ -530,6 +561,46 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `test_run_report.py::test_the_page_shows_steps_checks_screenshots_and_errors`,
   `::test_client_text_on_the_page_is_escaped`,
   `::test_an_overview_links_each_plans_page`. No live run has written one yet*
+- **FR-6.17** `forge agent session PLAN --against REF --approve-fixtures`
+  MUST counter-check a plan: run it live on the current files, then, when
+  that run passed, a second time with the same plan file on the plan's
+  addons and companions as committed at REF (a commit of the git checkout
+  that holds the addons), and report `counter_check`: `failed_as_expected`
+  only when the REF run is `failed`, `vacuous` when it is `passed` (the plan
+  does not catch the change), and `inconclusive` for an
+  `infrastructure_error` on REF or when the current run did not pass (then
+  REF does not run). The REF run takes the addons from `git archive` into
+  a folder under `.forge-runs/against/` beside the addons, where its
+  evidence stays; the offline specs (FR-6.3) MUST NOT block it (the old
+  code fails the new specs), the static checks still run (SC-025, SC-026).
+  The checkout's files, index and `HEAD` MUST NOT change. An unknown REF, a
+  REF without one of the addons, or `--against` with more than one plan or
+  with `--lanes` MUST fail before anything starts. Without approval it only
+  previews, naming the commit. Both runs are logged (FR-6.12) and the result
+  names both run IDs. The CLI exits 0 only for `failed_as_expected`.
+  *IMPLEMENTED (live 2026-12-13, wotlk-client `3c9ab6b`, wow-addons `5bbc5f9`:
+  `RaidLedger-new-raid-group-acceptance.json --against 5efc750` passed on the
+  current files (run `fd954ac4893b`, 13/13) and failed on 5efc750 (run
+  `871bb3761d06`, 7/13): `failed_as_expected`; `RaidLedger-window-acceptance.json
+  --against 5efc750` passed on both (runs `82a9691a4180`, `fb0b95c19462`):
+  `vacuous`, exit 1; `--against nosuchref` failed before anything started; the
+  checkout's `git status` was the same afterwards): `counter_check.counter_check`,
+  `browser_session._prepare(offline_gate=False)`, `cli.py` (`--against`);
+  `test_counter_check.py`. Issue #174,
+  from the brainstorm of 2026-12-07 (owner: "top"): done by hand twice in
+  robinschweitz/wow-addons#23*
+- **FR-6.18** A command whose standard output is a JSON result (`agent
+  session`, `run-plan`, `test --live`, the MCP tools) MUST NOT write anything
+  else to standard output: the realm checks of a fixture preflight
+  (`agent_realm._preflight`, `local_realm.check_compose`) write their lines to
+  standard error. The `local-realm` commands, whose output these lines are,
+  keep printing them to standard output.
+  *IMPLEMENTED (offline): `local_realm.check_compose(out=...)`,
+  `agent_realm._preflight` (`sys.stderr`);
+  `test_local_realm.py::test_the_fixture_preflight_writes_nothing_to_stdout`,
+  `::test_local_realm_commands_still_print_the_compose_check`. Issue #194.
+  Found live 2026-12-13: `agent session --approve-fixtures` with a realm
+  fixture printed "Verified Docker Compose binds ..." before the JSON*
 - **FR-7.1** `agent session PLAN --approve-fixtures` MUST check the plan's
   addons, deploy them before starting the client, start the marked test
   client, log in through the SDK with vault credentials, enter the plan's
@@ -601,9 +672,12 @@ handling, sandbox limits, loopback-only binding, input validation) are in
 - **FR-8.2** The bridge report MUST contain the run ID, the bridge and schema
   version, test results, captured Lua errors (each distinct message once, with
   a count, at most 50) and a snapshot: player, target, party or raid,
-  registered frames (shown, size, text), recent chat, event counts and watched
+  registered frames (shown, size, text), recent chat (each line up to 400
+  characters: a full 255-character message with its links), event counts and watched
   globals. Since v4 it also maps each captured error to the addon it was
-  raised in (`errorSources`, FR-6.13).
+  raised in (`errorSources`, FR-6.13). Since v5 (2026-12-11) it also gives,
+  for each watched path that names a table, its number of array entries
+  (`counts`, capped at 1001), for `global_count` (FR-5.2).
   *IMPLEMENTED (live): `test_reports.py::test_parse_versioned_bridge_snapshot`,
   `::test_bridge_source_contains_telemetry_contract`*
 - **FR-8.3** The bridge MUST return its report as JSON in the same SDK call
@@ -633,7 +707,10 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   window on the client, and hold it open for the plan. Afterwards it MUST
   remove the creature and the party. The handshake files between Forge and
   the fixture MUST survive Windows briefly refusing a rename (another process
-  holding the file): both sides retry for up to 5 s. The client MUST keep
+  holding the file): both sides retry for up to 5 s.
+  A read Windows refuses for the same reason MUST be tried again until the
+  step's own timeout (2026-12-12, it had ended a whole batch:
+  `test_loot_scenario.py::test_a_briefly_held_answer_is_read_again`). The client MUST keep
   trying to target the corpse for up to 10 s, because a slow client learns of
   it later than the bot kills it.
   *IMPLEMENTED (live): `loot_scenario.py`, `agent_scenarios/loot_roll_test.go`;
@@ -669,6 +746,29 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `agent_scenarios/loot_boss_check_test.go::TestLootBossesAreFixedBossesWithOneItemEach`,
   `test_loot_scenario.py`. The restart request on a realm without the rows is
   checked offline only*
+- **FR-10.26** Before the `party` and `master_loot` fixtures (and those built
+  on them) start, after Forge submits `LeaveParty()` for the graphical test
+  character, Forge MUST poll `GetNumPartyMembers()` every 0.25 s for up to
+  5 s and go on as soon as it is 0. When it is still not 0 after 5 s, or the
+  client cannot answer, the fixture MUST fail closed as before ("Graphical
+  test character is still in a party before fixture start").
+  *IMPLEMENTED (live 2026-12-13, wotlk-client `3c9ab6b`, wow-addons `5bbc5f9`:
+  `RaidLedger-acceptance.json` passed 20/20 with the new wait, fixture 9.7 s, run
+  `d543588fe5c6`; the try before, run `63e881ee5539`, hit the session time limit
+  in the fixture before its log began, with a slow client start (16.2 s) and no
+  screenshot, while another program loaded the PC; the stale-party case itself
+  is checked offline only): `loot_scenario.wait_party_empty`, used
+  by `master_loot_fixture` and `party_scenario.party_fixture`;
+  `test_loot_scenario.py::test_a_party_that_empties_within_five_seconds_is_waited_for`,
+  `::test_a_party_that_never_empties_still_fails_closed`,
+  `::test_a_client_that_cannot_count_its_party_fails_closed`,
+  `::test_master_loot_waits_for_a_stale_party_before_it_starts`,
+  `test_party_scenario.py::test_party_fixture_waits_for_a_stale_party_to_empty`.
+  Issue #195. Found live 2026-12-13 (lane 2, Laneaa): after one
+  plan failed a step, the fixed 1 s wait was too short and the next 13 plans
+  of the batch ended as `infrastructure_error`; a fresh run of the same plans
+  passed the check. ASSUMPTION: leaving takes the client more than 1 s but
+  well under 5 s*
 - **FR-10.15** The corpse that `master_loot` (and `boe_loot`) hands to the plan
   MUST hold no item at or above the master-loot threshold (uncommon) other
   than the fixture's item, so a plan's roll always lands on that item. The
@@ -747,7 +847,14 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   in `gameobject_template_addon`, so no client can use one spawned outside the
   instance (live run `b92960fcf828`). The client then right-clicks it through
   the real input path, at a point of it no window covers (wotlk-client casts
-  the lock's opening spell), until the master-loot window opens. Loot is the realm's own 10-player
+  the lock's opening spell), until the master-loot window opens. The client itself notes
+  each loot window as it opens (`LOOT_OPENED`), so one that an addon empties and closes at once
+  still counts as opened (runs `9a3e791607cd`, `f05558e8620a`, 2026-12-13: RaidLedger's collector
+  did it in 130 ms;
+  `test_loot_scenario.py::test_a_loot_window_an_addon_empties_at_once_still_counts_as_open`;
+  live 2026-12-13: that plan failed in 2 of 3 runs before and passed all 8 it completed since, for example
+  `d683bb1aef07`).
+  Loot is the realm's own 10-player
   normal loot. Names and IDs are fixed in the fixture; the plan names only
   the step's value. Every creature and chest the fixture spawns is removed
   when the fixture ends, and a `chest_open` first removes the chest the step
@@ -1052,6 +1159,132 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `RaidWishlist-two-player-acceptance.json` (run `ced5e5b7ad1b`, which then failed
   on the plan, not the fixture). `party`, `create-player` and `create-lanes`
   in the container are not run live yet*
+
+- **FR-10.23** A plan MUST be able to put its character into a real
+  Icecrown Citadel 25-player instance and have it saved there, so an addon
+  can read the instance's ID and lock (`GetInstanceInfo`, `RequestRaidInfo`,
+  `GetSavedInstanceInfo`, `UPDATE_INSTANCE_INFO`, the system line
+  `INSTANCE_SAVED`; RaidLedger FR-RL-075). The fixture `icc25_instance`
+  (with `master_loot`; not with `raid_lead`, `boe_loot`, `boss_loot` or
+  `boss_fight`; with `raid_lead` the bot no longer leads the group, and only the
+  leader can make the raid) turns the bot's party into a raid, sets the 25-player normal raid
+  difficulty as its leader, and brings the bot and the character into the
+  instance (map 631) at a fixed spot: the bot with `.go xyz`, the character
+  with `.tele name <character> ICCInstance` (game_tele 1952), because
+  `.summon` into an instance needs a permission the bot lacks (live run
+  `d8f0d63dc6db`). The character is raised to level 80 (ICC's
+  `dungeon_access_template`) and stays at 80 (owner decision 2026-12-08: more
+  realistic: 80 is the test characters' level now, and `raid_lead` sets 80
+  instead of 10). Before any step runs, the plan's client MUST report a
+  25-player raid instance (`GetInstanceInfo`; the 3.3.5a client has no map ID
+  for addons, and the character came from the open world), else the fixture
+  ends as `infrastructure_error`. A step `instance_boss_kill`
+  (`lord_marrowgar`, Lord Marrowgar 36612, the instance's first boss) makes
+  the bot kill the boss with `.damage`: a kill by a player of a creature
+  with `CREATURE_FLAG_EXTRA_INSTANCE_BIND` binds every player in the instance
+  (AzerothCore `Unit::Kill`, `InstanceMap::PermBindAllPlayers`), and the
+  server tells the client with `SMSG_INSTANCE_SAVE_CREATED`. When the
+  fixture ends, also on failure, it MUST bring the character and the bot back
+  to the open world and then remove their Icecrown Citadel locks with
+  `.instance unbind 631 1` (which keeps the lock of the map a character is on,
+  so the teleport comes first), so no later plan starts in the instance or
+  with its lock (FR-10.17). The bot selects each character first and sends the
+  command without a name: AzerothCore at Forge's pin `ac4be30f` refuses it with
+  one. The fixture MUST do the same before it enters, because a killed run never
+  reaches its cleanup, and MUST check with a fixed read-only query of the
+  characters database that no lock is left; a lock left at the start ends it as
+  `infrastructure_error`. Every command, map, spot and creature is fixed in
+  the fixture; a plan names only the fixture and the step's value (SC-014).
+  Festergut and Rotface can be looted there too (FR-10.25). Heroic difficulty
+  and other bosses are `TO BE DECIDED`. Issue #183, from robinschweitz/wow-addons#33; decided by the owner on
+  2026-12-08 ("Ja, Fixture bauen"). (FR-10.22 is taken by #165.)
+  *IMPLEMENTED (live on the pinned AzerothCore `ac4be30f`, 2026-12-13, wotlk-client `8f93c71`:
+  runs `e4d5ca3e49fb` and `7337dadaaa37` passed 9/9 one after the other; each
+  entered a fresh instance (locks 1 and 2), and the realm held no ICC lock for
+  the character after either run. Before (live 2026-12-08, wotlk-client `3c9ab6b`:
+  `examples/forge-icc25-instance-scenario.json` with the observer addon
+  `examples/ForgeInstanceWatch` passed 10/10 twice in a row (one check, the deDE
+  text of `INSTANCE_SAVED`, was a diagnostic and removed afterwards), runs
+  `ee9016d1db3f` and `965068efd64d`: the client was in "Eiskronenzitadelle
+  (25 Spieler)", `GetInstanceInfo` gave raid, difficulty 2 and 25 players, the
+  bot's kill showed `INSTANCE_SAVED` and `GetSavedInstanceInfo` listed the
+  lock at difficulty 2; the second run got a new `INSTANCE_SAVED`, so the
+  first run's unbind had worked, and the log shows the level put back (since changed: the character stays at 80). The
+  instance's difficulty reaches addons only after `PLAYER_ENTERING_WORLD`
+  (run `bd9f8e684264` read 1 and 10 players there): read it again on
+  `UPDATE_INSTANCE_INFO` or `PLAYER_DIFFICULTY_CHANGED`, as the minimap does.
+  wotlk-client raises `SMSG_CALENDAR_RAID_LOCKOUT_ADDED is not handled` at the
+  bind (a client error, not the addon's). Offline:
+  `agent_scenarios/icc25_instance_test.go`,
+  `icc25_check_test.go::TestIcc25InstanceSendsOnlyFixedCommands`,
+  `tests/test_icc25_instance.py` (7 tests), and the emulator's open-world
+  `GetInstanceInfo` (`tests/emulation/ClientFidelity/tests/world.spec.lua`).
+  Unbind corrected 2026-12-13 after the review of PR #184: the named command
+  worked only on the owner's newer AzerothCore (`69a66b8c`). Live there with
+  wotlk-client `8f93c71`: runs `c5b49c442a4f` and `9bc55416b8a8` passed 9/9, each
+  in its own instance (1, 2) with no lock left; after run `5781fb5404d9`, whose
+  fixture was killed after the boss kill, run `8e1fedce0eee` removed the left lock
+  (3) and entered a fresh instance (4). With the check that the character is inside
+  (2026-12-13): run `11bf856203f6` passed 9/9 on the same realm)*
+
+- **FR-10.24** A plan MUST be able to run its loot fixture in a raid group, and
+  to choose who the master looter is, so that rules that hold only in a raid
+  (RaidLedger FR-RL-055: the raid leader is always an editor) can be tested.
+  The fixture `raid_group` (with `master_loot`) raises the plan's characters to
+  level 80 and turns the bot's party into a raid before anything is killed; the
+  fixture fails as `infrastructure_error` unless the client then sees a raid.
+  The bot stays raid leader, or hands the raid to the plan's character with
+  `raid_lead`. It MAY be combined with every fixture that extends
+  `master_loot`, except `icc25_instance`, which makes its own raid. The step
+  `master_looter` (`self`, `peer` or `member`) makes the main client, which
+  must lead the group (`raid_lead`), give the master looter role to itself, the
+  fixture bot or the plan's `member`, through the client's own `SetLootMethod`
+  with a fixed template; names come from the fixture and the plan, never from
+  the step.
+  *IMPLEMENTED (live 2026-12-13, wotlk-client `8f93c71`: 39 plans of
+  `wow-addons` with `raid_group` passed, for example `RaidLedger-acceptance`
+  (`90b22ceb0f17`), with `boe_loot` `RaidLedger-boe-popup` (`b7f42afda55f`),
+  with `boss_loot` `RaidLedger-boss-loot` (`a8a851995d2f`), with a member
+  `RaidWishlist-two-player` (`a0f1fa671c3d`), and with `raid_lead` and
+  `master_looter` `member` `RaidLedger-editor-rights` (`f89fcdbbe675`).
+  `master_looter` `self` and `peer`, and `raid_group` with `boss_fight`, are
+  checked offline only. The step answers `ok` once it called `SetLootMethod`,
+  so a plan needs a check that shows the new master looter): `scenario_plan`,
+  `plan_steps._master_looter_code`,
+  `loot_scenario.master_loot_fixture`, `agent_scenarios/loot_roll_test.go`;
+  `tests/test_raid_group.py`. Decided 2026-12-12 while testing
+  wow-addons#44 live: since then nobody in a plain party may edit a ledger
+  unless listed, so the loot plans need a raid*
+
+- **FR-10.25** A plan MUST be able to loot the Shadowmourne quest items in the
+  real Icecrown Citadel as master looter. AzerothCore hands a raid quest's item
+  to a raid group only inside a raid of that size (`Player::HasQuestForItem`),
+  so `boss_loot`'s open-world 25-player bosses (FR-10.19) cannot give them to a
+  raid, and since wow-addons#44 a ledger needs a raid. With `icc25_instance`
+  (25-player normal) a plan may use `quest_add` (FR-10.19's two quests) and the
+  step `instance_shard_kill` (`festergut`, `rotface`): the bot brings the
+  character to the boss in the instance (`.tele name <character> BossFestergut`
+  or `BossRotface`), kills the instance's own boss with `.damage` and revives the
+  character, which walks to the corpse in the client (the server summons no
+  player inside an instance) and opens it as master looter. While the client
+  saw no Shadowfrost Shard in the loot window, the bot respawns that boss
+  (`.respawn`) and kills it again, at most 10 times (38 % per kill: all ten miss
+  in under 1 % of runs), else the step fails as `no_shard`. The boss's Acidic
+  Blood always drops. Heroic stays out: it asks the character for the
+  achievement 4597.
+  The instance's crowded Plagueworks make the bot library lose the bosses, so the
+  fixture reads their GUIDs and deaths from the raw packets; a respawned boss is a
+  new creature with a new GUID.
+  *IMPLEMENTED (live 2026-12-12, wotlk-client `8f93c71`, with wow-addons' plans:
+  `RaidLedger-shard-blood` 11/11 (runs `5afdc1db7b29`, `40dcd7b263e2` after three
+  respawns, `d6ccba01b76a`, `d73088b68d5d`), `RaidLedger-tokens-materials` 7/7
+  (runs `085faa804077`, `22ef2809ac67`, `3cc1ef6f6c30`), Rotface 11/11 (a copy of
+  the shard-blood plan, run `333e94be2b04`); Lord Marrowgar still 9/9 (run
+  `eed756b76ea3`)): `agent_scenarios/icc25_instance_test.go`,
+  `loot_scenario.FixturePeer.instance_shard_kill`, `BrowserClient.walk_to_unit`;
+  `test_icc25_instance.py`, `icc25_check_test.go`,
+  `test_browser_backend.py::test_walk_to_unit_sends_only_a_unit_entry`. A boss
+  without a shard in ten kills is checked offline only. Decided 2026-12-12*
 
 ### 11. Local realm and test client setup
 
@@ -1382,7 +1615,7 @@ harder (ARCHITECTURE.md DR-10).
   `wotlk-client` at the commit Forge pins, and MUST refuse a checkout at
   another commit or with local changes, naming both commits. Forge copies no
   code of it.
-  *PARTIAL (pinned: wotlk-client `3c9ab6b` since 2026-12-07, for player trading; live: session `1870879b8c96`, 2026-12-01, wotlk-client `4e603e9`, `examples/RaidLedger-window-acceptance.json` passed headless): `browser_client.check_checkout`; `tests/test_browser_backend.py::test_an_unpinned_or_changed_checkout_is_refused`. A refused checkout not seen live (decided 2026-12-01)*
+  *PARTIAL (pinned: wotlk-client `8f93c71` since 2026-12-08, for calendar raid lockouts: run `46aea64cb323` of `examples/forge-icc25-instance-scenario.json` passed 9/9 without the client's `SMSG_CALENDAR_RAID_LOCKOUT_ADDED is not handled` error; before, `3c9ab6b` since 2026-12-07, for player trading; live: session `1870879b8c96`, 2026-12-01, wotlk-client `4e603e9`, `examples/RaidLedger-window-acceptance.json` passed headless): `browser_client.check_checkout`; `tests/test_browser_backend.py::test_an_unpinned_or_changed_checkout_is_refused`. A refused checkout not seen live (decided 2026-12-01)*
 - **FR-16.2** The browser client MUST load third-party add-ons from a folder
   that Forge names, as the 12340 client does: the TOC fields of 3.3.5a
   (`Interface`, `Title`, `Notes`, `Author`, `Version`, `Dependencies` and
@@ -1489,7 +1722,13 @@ harder (ARCHITECTURE.md DR-10).
 - **FR-16.14** A live session MUST end within its time limit, counted from the
   start of the browser client: 240 s plus the plan's total `wait` seconds (at
   most 420 s, FR-5.3), plus 45 s for each `boss_kill`, `boss_target` and
-  `chest_open` step (FR-10.19; ASSUMPTION until measured live). A plan with the `lord_marrowgar` fixture gets 600 s;
+  `chest_open` step and each `quest_add` (FR-10.19; ASSUMPTION until measured
+  live), and 225 s for each `shard_kill`, which may kill its boss five times.
+  The `boss_fight` fixture (FR-10.8) adds 60 s and each `forge_boss` step 30 s;
+  the `icc25_instance` fixture adds 120 s, each `instance_boss_kill` step 60 s
+  (FR-10.23) and each `instance_shard_kill` step 240 s (FR-10.25; ASSUMPTION:
+  ten kills without a shard may reach the time limit before the step ends as
+  `no_shard`). A plan with the `lord_marrowgar` fixture gets 600 s;
   its own allowance is `TO BE DECIDED` after one measured browser run. A
   watchdog MUST then end every process the session started (FR-16.9) and the
   session MUST return `infrastructure_error` with the stage that was running
@@ -1569,16 +1808,27 @@ harder (ARCHITECTURE.md DR-10).
   `test_affected.py` (4 tests). Decided 2026-12-02 by the owner ("do all of
   them"): nothing said which plans a change touches*
 - **FR-16.19** `forge agent session PLAN [PLAN ...]` MUST run several plans
-  in one login: plans with the same character, the same `member` and
-  `member_addons`, and the same addons and companions share one browser
-  client. The first plan runs right after login; before each further plan
+  in one login: plans with the same character, the same `member`, and the
+  same set of addons and companions (in any order) share one browser
+  client, also when their
+  `member_addons` differ (since 2026-12-11, issue #169). The first plan
+  runs right after login; before each further plan
   the session stages its addons, sets the SavedVariables of the plan's
   addons and of the bridge to `nil` (so the reload saves them empty and
-  each plan starts with no saved data, like a new client), calls
+  each plan starts with no saved data, like a new client), on the member's
+  page sets the plan's add-on selection with the client's own
+  `EnableAddOn`/`DisableAddOn` (the plan's `member_addons`, or all its
+  addons, and always the bridge; the reload saves it in the character's
+  `AddOns.txt` and loads by it, Wow.exe 0x5F76A0, 0x5F91E0), calls
   `ReloadUI` on every page, and
   waits until the world interface is back and the new bridge has counted
   `PLAYER_LOGIN` (60 s, else
-  `infrastructure_error` for that plan and the rest), so every plan starts
+  `infrastructure_error` for that plan and the rest). After the reload the
+  session asks the member's page `IsAddOnLoaded` for each of the plan's
+  addons and records them (`member_loaded`); a member that loads another
+  selection than the plan's ends that plan and the rest as
+  `infrastructure_error`, so a plan is never judged on the wrong add-ons.
+  So every plan starts
   with a fresh Lua state, a fresh bridge and its own fixture, steps, suite
   and judgement. Each plan keeps its own run ID, result file, run-log entry
   and timings (a `reload` stage instead of `client`, `deploy` and `login`).
@@ -1586,6 +1836,15 @@ harder (ARCHITECTURE.md DR-10).
   `infrastructure_error`. The batch's time limit is the sum of its plans'
   limits (FR-16.14). Static checks and offline specs still run for every
   plan before the client starts. One plan behaves exactly as before.
+  *Different `member_addons` in one batch: IMPLEMENTED (live 2026-12-13,
+  wotlk-client `3c9ab6b`, wow-addons `5bbc5f9`: `RaidWishlist-raider-beute`
+  (member: RaidWishlist and RaidLedger) and `RaidLedger-calendar` (member:
+  RaidWishlist) ran in one login, the second after a reload, and the member
+  then had only RaidWishlist loaded; runs `0d54ec9ee030` (7/7) and
+  `d3cec5cc4c7d` (16/16)): `browser_session._live`, `BrowserClient.select_addons`,
+  `loaded_addons`; `test_browser_batch.py::test_two_player_plans_with_different_member_addons_share_one_login`,
+  `::test_a_member_that_loads_the_wrong_addons_ends_the_batch`,
+  `::test_plans_with_the_same_addons_in_another_order_share_one_login`*
   *IMPLEMENTED (live 2026-12-02: 13 plans in three batches, all passed,
   9 min 5 s; each reload took 2.1-3.0 s instead of a 5-6 s login, runs
   `46ae8bbd6ba6` to `d52e22726c92` and `0dafd7ae9431` to `604b197627a3`):
@@ -1623,7 +1882,12 @@ harder (ARCHITECTURE.md DR-10).
   of `[browser] lanes` in `forge.local.toml` (`"slot:Character"`: a vault
   slot with its own test account, whose only character is that one). Only
   plans that can move (no `member`, no literal character name, FR-16.20)
-  go to other lanes; the rest stay in lane 1. Plans are spread so the
+  go to other lanes; the rest stay in lane 1. Since 2026-12-11 (issue #170)
+  an entry MAY also name the lane's second player,
+  `"slot:Character+slot:Member"` (the member slot is `lane<k>m`): a
+  two-player plan then moves to such a lane too, as that lane's character
+  and member, with that lane's member credentials, unless its steps or
+  checks write its member's name literally instead of `{member}`. Plans are spread so the
   lanes' summed time limits stay even; each lane runs as one batch
   (FR-16.19). Each result names its lane; the results keep the order of
   the plans given. `--lanes` greater than the configured lanes plus one is
@@ -1672,7 +1936,23 @@ harder (ARCHITECTURE.md DR-10).
   password kept only in the vault, never an existing account changed), and
   MUST print the `[browser] lanes` line for `forge.local.toml`. How many
   lanes run at once is still `--lanes` (FR-16.21); a lane runs its plans
-  one after another.
+  one after another. With `--members` (since 2026-12-11, issue #170) each
+  lane also gets a second player for two-player plans: account
+  `FORGELANE<k>M` in vault slot `lane<k>m`, character `Lanem` and the same
+  two letters (lane 2 `Lanemaa`), created the same way, and the printed
+  line names it (`"lane2:Laneaa+lane2m:Lanemaa"`).
+  *Members: IMPLEMENTED (live 2026-12-13, wotlk-client `3c9ab6b`, wow-addons
+  `5bbc5f9`: `create-lanes --count 1 --members` created FORGELANE2M with
+  Lanemaa and printed `"lane2:Laneaa+lane2m:Lanemaa"`; with that line,
+  `--lanes 2` ran `RaidWishlist-raider-beute` in lane 2 as Laneaa with Lanemaa
+  and `RaidLedger-calendar` in lane 1 as Test with Raidmember at the same time,
+  both passed (runs `b2df913204fe` 7/7, `58529f735b10` 16/16); the try before,
+  lane 2 passed (run `4963c2b0f1ed`) and lane 1 ended as `infrastructure_error`
+  "the page did not answer in time" (run `23139d576ef3`), with four pages
+  open at once): `local_account.create_lanes(members=True)`,
+  `lane_member_character`, `config._lanes`, `browser_session.run_browser_lanes`;
+  `test_lanes.py::test_two_player_plans_move_to_lanes_with_a_member_and_literal_ones_stay`,
+  `::test_lane_entries_may_name_a_member`, `::test_create_lanes_with_members_adds_a_second_player_per_lane`*
   *IMPLEMENTED (live: lane 2, FORGELANE2 with Laneaa, created 2026-12-02
   and used in the two-lane runs of FR-16.21): `local_account.create_lanes`, `lane_character`,
   vault `LANE_SLOTS`; `test_lanes.py::test_there_are_slots_for_39_extra_lanes_with_names_that_follow_from_the_lane`,

@@ -18,6 +18,7 @@ class Config:
     browser_auth_port: int = 3724
     browser_world_port: int = 8085
     browser_lanes: tuple = ()   # FR-16.21: ((vault slot, character), ...) for lanes 2, 3, ...
+    browser_lane_members: tuple = ()   # #170: per lane (vault slot, member character), or None
     fixtures: str = "docker"    # FR-10.21: Go fixtures in the pinned golang container, or "host"
 
 
@@ -55,23 +56,38 @@ def load_config(path: Path) -> Config:
         browser_locale=locale,
         browser_auth_port=int(browser.get("auth_port", 3724)),
         browser_world_port=int(browser.get("world_port", 8085)),
-        browser_lanes=_lanes(browser.get("lanes", [])),
+        browser_lanes=_lanes(browser.get("lanes", []))[0],
+        browser_lane_members=_lanes(browser.get("lanes", []))[1],
         fixtures=fixtures,
     )
 
 
-def _lanes(entries) -> tuple:
-    """`[browser] lanes = ["lane2:Character", ...]` (FR-16.21): each a vault slot and its one character."""
+def _lanes(entries) -> tuple[tuple, tuple]:
+    """`[browser] lanes = ["lane2:Character", "lane3:Character+lane3m:Member", ...]` (FR-16.21): each a vault
+    slot and its one character, and optionally the lane's second player for two-player plans (#170).
+    Returns (lanes, members): members[i] is (slot, character) or None."""
     import re
-    from .vault import LANE_SLOTS
+    from .vault import LANE_SLOTS, MEMBER_LANE_SLOTS
     if not isinstance(entries, list):
         raise ValueError('[browser] lanes must be a list such as ["lane2:Zweitest"]')
-    out = []
+    out, members = [], []
     for entry in entries:
-        slot, _, character = str(entry).partition(":")
+        player, plus, second = str(entry).partition("+")
+        slot, _, character = player.partition(":")
         if slot not in LANE_SLOTS or not re.fullmatch(r"[A-Za-z]{2,12}", character):
             raise ValueError(f'[browser] lanes entries are "slot:Character" with slot one of {LANE_SLOTS}, not {entry!r}')
+        member = None
+        if plus:
+            mslot, _, mcharacter = second.partition(":")
+            if mslot not in MEMBER_LANE_SLOTS or not re.fullmatch(r"[A-Za-z]{2,12}", mcharacter):
+                raise ValueError(f'[browser] lanes members are "+slot:Member" with slot one of lane2m-lane40m, '
+                                 f'not {entry!r}')
+            member = (mslot, mcharacter)
         out.append((slot, character))
+        members.append(member)
     if len({slot for slot, _ in out}) != len(out):
         raise ValueError("[browser] lanes must use each slot once")
-    return tuple(out)
+    used = [m[0] for m in members if m]
+    if len(set(used)) != len(used):
+        raise ValueError("[browser] lanes must use each member slot once")
+    return tuple(out), tuple(members)
