@@ -1143,7 +1143,16 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   fixture bot or the plan's `member`, through the client's own `SetLootMethod`
   with a fixed template; names come from the fixture and the plan, never from
   the step.
-  *PARTIAL (offline): `scenario_plan`, `plan_steps._master_looter_code`,
+  *IMPLEMENTED (live 2026-12-13, wotlk-client `8f93c71`: 39 plans of
+  `wow-addons` with `raid_group` passed, for example `RaidLedger-acceptance`
+  (`90b22ceb0f17`), with `boe_loot` `RaidLedger-boe-popup` (`b7f42afda55f`),
+  with `boss_loot` `RaidLedger-boss-loot` (`a8a851995d2f`), with a member
+  `RaidWishlist-two-player` (`a0f1fa671c3d`), and with `raid_lead` and
+  `master_looter` `member` `RaidLedger-editor-rights` (`f89fcdbbe675`).
+  `master_looter` `self` and `peer`, and `raid_group` with `boss_fight`, are
+  checked offline only. The step answers `ok` once it called `SetLootMethod`,
+  so a plan needs a check that shows the new master looter): `scenario_plan`,
+  `plan_steps._master_looter_code`,
   `loot_scenario.master_loot_fixture`, `agent_scenarios/loot_roll_test.go`;
   `tests/test_raid_group.py`. Decided 2026-12-12 while testing
   wow-addons#44 live: since then nobody in a plain party may edit a ledger
@@ -1615,7 +1624,13 @@ harder (ARCHITECTURE.md DR-10).
 - **FR-16.14** A live session MUST end within its time limit, counted from the
   start of the browser client: 240 s plus the plan's total `wait` seconds (at
   most 420 s, FR-5.3), plus 45 s for each `boss_kill`, `boss_target` and
-  `chest_open` step (FR-10.19; ASSUMPTION until measured live). A plan with the `lord_marrowgar` fixture gets 600 s;
+  `chest_open` step and each `quest_add` (FR-10.19; ASSUMPTION until measured
+  live), and 225 s for each `shard_kill`, which may kill its boss five times.
+  The `boss_fight` fixture (FR-10.8) adds 60 s and each `forge_boss` step 30 s;
+  the `icc25_instance` fixture adds 120 s, each `instance_boss_kill` step 60 s
+  (FR-10.23) and each `instance_shard_kill` step 240 s (FR-10.25; ASSUMPTION:
+  ten kills without a shard may reach the time limit before the step ends as
+  `no_shard`). A plan with the `lord_marrowgar` fixture gets 600 s;
   its own allowance is `TO BE DECIDED` after one measured browser run. A
   watchdog MUST then end every process the session started (FR-16.9) and the
   session MUST return `infrastructure_error` with the stage that was running
