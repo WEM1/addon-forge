@@ -33,6 +33,15 @@ test("RunJSON returns a complete v4 report with frames, chat, events and watched
     expect(encoded).toContain('"ProbeDB.history":"<table>"')
 end)
 
+test("FR-8.2 the bridge keeps a whole chat line with its channel, player and item links", function()
+    -- Live run 12871ab90cda (2026-12-13): cut at 240 characters, RaidLedger's roll announcement lost its end.
+    local line = "|Hchannel:RAID|h[Schlachtzug]|h |Hplayer:Forgetesters:1234:RAID|h[Forgetesters]|h: " .. string.rep("x", 251) .. " end"
+    ForgeTestBridge.chat = {}
+    DEFAULT_CHAT_FRAME:AddMessage(line)
+    local kept = ForgeTestBridge.chat[#ForgeTestBridge.chat]
+    expect(kept).toBe(line)
+end)
+
 test("FR-16.17 the bridge counts every chat line, also after its buffer drops old ones", function()
     local before = ForgeTestBridge.chatTotal
     for i = 1, 45 do DEFAULT_CHAT_FRAME:AddMessage("line " .. i) end
