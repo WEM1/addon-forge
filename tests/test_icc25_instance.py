@@ -22,7 +22,7 @@ def test_the_step_names_a_fixed_boss_and_needs_the_fixture():
 
 
 def test_the_fixture_runs_with_master_loot_alone():
-    for other in ("boe_loot", "boss_loot", "boss_fight"):
+    for other in ("raid_lead", "boe_loot", "boss_loot", "boss_fight"):
         with pytest.raises(ValueError, match="master_loot alone"):
             validate_plan({**BASE, "fixtures": [*FIXTURES, other], "checks": CHECKS})
     with pytest.raises(ValueError, match="master_loot alone"):
@@ -112,3 +112,24 @@ def test_the_instance_boss_is_killed_again_until_a_shard_at_most_ten_times(monke
     assert peer.instance_shard_kill("rotface") == "no_shard" and len(sent) == 10
     with pytest.raises(ValueError):
         peer.instance_shard_kill("sindragosa")
+
+
+@pytest.mark.parametrize("seen, inside", [
+    (["raid", 25], True),
+    (["none", 0], False),    # still in the open world
+    (["raid", 10], False),   # the 25-player difficulty did not apply
+    (None, False),
+])
+def test_the_fixture_fails_unless_the_character_is_in_the_instance(seen, inside):
+    from addon_forge import loot_scenario
+    asked = []
+
+    def rpc(method, params, *, expected_pid):
+        asked.append((method, params["code"], expected_pid))
+        return {"ok": True, "result": seen}
+    if inside:
+        loot_scenario.await_icc25(7, rpc=rpc, timeout=0)
+    else:
+        with pytest.raises(RuntimeError, match="not in Icecrown Citadel"):
+            loot_scenario.await_icc25(7, rpc=rpc, timeout=0)
+    assert asked[0] == ("lua.evaluate", loot_scenario.INSTANCE_SEEN_CODE, 7)

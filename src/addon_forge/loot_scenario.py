@@ -182,6 +182,19 @@ def _poll_lua(code: str, pid: int, accept, *, timeout: float, rpc):
         time.sleep(0.2)
 
 
+INSTANCE_SEEN_CODE = "local _, kind, _, _, players = GetInstanceInfo() return { kind or 'none', players or 0 }"
+
+
+def await_icc25(pid: int, *, rpc, timeout: float = 20) -> None:
+    """FR-10.23: the plan's client must be in a 25-player raid instance, or the fixture fails. The
+    character came from the open world, so the only one it can be in is the bot's Icecrown Citadel."""
+    inside = lambda seen: (isinstance(seen, (list, tuple)) and len(seen) == 2
+                           and seen[0] == "raid" and seen[1] == 25)
+    seen = _poll_lua(INSTANCE_SEEN_CODE, pid, inside, timeout=timeout, rpc=rpc)
+    if not inside(seen):
+        raise RuntimeError("The plan's character is not in Icecrown Citadel (25-player)")
+
+
 def replace_retrying(tmp: Path, path: Path, *, timeout: float = 5.0, clock=time.monotonic,
                      sleep=time.sleep) -> None:
     """Rename `tmp` onto `path`. Windows refuses it with PermissionError while another process (the
@@ -637,6 +650,8 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
                                          lambda n: isinstance(n, (int, float)) and n > 1, timeout=10, rpc=rpc)
                         if not isinstance(size, (int, float)) or size < 2:
                             raise RuntimeError("The party did not become a raid")
+                    if instance:
+                        await_icc25(pid, rpc=rpc)
                     corpse, items = None, 0
                     try:
                         if not (boss or fight or instance):   # boss_loot / boss_fight / icc25: no corpse
