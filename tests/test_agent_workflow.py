@@ -82,12 +82,12 @@ def test_evaluate_new_checks_against_snapshot():
         {"type": "event_fired", "value": "LOOT_OPENED"},
         {"type": "no_lua_errors", "value": True}]})
     good = {"completed": True, "errors": {}, "snapshot": {
-        "frames": {"XFrame": {"shown": True, "text": "X ready"}},
+        "frames": {"XFrame": {"shown": True, "visible": True, "text": "X ready"}},
         "values": {"XDB.count": 3, "XDB.flag": True}, "chat": ["[Loot] crest won by Bob (97)."],
         "events": {"LOOT_OPENED": 2}}}
     assert evaluate(plan, good)["status"] == "passed"
     bad = {"completed": True, "errors": ["Core.lua:3: boom"], "snapshot": {
-        "frames": {"XFrame": {"shown": True, "text": "X loading"}},
+        "frames": {"XFrame": {"shown": True, "visible": True, "text": "X loading"}},
         "values": {"XDB.count": "3", "XDB.flag": 1, "XDB.gone": 0}, "chat": {}, "events": {}}}
     checks = evaluate(plan, bad)["checks"]
     assert [c["passed"] for c in checks] == [False] * 7

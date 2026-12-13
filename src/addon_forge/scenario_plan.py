@@ -492,9 +492,13 @@ def evaluate(plan: dict, report: dict, client: str = "main") -> dict:
             actual = frame.get("shown") if isinstance(frame, dict) else None
             passed = actual is True
         elif kind == "frame_text_contains":
+            # A hidden frame keeps its last text: read it only while it is visible (FR-5.2, #175).
             frame = frames.get(chk["frame"])
-            actual = frame.get("text") if isinstance(frame, dict) else None
-            passed = isinstance(actual, str) and val in actual
+            if isinstance(frame, dict) and frame.get("visible") is not True:
+                actual, passed = "hidden", False
+            else:
+                actual = frame.get("text") if isinstance(frame, dict) else None
+                passed = isinstance(actual, str) and val in actual
         elif kind == "target_player":
             actual = state.get("target", {}).get("isPlayer")
             passed = actual is True

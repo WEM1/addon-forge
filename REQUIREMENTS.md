@@ -339,6 +339,11 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   (dotted path, at most 10 per client), `chat_contains`, `event_fired`,
   `no_lua_errors`, `player_in_world`, `target_player` (needs a peer) and
   `party_count_at_least` (0-4).
+  `frame_text_contains` passes only when the frame is visible (the bridge's
+  `visible`, `IsVisible`) and its text contains the value; a hidden frame
+  fails with `hidden` as what was seen, because a hidden row keeps its last
+  text (added 2026-12-11, issue #175: in robinschweitz/wow-addons#23 a
+  hidden row kept its old text and a plan passed on the old code).
   `global_count` (`path`, a dotted global path to a table, and `value`,
   0-1000) passes when that table has exactly `value` array entries (`#t`);
   a path that is not a table fails with what was seen. Its path counts
@@ -352,7 +357,12 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   two `history.2.itemID = null` checks replaced by `global_count
   RaidLedgerDB.history` (lead and member) passed with value 1 (run
   `c82ddbe7eed1`, 13/13) and failed only those two checks with value 2
-  ("expected 2, seen 1", run `c82d08767a63`)*
+  ("expected 2, seen 1", run `c82d08767a63`);
+  hidden frames: `test_scenario_plan.py::test_frame_text_contains_fails_on_a_hidden_frame`;
+  live 2026-12-13 (wotlk-client `8f93c71`, wow-addons `040d3de`, two lanes): of
+  wow-addons' 50 plans, 37 passed and 13 failed only on checks of hidden frames
+  (batch `b6d5da7281ba`); with those checks moved to where their frames are shown
+  (robinschweitz/wow-addons#52) all 13 passed (batch `2b985e6cc710`)*
 - **FR-5.3** The system MUST support at most 30 steps with at most 180 s of
   waiting in total: `slash`, `roll` and `peer_roll` (1 <= low <= high <= 10000),
   `wait` (0-60 s), `wait_until` (FR-16.17), `click`, `hardware_click`, `paste` (registered edit box,

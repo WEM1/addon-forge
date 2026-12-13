@@ -104,6 +104,24 @@ def test_party_fixture_needs_one_to_four_peers_and_stands_alone():
         validate_plan({**party(), "fixtures": ["master_loot"]})
 
 
+def test_frame_text_contains_fails_on_a_hidden_frame():
+    """FR-5.2 (#175): a hidden row keeps its last text, so the check must see it shown."""
+    checked = validate_plan({"version": 1, "addon": "X1", "character": "Test", "peers": 0, "checks": [
+        {"type": "frame_text_contains", "frame": "Row1", "value": "OPEN"}]})
+
+    def judged(frame):
+        return evaluate(checked, {"completed": True, "errors": [], "snapshot": {"frames": {"Row1": frame}}})
+
+    hidden = judged({"shown": True, "visible": False, "text": "OPEN Crest"})
+    assert hidden["status"] == "failed" and hidden["checks"][0]["actual"] == "hidden"
+    assert judged({"shown": False, "visible": False, "text": "OPEN Crest"})["checks"][0]["actual"] == "hidden"
+    # A report without `visible` cannot show the frame was visible: fail closed.
+    assert judged({"shown": True, "text": "OPEN Crest"})["status"] == "failed"
+    shown = judged({"shown": True, "visible": True, "text": "OPEN Crest"})
+    assert shown["status"] == "passed" and shown["checks"][0]["actual"] == "OPEN Crest"
+    assert judged({"shown": True, "visible": True, "text": "CLOSED"})["status"] == "failed"
+
+
 GC_BASE = {"version": 1, "addon": "X1", "character": "Test", "peers": 0}
 
 
