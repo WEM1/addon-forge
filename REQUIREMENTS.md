@@ -358,8 +358,11 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   RaidLedgerDB.history` (lead and member) passed with value 1 (run
   `c82ddbe7eed1`, 13/13) and failed only those two checks with value 2
   ("expected 2, seen 1", run `c82d08767a63`);
-  hidden frames (offline): `test_scenario_plan.py::test_frame_text_contains_fails_on_a_hidden_frame`.
-  Not yet run live with the wow-addons plans that use it*
+  hidden frames: `test_scenario_plan.py::test_frame_text_contains_fails_on_a_hidden_frame`;
+  live 2026-12-13 (wotlk-client `8f93c71`, wow-addons `040d3de`, two lanes): of
+  wow-addons' 50 plans, 37 passed and 13 failed only on checks of hidden frames
+  (batch `b6d5da7281ba`); with those checks moved to where their frames are shown
+  (robinschweitz/wow-addons#52) all 13 passed (batch `2b985e6cc710`)*
 - **FR-5.3** The system MUST support at most 30 steps with at most 180 s of
   waiting in total: `slash`, `roll` and `peer_roll` (1 <= low <= high <= 10000),
   `wait` (0-60 s), `wait_until` (FR-16.17), `click`, `hardware_click`, `paste` (registered edit box,
