@@ -337,7 +337,7 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   be combined with `boe_loot`, `boss_fight` with neither of them, and
   `boss_kill`, `boss_target` and `chest_open` MUST require `boss_loot`, and
   `forge_boss` MUST require `boss_fight`. `icc25_instance` MUST require
-  `master_loot` alone (no other loot fixture, no `member`), and
+  `master_loot` alone (no other loot fixture, no `raid_lead`, no `member`), and
   `instance_boss_kill` MUST require it (FR-10.23, added 2026-12-08).
   Fixtures and steps MUST require the bridge observer, and fixtures MUST
   require `peers` = 0, except the `party` fixture (FR-10.11), which MUST have
@@ -1006,8 +1006,9 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   can read the instance's ID and lock (`GetInstanceInfo`, `RequestRaidInfo`,
   `GetSavedInstanceInfo`, `UPDATE_INSTANCE_INFO`, the system line
   `INSTANCE_SAVED`; RaidLedger FR-RL-075). The fixture `icc25_instance`
-  (with `master_loot`; not with `boe_loot`, `boss_loot` or `boss_fight`)
-  turns the bot's party into a raid, sets the 25-player normal raid
+  (with `master_loot`; not with `raid_lead`, `boe_loot`, `boss_loot` or
+  `boss_fight`; with `raid_lead` the bot no longer leads the group, and only the
+  leader can make the raid) turns the bot's party into a raid, sets the 25-player normal raid
   difficulty as its leader, and brings the bot and the character into the
   instance (map 631) at a fixed spot: the bot with `.go xyz`, the character
   with `.tele name <character> ICCInstance` (game_tele 1952), because
@@ -1015,7 +1016,10 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `d8f0d63dc6db`). The character is raised to level 80 (ICC's
   `dungeon_access_template`) and stays at 80 (owner decision 2026-12-08: more
   realistic: 80 is the test characters' level now, and `raid_lead` sets 80
-  instead of 10). A step `instance_boss_kill`
+  instead of 10). Before any step runs, the plan's client MUST report a
+  25-player raid instance (`GetInstanceInfo`; the 3.3.5a client has no map ID
+  for addons, and the character came from the open world), else the fixture
+  ends as `infrastructure_error`. A step `instance_boss_kill`
   (`lord_marrowgar`, Lord Marrowgar 36612, the instance's first boss) makes
   the bot kill the boss with `.damage`: a kill by a player of a creature
   with `CREATURE_FLAG_EXTRA_INSTANCE_BIND` binds every player in the instance
@@ -1035,7 +1039,7 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   Heroic difficulty and other bosses are `TO BE DECIDED` after the first live
   run. Issue #183, from robinschweitz/wow-addons#33; decided by the owner on
   2026-12-08 ("Ja, Fixture bauen"). (FR-10.22 is taken by #165.)
-  *IMPLEMENTED (live 2026-12-08, wotlk-client `3c9ab6b`:
+  *PARTIAL until a run on the pinned AzerothCore passes (live 2026-12-08, wotlk-client `3c9ab6b`:
   `examples/forge-icc25-instance-scenario.json` with the observer addon
   `examples/ForgeInstanceWatch` passed 10/10 twice in a row (one check, the deDE
   text of `INSTANCE_SAVED`, was a diagnostic and removed afterwards), runs
@@ -1051,7 +1055,7 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   bind (a client error, not the addon's). Offline:
   `agent_scenarios/icc25_instance_test.go`,
   `icc25_check_test.go::TestIcc25InstanceSendsOnlyFixedCommands`,
-  `tests/test_icc25_instance.py` (6 tests), and the emulator's open-world
+  `tests/test_icc25_instance.py` (7 tests), and the emulator's open-world
   `GetInstanceInfo` (`tests/emulation/ClientFidelity/tests/world.spec.lua`).
   Unbind corrected 2026-12-13 after the review of PR #184: the named command
   worked only on the owner's newer AzerothCore (`69a66b8c`). Live there with

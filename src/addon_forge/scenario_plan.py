@@ -303,8 +303,10 @@ def validate_plan(data: dict, *, lane: int = 1) -> dict:
     if any(s["type"] in INSTANCE_STEPS for s in steps) and "icc25_instance" not in fixtures:
         raise ValueError("instance_boss_kill steps drive the icc25_instance fixture; "
                          "add \"fixtures\": [\"master_loot\", \"icc25_instance\"]")
-    if "icc25_instance" in fixtures and ({"boe_loot", "boss_loot", "boss_fight"} & set(fixtures) or member):
-        raise ValueError("icc25_instance runs with master_loot alone (no boe_loot, boss_loot, boss_fight or member)")
+    if "icc25_instance" in fixtures and (
+            {"raid_lead", "boe_loot", "boss_loot", "boss_fight"} & set(fixtures) or member):
+        raise ValueError("icc25_instance runs with master_loot alone "
+                         "(no raid_lead, boe_loot, boss_loot, boss_fight or member)")
     companions = data.get("companions", [])
     if (not isinstance(companions, list) or len(companions) > MAX_COMPANIONS
             or len(set(companions)) != len(companions)
