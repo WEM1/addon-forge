@@ -200,16 +200,18 @@ class _Watchdog:
 
 def run_browser_session(cfg: Config, plan_path: Path, *, approve: bool = False, client_factory=None,
                         credentials=None, checkout=check_checkout, entry: str = "cli",
-                        time_limit: float | None = None) -> dict:
-    """Preview, or with approval run, the plan live; an approved run is logged (FR-6.12)."""
+                        time_limit: float | None = None, offline_gate: bool = True) -> dict:
+    """Preview, or with approval run, the plan live; an approved run is logged (FR-6.12).
+    `offline_gate=False` skips the offline specs, only for a counter-check on old code (FR-6.17)."""
     return run_browser_batch(cfg, [plan_path], approve=approve, client_factory=client_factory,
-                             credentials=credentials, checkout=checkout, entry=entry, time_limit=time_limit)[0]
+                             credentials=credentials, checkout=checkout, entry=entry, time_limit=time_limit,
+                             offline_gate=offline_gate)[0]
 
 
 def run_browser_batch(cfg: Config, plan_paths: list[Path], *, approve: bool = False, client_factory=None,
                       credentials=None, checkout=check_checkout, entry: str = "cli",
                       time_limit: float | None = None, character: str | None = None,
-                      lane: int = 1, member: str | None = None) -> list[dict]:
+                      lane: int = 1, member: str | None = None, offline_gate: bool = True) -> list[dict]:
     """FR-16.19: preview or run several plans; plans that can share a login share one browser client.
     Every approved plan gets its own result file and run-log entry (FR-6.12)."""
     if entry not in ENTRY_POINTS:
@@ -228,7 +230,8 @@ def run_browser_batch(cfg: Config, plan_paths: list[Path], *, approve: bool = Fa
                        if approve else None, started)
         try:
             done, prepared = _prepare(cfg, path, approve=approve, credentials=credentials, checkout=checkout,
-                                      character=character, lane=lane, member=member)
+                                      character=character, lane=lane, member=member,
+                                      offline_gate=offline_gate)
         except Exception as exc:
             log(index, {"status": "infrastructure_error", "error": str(exc)})
             raise
@@ -332,19 +335,20 @@ def _saved_variables(addons) -> tuple[str, ...]:
 
 
 def _groups(ready: list[tuple[int, dict]]) -> list[list[tuple[int, dict]]]:
-    """Plans share a login when they log in the same characters and load the same add-ons (FR-16.19)."""
+    """Plans share a login when they log in the same characters and stage the same add-ons (FR-16.19)."""
     groups: dict[tuple, list] = {}
     for index, prepared in ready:
         plan = prepared["plan"]
-        key = (plan["character"], plan.get("member"), tuple(plan.get("member_addons") or ()),
-               tuple(str(a) for a in prepared["addons"]))
+        # Not member_addons: a reload switches the member's add-on selection (#169). The staged set, not
+        # which of them is the plan's addon (RaidLedger with RaidWishlist, or RaidWishlist with RaidLedger).
+        key = (plan["character"], plan.get("member"), tuple(sorted(str(a) for a in prepared["addons"])))
         groups.setdefault(key, []).append((index, prepared))
     return list(groups.values())
 
 
 def _prepare(cfg: Config, plan_path: Path, *, approve: bool, credentials, checkout,
              character: str | None = None, lane: int = 1,
-             member: str | None = None) -> tuple[dict | None, dict | None]:
+             member: str | None = None, offline_gate: bool = True) -> tuple[dict | None, dict | None]:
     """Everything before the client starts: validation, preview, static checks, offline specs and the
     logins. Returns (final result, None) when the plan ends here, else (None, what the live run needs)."""
     plan = load_plan(plan_path, character=character, lane=lane, member=member)
@@ -356,7 +360,8 @@ def _prepare(cfg: Config, plan_path: Path, *, approve: bool, credentials, checko
         if unknown:
             raise ValueError(f"Steps may only run the addon's own slash commands; {sorted(unknown)} are not defined")
     missing = unsupported(plan)
-    operations = ["Validate addon sources", "Run offline headless specs",
+    operations = ["Validate addon sources",
+                  "Run offline headless specs" if offline_gate else "Skip the offline specs (counter-check, FR-6.17)",
                   "Start the browser client (wotlk-client, headless Chromium, gateway on 127.0.0.1)",
                   "Deploy into the browser client's add-on folder", f"Enter the world as {plan['character']}"]
     if plan.get("member"):
@@ -388,7 +393,7 @@ def _prepare(cfg: Config, plan_path: Path, *, approve: bool, credentials, checko
     timings["static"] = took(started)
     from .agent_workflow import BRIDGE_SRC, BRIDGE_VERSION, _offline
     offline_started = time.monotonic()
-    for checked in addons:
+    for checked in addons if offline_gate else ():
         offline = _offline(checked)
         if offline["status"] != "passed":
             return {"status": "failed", "stage": "offline", **preview, "offline": {**offline, "addon": checked.name},
@@ -397,6 +402,8 @@ def _prepare(cfg: Config, plan_path: Path, *, approve: bool, credentials, checko
         if offline.get("cached"):
             preview.setdefault("offline_cached", []).append(checked.name)
     timings["offline"] = took(offline_started)
+    if not offline_gate:
+        preview["offline_skipped"] = True
     if cfg.browser_client_dir is None:
         raise ValueError("Set [browser] client_dir in forge.toml to a wotlk-client checkout (forge browser setup)")
     try:
@@ -478,10 +485,21 @@ def _live(cfg: Config, batch: list[dict], *, client_factory, time_limit: float |
                     forget = _saved_variables((*prepared["addons"], BRIDGE_SRC))
                     # The client's logs run on across ReloadUI: this plan's evidence starts here (FR-16.7).
                     since = {slot: client.log_marks(page=page) for slot, page in pages.items()}
+                    names = [a.name for a in prepared["addons"]]
+                    wanted = list(plan.get("member_addons") or names)
                     try:
+                        if "member" in pages:   # this plan's member add-ons, loaded by the reload (#169)
+                            client.select_addons([*[n for n in names if n in wanted], BRIDGE_SRC.name],
+                                                 [n for n in names if n not in wanted], page=pages["member"])
                         for slot, page in pages.items():
                             client.reload_ui(plan["character"] if slot == "main" else plan["member"], page=page,
                                              forget=forget)
+                        if "member" in pages:
+                            loaded = client.loaded_addons(names, page=pages["member"])
+                            results[n]["member_loaded"] = [name for name in names if loaded[name]]
+                            if results[n]["member_loaded"] != [name for name in names if name in wanted]:
+                                raise BrowserError(f"After ReloadUI the member loads {results[n]['member_loaded']}, "
+                                                   f"the plan wants {[x for x in names if x in wanted]}")
                     except BrowserError as exc:
                         results[n].update(stage="reload", error=str(exc))
                         try:   # what the page showed when the reload did not come back

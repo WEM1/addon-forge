@@ -17,7 +17,7 @@
 - **Offline harness:** `forge check` (embedded Lua 5.1, bytecode API checks)
   and `forge spec` (headless 3.3.5a emulation) run in under a second without
   a client and gate every live run.
-- **ForgeTestBridge (v4):** a development-only, Lua 5.1 / Interface 30300 addon
+- **ForgeTestBridge (v5):** a development-only, Lua 5.1 / Interface 30300 addon
   staged into the browser client for each run; captures live UI state, chat,
   event counts, watched SavedVariables paths and Lua errors using 3.3.5a APIs,
   and returns the report as JSON through the client's automation command.
@@ -128,7 +128,7 @@ client itself:
 
 The first command is a **read-only preview**. The approved command checks
 sources, runs the offline specs, deploys the addon and bridge, runs a
-correlated in-game smoke suite, receives the bridge v4 report, and evaluates
+correlated in-game smoke suite, receives the bridge v5 report, and evaluates
 the independent JSON checks. The approval flag also authorizes server fixture
 mutations when `peers > 0`. It doesn't automatically turn on a disabled
 addon or restart an already-running WoW process.
@@ -143,6 +143,7 @@ Reports/screenshot evidence go into `examples\.forge-runs`.
 | `frame_visible` | `value: "FrameName"` | the registered frame is shown |
 | `frame_text_contains` | `frame`, `value` | the registered frame/FontString text contains `value` |
 | `global_equals` | `path`, `value` | a dotted global path (e.g. `MyDB.history.1.item`) equals a string/number/boolean/null |
+| `global_count` | `path`, `value: 0-1000` | the table at a dotted global path (e.g. `MyDB.history`) has exactly `value` array entries (`#t`) |
 | `chat_contains` | `value` | a recent default-chat line contains `value` |
 | `event_fired` | `value: "EVENT_NAME"` | the event fired at least once since the bridge loaded |
 | `no_lua_errors` | `value: true` | the bridge captured no Lua errors |
@@ -290,7 +291,7 @@ evidence, not a substitute for independent assertions.
 
 | Symptom | Check / action |
 | --- | --- |
-| `ForgeTestBridge v4 is not loaded` | Check that the session staged the bridge (`.forge-runs/browser/<run>/addons`) and the client log |
+| `ForgeTestBridge v5 is not loaded` | Check that the session staged the bridge (`.forge-runs/browser/<run>/addons`) and the client log |
 | Offline stage fails in `run-plan` | Run `forge spec projects\Addon`; fix the addon (or stub an un-emulated API in the spec), never delete the check |
 | Warden preflight error | Check the local-only Docker override and actual worldserver logs |
 | Wrong Go version | Run `go version` **inside** AzerothCore's `e2e` folder with `GOTOOLCHAIN=auto` |

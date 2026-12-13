@@ -50,7 +50,9 @@ isolated test client (German `deDE`, build 12340) unless marked otherwise.
   requirement you worked on with `--covers FR-RL-038`.
 - `forge agent session A.json B.json C.json --approve-fixtures` runs them in
   one login (FR-16.19): plans with the same character, member and add-ons
-  share one browser client, with `ReloadUI` before each further plan. Each
+  share one browser client, with `ReloadUI` before each further plan
+  (different `member_addons` too: the member's page switches its add-on
+  selection before the reload, and Forge checks what it loaded). Each
   plan still gets its own run ID, result file and run-log entry; the output
   starts with a short `plans` summary. Before each reload the session sets
   the addons' `.toc` SavedVariables to `nil`, so every plan starts with no
@@ -63,6 +65,13 @@ isolated test client (German `deDE`, build 12340) unless marked otherwise.
     that a later `chest_open` clicks. Set the timer after such clicks.
   - Ask the browser client only for APIs it has. It lacks `IsLoggedIn`,
     which made the first reload wait run out.
+- After a fix, counter-check its plan against the commit before the fix:
+  `forge agent session PLAN --against REF --approve-fixtures` (FR-6.17). It
+  runs the plan, then the same plan file on the addons as committed at REF
+  (without the offline specs, which the old code fails), and says
+  `failed_as_expected` (the plan catches the bug), `vacuous` (it passes on
+  the old code too: tighten it) or `inconclusive`. Your checkout stays as
+  it is; the old run's evidence is in `.forge-runs/against/`.
 - `--lanes N` runs on up to N browser clients at once (FR-16.21). Lane 2+
   needs its own test account whose only character is the lane's:
   `forge local-realm create-lanes --count N` creates the missing ones

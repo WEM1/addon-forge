@@ -38,6 +38,12 @@ def _fixture_env(password: str, port: int, target: str, folder: Path, peers: int
 # TargetUnit/InteractUnit are protected in 3.3.5 and the creature name is
 # localized, so success is only claimed once the real loot window has items.
 LOOT_OPEN_CODE = "return (LootFrame and LootFrame:IsShown() and GetNumLootItems()) or 0"
+# An addon may hand everything out and so close the window between two polls (RaidLedger's collector:
+# 130 ms, live run f05558e8620a), so the client itself notes how many items it opened with.
+LOOT_WATCH_CODE = ("if not ForgeLootWatch then ForgeLootWatch = CreateFrame('Frame') "
+                   "ForgeLootWatch:SetScript('OnEvent', function() ForgeLootSeen = GetNumLootItems() end) "
+                   "ForgeLootWatch:RegisterEvent('LOOT_OPENED') end ForgeLootSeen = 0 return true")
+LOOT_SEEN_CODE = ("if (ForgeLootSeen or 0) > 0 then return ForgeLootSeen end " + LOOT_OPEN_CODE)
 # LeaveParty is not protected. Scripting the chat edit box instead (the old
 # workaround) left ChatFrame1EditBox broken and raised an error every frame.
 TARGET_ALIVE_CODE = "return (UnitExists('target') and not UnitIsDead('target')) and 1 or 0"
@@ -93,15 +99,16 @@ def _open_corpse(names: list[str], pid: int, *, rpc, interact=None,
                            "(TargetUnit blocked as protected, wrong localized name, or out of range)")
     # Lua numbers arrive as JSON floats (1.0), not ints.
     opened = lambda n: isinstance(n, (int, float)) and not isinstance(n, bool) and n > 0
+    rpc("lua.evaluate", {"code": LOOT_WATCH_CODE}, expected_pid=pid)
     rpc("lua.evaluate", {"code": "InteractUnit('target') return true"}, expected_pid=pid)
-    items = _poll_lua(LOOT_OPEN_CODE, pid, opened, timeout=min(loot_timeout, 2), rpc=rpc)
+    items = _poll_lua(LOOT_SEEN_CODE, pid, opened, timeout=min(loot_timeout, 2), rpc=rpc)
     if opened(items):
         return targeted, int(items)
     if interact is None:
         raise RuntimeError(f"Targeted corpse {targeted!r}, but InteractUnit did not open loot "
                            "and the backend cannot click the unit")
     interact()
-    items = _poll_lua(LOOT_OPEN_CODE, pid, opened, timeout=loot_timeout, rpc=rpc)
+    items = _poll_lua(LOOT_SEEN_CODE, pid, opened, timeout=loot_timeout, rpc=rpc)
     if not opened(items):
         raise RuntimeError(f"Targeted corpse {targeted!r}, but neither InteractUnit nor a right click "
                            "on it opened loot (out of range or corpse not lootable)")
@@ -388,6 +395,7 @@ class FixturePeer:
             return "no_object_click"
         if not self._close_loot():
             return "old_loot_open"
+        self._lua(LOOT_WATCH_CODE)
         try:
             self.client.use_object(entry)
         except Exception as exc:   # BrowserError: the step fails with what covered it, the run keeps its evidence
@@ -395,7 +403,7 @@ class FixturePeer:
             return "object_covered:" + text.split(": ", 1)[-1][:400] if "covered" in text else "object_click_failed"
         # The opening spell takes a cast time before the server answers with the loot.
         opened = lambda n: isinstance(n, (int, float)) and not isinstance(n, bool) and n > 0
-        items = _poll_lua(LOOT_OPEN_CODE, self.client.pid, opened, timeout=15, rpc=self.client.rpc)
+        items = _poll_lua(LOOT_SEEN_CODE, self.client.pid, opened, timeout=15, rpc=self.client.rpc)
         return "ok" if opened(items) else "loot_not_opened"
 
 
