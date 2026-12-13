@@ -30,7 +30,7 @@ def _plan(tmp_path, **extra):
 
 
 def _report(run_id, errors=None):
-    return {"runId": run_id, "completed": True, "bridgeVersion": 4, "schemaVersion": 4,
+    return {"runId": run_id, "completed": True, "bridgeVersion": 5, "schemaVersion": 5,
             "tests": [{"name": "bridge_loaded", "status": "passed"}], "errors": errors or [],
             "snapshot": {"player": {"exists": True, "name": "Forgechar", "inWorld": True}}}
 
@@ -653,3 +653,17 @@ def test_the_member_addon_selection_is_fixed_lua_with_checked_names(tmp_path):
             client.select_addons(bad, [])
     with pytest.raises(BrowserError):
         client.loaded_addons(["A", "B", "C"])
+
+
+def test_a_counter_check_run_skips_only_the_offline_specs(tmp_path, monkeypatch):
+    """FR-6.17: the old code fails the new specs, so the REF run skips them; static checks still run."""
+    import addon_forge.agent_workflow as workflow
+    monkeypatch.setattr(workflow, "_offline", lambda addon: pytest.fail("the offline gate ran"))
+    cfg, plan = _plan(tmp_path)
+    result = run_browser_session(cfg, plan, approve=True, client_factory=_factory(),
+                                 credentials=CREDS.get, checkout=lambda _: "c0ffee", offline_gate=False)
+    assert result["status"] == "passed" and result["offline_skipped"] is True
+    (tmp_path / "ForgeExample" / "ForgeExample.lua").write_bytes(b"\x1bLua\x51\x00")   # bytecode (SC-025)
+    result = run_browser_session(cfg, plan, approve=True, client_factory=lambda **_: pytest.fail("started"),
+                                 credentials=CREDS.get, checkout=lambda _: "c0ffee", offline_gate=False)
+    assert result["status"] == "failed" and result["stage"] == "static"
