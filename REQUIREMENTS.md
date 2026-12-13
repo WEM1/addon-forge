@@ -731,7 +731,12 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   5 s and go on as soon as it is 0. When it is still not 0 after 5 s, or the
   client cannot answer, the fixture MUST fail closed as before ("Graphical
   test character is still in a party before fixture start").
-  *IMPLEMENTED (offline; not yet live): `loot_scenario.wait_party_empty`, used
+  *IMPLEMENTED (live 2026-12-13, wotlk-client `3c9ab6b`, wow-addons `5bbc5f9`:
+  `RaidLedger-acceptance.json` passed 20/20 with the new wait, fixture 9.7 s, run
+  `d543588fe5c6`; the try before, run `63e881ee5539`, hit the session time limit
+  in the fixture before its log began, with a slow client start (16.2 s) and no
+  screenshot, while another program loaded the PC; the stale-party case itself
+  is checked offline only): `loot_scenario.wait_party_empty`, used
   by `master_loot_fixture` and `party_scenario.party_fixture`;
   `test_loot_scenario.py::test_a_party_that_empties_within_five_seconds_is_waited_for`,
   `::test_a_party_that_never_empties_still_fails_closed`,
