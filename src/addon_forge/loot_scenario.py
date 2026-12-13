@@ -480,7 +480,8 @@ INSTANCE_PLAN_CHANGES = [
     "at the end) and is brought to Festergut or Rotface; the bot kills the boss, at most 10 times, until a "
     "Shadowfrost Shard drops, and the client opens the corpse as master looter",
     "At the end, also on failure: brings both back to the open world, then removes their Icecrown Citadel "
-    "25-player locks (.instance unbind 631 1)"]
+    "25-player locks (.instance unbind 631 1 on each, selected). Does the same before it enters, for a run "
+    "that was killed, and reads the character's locks from the realm database to check that none is left"]
 INSTANCE_LIMITATIONS = ["Only Lord Marrowgar, Festergut and Rotface, and only the 25-player normal difficulty",
                         "No real boss fight: the bot kills the boss with .damage"]
 

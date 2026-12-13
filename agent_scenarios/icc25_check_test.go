@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"compress/zlib"
-	"reflect"
 	"testing"
 )
 
@@ -22,12 +21,9 @@ func TestIcc25InstanceSendsOnlyFixedCommands(t *testing.T) {
 	if iccEnterCommand("Test") != ".tele name Test ICCInstance" || iccEnterCommand("Test ICC") != "" {
 		t.Fatal("enter command")
 	}
-	want := []string{".instance unbind 631 1 Test", ".instance unbind 631 1"}
-	if got := iccUnbindCommands("Test"); !reflect.DeepEqual(got, want) {
-		t.Fatalf("unbind commands: %q", got)
-	}
-	if iccUnbindCommands(".gm on") != nil {
-		t.Fatal("a bad name gets no unbind")
+	// No name: the pinned server refuses the command with one and takes the selected player.
+	if got := iccUnbindCommand(); got != ".instance unbind 631 1" {
+		t.Fatalf("unbind command: %q", got)
 	}
 	if b, ok := iccBosses["lord_marrowgar"]; !ok || b.entry != 36612 || b.tele != "" || len(iccBosses) != 3 {
 		t.Fatalf("bosses: %v", iccBosses)

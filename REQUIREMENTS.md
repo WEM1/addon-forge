@@ -1086,9 +1086,14 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   server tells the client with `SMSG_INSTANCE_SAVE_CREATED`. When the
   fixture ends, also on failure, it MUST bring the character and the bot back
   to the open world and then remove their Icecrown Citadel locks with
-  `.instance unbind 631` (which keeps the lock of the map a character is on,
+  `.instance unbind 631 1` (which keeps the lock of the map a character is on,
   so the teleport comes first), so no later plan starts in the instance or
-  with its lock (FR-10.17). Every command, map, spot and creature is fixed in
+  with its lock (FR-10.17). The bot selects each character first and sends the
+  command without a name: AzerothCore at Forge's pin `ac4be30f` refuses it with
+  one. The fixture MUST do the same before it enters, because a killed run never
+  reaches its cleanup, and MUST check with a fixed read-only query of the
+  characters database that no lock is left; a lock left at the start ends it as
+  `infrastructure_error`. Every command, map, spot and creature is fixed in
   the fixture; a plan names only the fixture and the step's value (SC-014).
   Festergut and Rotface can be looted there too (FR-10.25). Heroic difficulty
   and other bosses are `TO BE DECIDED`. Issue #183, from robinschweitz/wow-addons#33; decided by the owner on
@@ -1110,7 +1115,13 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `agent_scenarios/icc25_instance_test.go`,
   `icc25_check_test.go::TestIcc25InstanceSendsOnlyFixedCommands`,
   `tests/test_icc25_instance.py` (6 tests), and the emulator's open-world
-  `GetInstanceInfo` (`tests/emulation/ClientFidelity/tests/world.spec.lua`)*
+  `GetInstanceInfo` (`tests/emulation/ClientFidelity/tests/world.spec.lua`).
+  Unbind corrected 2026-12-13 after the review of PR #184: the named command
+  worked only on the owner's newer AzerothCore (`69a66b8c`). Live there with
+  wotlk-client `8f93c71`: runs `c5b49c442a4f` and `9bc55416b8a8` passed 9/9, each
+  in its own instance (1, 2) with no lock left; after run `5781fb5404d9`, whose
+  fixture was killed after the boss kill, run `8e1fedce0eee` removed the left lock
+  (3) and entered a fresh instance (4). Not run live on the pinned AzerothCore*
 
 - **FR-10.24** A plan MUST be able to run its loot fixture in a raid group, and
   to choose who the master looter is, so that rules that hold only in a raid
