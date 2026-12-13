@@ -124,8 +124,8 @@ def test_master_loot_runs_on_the_browser_with_its_own_client_and_bot(tmp_path, m
             return "ok"
 
     @contextmanager
-    def fixture(cfg, *, character, output, member=None, lead=False, boe=False, boss=False, fight=False, client=None, lane=1):
-        seen.update(character=character, lead=lead, boe=boe, boss=boss, fight=fight, client=client)
+    def fixture(cfg, *, character, output, member=None, lead=False, boe=False, boss=False, fight=False, instance=False, client=None, lane=1):
+        seen.update(character=character, lead=lead, boe=boe, boss=boss, fight=fight, instance=instance, client=client)
         yield {"item": 20513, "peer": Bot()}
     monkeypatch.setattr(loot_scenario, "master_loot_fixture", fixture)
     cfg, plan = _plan(tmp_path, fixtures=["master_loot", "raid_lead"], steps=[{"type": "peer_roll", "value": [1, 100]}])
@@ -135,13 +135,18 @@ def test_master_loot_runs_on_the_browser_with_its_own_client_and_bot(tmp_path, m
                                  credentials=CREDS.get, checkout=lambda _: "c0ffee")
     assert result["status"] == "passed", result
     assert seen["character"] == "Forgechar" and seen["lead"] is True and seen["boe"] is False and seen["boss"] is False
-    assert seen["fight"] is False
+    assert seen["fight"] is False and seen["instance"] is False
     # The browser's own fixture client: Lua through the page, no Windows key presses.
     client = seen["client"]
     assert callable(client.interact)
     assert client.rpc("lua.evaluate", {"code": "return 1"}, expected_pid=1) == {"ok": True, "result": "ok"}
     assert seen["roll"] == (1, 100) and result["fixtures"]["master_loot"]["item"] == 20513
     assert "peer" not in result["fixtures"]["master_loot"]
+    # FR-10.23: an icc25_instance plan asks the fixture for the instance.
+    cfg, plan = _plan(tmp_path / "icc", fixtures=["master_loot", "icc25_instance"], steps=[])
+    result = run_browser_session(cfg, plan, approve=True, client_factory=_factory(),
+                                 credentials=CREDS.get, checkout=lambda _: "c0ffee")
+    assert result["status"] == "passed" and seen["instance"] is True and seen["boss"] is False, result
 
 
 def test_interact_target_turns_the_camera_and_right_clicks_the_unit(tmp_path):

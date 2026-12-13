@@ -364,7 +364,9 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `boss_kill`, `boss_target` and `chest_open`, each naming one of FR-10.19's
   fixed bosses or chests (added 2026-12-01), and with the `boss_fight` fixture
   `forge_boss` (`phase_2`, `phase_3`, `kill`; forward only, each at most once;
-  FR-10.8, added 2026-12-02: `test_agent_workflow.py::test_forge_boss_steps_are_validated`).
+  FR-10.8, added 2026-12-02: `test_agent_workflow.py::test_forge_boss_steps_are_validated`), and
+  with the `icc25_instance` fixture `instance_boss_kill` (`lord_marrowgar`;
+  FR-10.23, added 2026-12-08: `test_icc25_instance.py`).
   *IMPLEMENTED (`peer_say` live: session `d26c83592992`, bridge run `4b80e79fb9ad`, 2026-10-26):
   `test_scenario_plan.py::test_a_plan_may_have_up_to_30_steps_and_no_more`
   (raised from 20 by the owner on 2026-12-02: setting the 3 s roll timer
@@ -375,11 +377,13 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `::test_companions_and_paste_steps_are_validated`,
   `::test_hardware_click_steps_are_validated`*
 - **FR-5.4** The system MUST support the fixtures `master_loot`, `raid_lead`,
-  `boe_loot`, `boss_loot` and `boss_fight`. `raid_lead`, `boe_loot`,
+  `boe_loot`, `boss_loot`, `boss_fight` and `icc25_instance`. `raid_lead`, `boe_loot`,
   `boss_loot` and `boss_fight` MUST require `master_loot`; `boss_loot` MUST NOT
   be combined with `boe_loot`, `boss_fight` with neither of them, and
   `boss_kill`, `boss_target` and `chest_open` MUST require `boss_loot`, and
-  `forge_boss` MUST require `boss_fight`.
+  `forge_boss` MUST require `boss_fight`. `icc25_instance` MUST require
+  `master_loot` alone (no other loot fixture, no `raid_lead`, no `member`), and
+  `instance_boss_kill` MUST require it (FR-10.23, added 2026-12-08).
   Fixtures and steps MUST require the bridge observer, and fixtures MUST
   require `peers` = 0, except the `party` fixture (FR-10.11), which MUST have
   `peers` 1-4, MUST stand alone (no other fixture, no `member`). `peer_roll`, `peer_trade`, `peer_trade_accept` and `peer_say` MUST require
@@ -1139,6 +1143,71 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   on the plan, not the fixture). `party`, `create-player` and `create-lanes`
   in the container are not run live yet*
 
+- **FR-10.23** A plan MUST be able to put its character into a real
+  Icecrown Citadel 25-player instance and have it saved there, so an addon
+  can read the instance's ID and lock (`GetInstanceInfo`, `RequestRaidInfo`,
+  `GetSavedInstanceInfo`, `UPDATE_INSTANCE_INFO`, the system line
+  `INSTANCE_SAVED`; RaidLedger FR-RL-075). The fixture `icc25_instance`
+  (with `master_loot`; not with `raid_lead`, `boe_loot`, `boss_loot` or
+  `boss_fight`; with `raid_lead` the bot no longer leads the group, and only the
+  leader can make the raid) turns the bot's party into a raid, sets the 25-player normal raid
+  difficulty as its leader, and brings the bot and the character into the
+  instance (map 631) at a fixed spot: the bot with `.go xyz`, the character
+  with `.tele name <character> ICCInstance` (game_tele 1952), because
+  `.summon` into an instance needs a permission the bot lacks (live run
+  `d8f0d63dc6db`). The character is raised to level 80 (ICC's
+  `dungeon_access_template`) and stays at 80 (owner decision 2026-12-08: more
+  realistic: 80 is the test characters' level now, and `raid_lead` sets 80
+  instead of 10). Before any step runs, the plan's client MUST report a
+  25-player raid instance (`GetInstanceInfo`; the 3.3.5a client has no map ID
+  for addons, and the character came from the open world), else the fixture
+  ends as `infrastructure_error`. A step `instance_boss_kill`
+  (`lord_marrowgar`, Lord Marrowgar 36612, the instance's first boss) makes
+  the bot kill the boss with `.damage`: a kill by a player of a creature
+  with `CREATURE_FLAG_EXTRA_INSTANCE_BIND` binds every player in the instance
+  (AzerothCore `Unit::Kill`, `InstanceMap::PermBindAllPlayers`), and the
+  server tells the client with `SMSG_INSTANCE_SAVE_CREATED`. When the
+  fixture ends, also on failure, it MUST bring the character and the bot back
+  to the open world and then remove their Icecrown Citadel locks with
+  `.instance unbind 631 1` (which keeps the lock of the map a character is on,
+  so the teleport comes first), so no later plan starts in the instance or
+  with its lock (FR-10.17). The bot selects each character first and sends the
+  command without a name: AzerothCore at Forge's pin `ac4be30f` refuses it with
+  one. The fixture MUST do the same before it enters, because a killed run never
+  reaches its cleanup, and MUST check with a fixed read-only query of the
+  characters database that no lock is left; a lock left at the start ends it as
+  `infrastructure_error`. Every command, map, spot and creature is fixed in
+  the fixture; a plan names only the fixture and the step's value (SC-014).
+  Heroic difficulty and other bosses are `TO BE DECIDED` after the first live
+  run. Issue #183, from robinschweitz/wow-addons#33; decided by the owner on
+  2026-12-08 ("Ja, Fixture bauen"). (FR-10.22 is taken by #165.)
+  *PARTIAL until a run on the pinned AzerothCore passes (live 2026-12-08, wotlk-client `3c9ab6b`:
+  `examples/forge-icc25-instance-scenario.json` with the observer addon
+  `examples/ForgeInstanceWatch` passed 10/10 twice in a row (one check, the deDE
+  text of `INSTANCE_SAVED`, was a diagnostic and removed afterwards), runs
+  `ee9016d1db3f` and `965068efd64d`: the client was in "Eiskronenzitadelle
+  (25 Spieler)", `GetInstanceInfo` gave raid, difficulty 2 and 25 players, the
+  bot's kill showed `INSTANCE_SAVED` and `GetSavedInstanceInfo` listed the
+  lock at difficulty 2; the second run got a new `INSTANCE_SAVED`, so the
+  first run's unbind had worked, and the log shows the level put back (since changed: the character stays at 80). The
+  instance's difficulty reaches addons only after `PLAYER_ENTERING_WORLD`
+  (run `bd9f8e684264` read 1 and 10 players there): read it again on
+  `UPDATE_INSTANCE_INFO` or `PLAYER_DIFFICULTY_CHANGED`, as the minimap does.
+  wotlk-client raises `SMSG_CALENDAR_RAID_LOCKOUT_ADDED is not handled` at the
+  bind (a client error, not the addon's). Offline:
+  `agent_scenarios/icc25_instance_test.go`,
+  `icc25_check_test.go::TestIcc25InstanceSendsOnlyFixedCommands`,
+  `tests/test_icc25_instance.py` (7 tests), and the emulator's open-world
+  `GetInstanceInfo` (`tests/emulation/ClientFidelity/tests/world.spec.lua`).
+  Unbind corrected 2026-12-13 after the review of PR #184: the named command
+  worked only on the owner's newer AzerothCore (`69a66b8c`). Live there with
+  wotlk-client `8f93c71`: runs `c5b49c442a4f` and `9bc55416b8a8` passed 9/9, each
+  in its own instance (1, 2) with no lock left; after run `5781fb5404d9`, whose
+  fixture was killed after the boss kill, run `8e1fedce0eee` removed the left lock
+  (3) and entered a fresh instance (4). With the check that the character is inside
+  (2026-12-13): run `11bf856203f6` passed 9/9 on the same realm. Not run live on the
+  pinned AzerothCore*
+
 ### 11. Local realm and test client setup
 
 - **FR-11.1** `local-realm setup` MUST preview its changes unless
@@ -1468,7 +1537,7 @@ harder (ARCHITECTURE.md DR-10).
   `wotlk-client` at the commit Forge pins, and MUST refuse a checkout at
   another commit or with local changes, naming both commits. Forge copies no
   code of it.
-  *PARTIAL (pinned: wotlk-client `3c9ab6b` since 2026-12-07, for player trading; live: session `1870879b8c96`, 2026-12-01, wotlk-client `4e603e9`, `examples/RaidLedger-window-acceptance.json` passed headless): `browser_client.check_checkout`; `tests/test_browser_backend.py::test_an_unpinned_or_changed_checkout_is_refused`. A refused checkout not seen live (decided 2026-12-01)*
+  *PARTIAL (pinned: wotlk-client `8f93c71` since 2026-12-08, for calendar raid lockouts: run `46aea64cb323` of `examples/forge-icc25-instance-scenario.json` passed 9/9 without the client's `SMSG_CALENDAR_RAID_LOCKOUT_ADDED is not handled` error; before, `3c9ab6b` since 2026-12-07, for player trading; live: session `1870879b8c96`, 2026-12-01, wotlk-client `4e603e9`, `examples/RaidLedger-window-acceptance.json` passed headless): `browser_client.check_checkout`; `tests/test_browser_backend.py::test_an_unpinned_or_changed_checkout_is_refused`. A refused checkout not seen live (decided 2026-12-01)*
 - **FR-16.2** The browser client MUST load third-party add-ons from a folder
   that Forge names, as the 12340 client does: the TOC fields of 3.3.5a
   (`Interface`, `Title`, `Notes`, `Author`, `Version`, `Dependencies` and
