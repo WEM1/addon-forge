@@ -1648,11 +1648,15 @@ harder (ARCHITECTURE.md DR-10).
   `infrastructure_error`. The batch's time limit is the sum of its plans'
   limits (FR-16.14). Static checks and offline specs still run for every
   plan before the client starts. One plan behaves exactly as before.
-  *Different `member_addons` in one batch: IMPLEMENTED (offline,
-  2026-12-11): `browser_session._live`, `BrowserClient.select_addons`,
+  *Different `member_addons` in one batch: IMPLEMENTED (live 2026-12-13,
+  wotlk-client `3c9ab6b`, wow-addons `5bbc5f9`: `RaidWishlist-raider-beute`
+  (member: RaidWishlist and RaidLedger) and `RaidLedger-calendar` (member:
+  RaidWishlist) ran in one login, the second after a reload, and the member
+  then had only RaidWishlist loaded; runs `0d54ec9ee030` (7/7) and
+  `d3cec5cc4c7d` (16/16)): `browser_session._live`, `BrowserClient.select_addons`,
   `loaded_addons`; `test_browser_batch.py::test_two_player_plans_with_different_member_addons_share_one_login`,
   `::test_a_member_that_loads_the_wrong_addons_ends_the_batch`,
-  `::test_plans_with_the_same_addons_in_another_order_share_one_login`. Not run live yet*
+  `::test_plans_with_the_same_addons_in_another_order_share_one_login`*
   *IMPLEMENTED (live 2026-12-02: 13 plans in three batches, all passed,
   9 min 5 s; each reload took 2.1-3.0 s instead of a 5-6 s login, runs
   `46ae8bbd6ba6` to `d52e22726c92` and `0dafd7ae9431` to `604b197627a3`):
