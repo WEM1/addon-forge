@@ -30,7 +30,7 @@ def _plan(tmp_path, **extra):
 
 
 def _report(run_id, errors=None):
-    return {"runId": run_id, "completed": True, "bridgeVersion": 4, "schemaVersion": 4,
+    return {"runId": run_id, "completed": True, "bridgeVersion": 5, "schemaVersion": 5,
             "tests": [{"name": "bridge_loaded", "status": "passed"}], "errors": errors or [],
             "snapshot": {"player": {"exists": True, "name": "Forgechar", "inWorld": True}}}
 
@@ -657,3 +657,33 @@ def test_party_fixture_runs_peers_on_the_browser(tmp_path, monkeypatch):
     assert seen["character"] == "Forgechar" and seen["peers"] == 2
     assert result["fixtures"]["party"]["peers"] == ["Fpaone", "Fpatwo"]
     assert "master_loot" not in result["fixtures"]
+
+
+def test_the_member_addon_selection_is_fixed_lua_with_checked_names(tmp_path):
+    """FR-16.19 (#169), SC-004: EnableAddOn/DisableAddOn and IsAddOnLoaded with JSON-encoded folder names."""
+    client = BrowserClient(client_dir=tmp_path, client_files=tmp_path, run_dir=tmp_path, realm=(1, 2), logins={})
+    sent = []
+    client.lua = lambda code, page="1": sent.append((page, code)) or "1,0"
+    client.select_addons(["RaidLedger", "ForgeTestBridge"], ["RaidWishlist"], page="2")
+    assert sent[-1] == ("2", 'for _, n in ipairs({"RaidLedger", "ForgeTestBridge"}) do EnableAddOn(n) end '
+                             'for _, n in ipairs({"RaidWishlist"}) do DisableAddOn(n) end return \'ok\'')
+    assert client.loaded_addons(["RaidLedger", "RaidWishlist"], page="2") == {"RaidLedger": True, "RaidWishlist": False}
+    for bad in (['x") DisableAllAddOns() --'], ["../x"], [""]):
+        with pytest.raises(ValueError):
+            client.select_addons(bad, [])
+    with pytest.raises(BrowserError):
+        client.loaded_addons(["A", "B", "C"])
+
+
+def test_a_counter_check_run_skips_only_the_offline_specs(tmp_path, monkeypatch):
+    """FR-6.17: the old code fails the new specs, so the REF run skips them; static checks still run."""
+    import addon_forge.agent_workflow as workflow
+    monkeypatch.setattr(workflow, "_offline", lambda addon: pytest.fail("the offline gate ran"))
+    cfg, plan = _plan(tmp_path)
+    result = run_browser_session(cfg, plan, approve=True, client_factory=_factory(),
+                                 credentials=CREDS.get, checkout=lambda _: "c0ffee", offline_gate=False)
+    assert result["status"] == "passed" and result["offline_skipped"] is True
+    (tmp_path / "ForgeExample" / "ForgeExample.lua").write_bytes(b"\x1bLua\x51\x00")   # bytecode (SC-025)
+    result = run_browser_session(cfg, plan, approve=True, client_factory=lambda **_: pytest.fail("started"),
+                                 credentials=CREDS.get, checkout=lambda _: "c0ffee", offline_gate=False)
+    assert result["status"] == "failed" and result["stage"] == "static"

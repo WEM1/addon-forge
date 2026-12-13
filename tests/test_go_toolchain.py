@@ -32,7 +32,7 @@ def _passing_realm(tmp_path, monkeypatch):
     (tmp_path / "e2e" / "go.mod").write_text("module e2e\ngo 1.26.0\n")
     monkeypatch.setattr(agent_realm, "verify_azerothcore_checkout", lambda realm: True)
     monkeypatch.setattr(agent_realm, "check_tools", lambda: None)
-    monkeypatch.setattr(agent_realm, "check_compose", lambda realm: None)
+    monkeypatch.setattr(agent_realm, "check_compose", lambda realm, **kwargs: None)
     monkeypatch.setattr(agent_realm, "_read_private_env",
                         lambda realm: (agent_realm.ENV_MARKER, {"DOCKER_DB_ROOT_PASSWORD": "a" * 64}, 3306))
     monkeypatch.setattr(agent_realm, "_compose_environment", lambda realm: {"AC_WARDEN_ENABLED": "0"})

@@ -315,6 +315,32 @@ class BrowserClient:
             sleep(0.5)
         raise BrowserError(f"Page {page} did not come back from ReloadUI within {timeout:g} s")
 
+    ADDON = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
+
+    def _addon_names(self, names) -> list[str]:
+        names = list(names)
+        if any(not isinstance(n, str) or not self.ADDON.fullmatch(n) for n in names):
+            raise ValueError("Add-on names must be folder names of letters, digits and _")
+        return names
+
+    def select_addons(self, enabled, disabled, *, page: str = "1") -> None:
+        """The client's own EnableAddOn/DisableAddOn for the page's character; the next ReloadUI saves the
+        selection in its AddOns.txt and loads by it (Wow.exe 0x5F76A0, 0x5F91E0; FR-16.19)."""
+        on, off = self._addon_names(enabled), self._addon_names(disabled)
+        self.lua("for _, n in ipairs({" + ", ".join(json.dumps(n) for n in on) + "}) do EnableAddOn(n) end "
+                 "for _, n in ipairs({" + ", ".join(json.dumps(n) for n in off) + "}) do DisableAddOn(n) end "
+                 "return 'ok'", page=page)
+
+    def loaded_addons(self, names, *, page: str = "1") -> dict[str, bool]:
+        """IsAddOnLoaded for each add-on on the page."""
+        names = self._addon_names(names)
+        answer = self.lua("local t = {} for i, n in ipairs({" + ", ".join(json.dumps(n) for n in names) + "}) do "
+                          "t[i] = IsAddOnLoaded(n) and '1' or '0' end return table.concat(t, ',')", page=page)
+        flags = answer.split(",") if isinstance(answer, str) and answer else []
+        if len(flags) != len(names):
+            raise BrowserError(f"IsAddOnLoaded gave {answer!r} for {names}")
+        return {name: flag == "1" for name, flag in zip(names, flags)}
+
     def screenshot(self, path: Path, *, page: str = "1") -> Path:
         import base64
         shot = self.command("screenshot", page=page)

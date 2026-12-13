@@ -12,7 +12,7 @@ import json
 import re
 
 WATCH_PATH = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}(?:\.[A-Za-z0-9_]{1,64}){0,5}")
-BRIDGE_VERSION = 4   # v4: errorSources, the addon each error was raised in (FR-6.13)
+BRIDGE_VERSION = 5   # v5: counts of watched tables (global_count, FR-5.2); v4: errorSources (FR-6.13)
 
 
 def bridge_run(suite: str, run_id: str, paths: tuple[str, ...] = (), *, rpc, pid: int | None = None) -> dict:

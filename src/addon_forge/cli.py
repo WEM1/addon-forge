@@ -84,6 +84,8 @@ def make_parser():
     local.add_argument("action", choices=["setup", "start", "status", "logs", "console", "stop", "create-account",
                                           "create-player", "create-member", "create-lanes"])
     local.add_argument("--count", type=int, default=1, help="create-lanes: how many extra lanes (FR-16.22)")
+    local.add_argument("--members", action="store_true",
+                       help="create-lanes: also a second player per lane, for two-player plans")
     local.add_argument("--account-name", help="Local realm account name (password prompted securely)")
     local.add_argument("--character", help="create-player: the character name (the plans use it)")
     local.add_argument("--slot", choices=list(SLOTS), default="main",
@@ -108,6 +110,8 @@ def make_parser():
     session.add_argument("--approve-fixtures", action="store_true")
     session.add_argument("--lanes", type=int, default=1,
                          help="Run on up to N browser clients at once; lanes 2+ come from [browser] lanes (FR-16.21)")
+    session.add_argument("--against", metavar="REF",
+                         help="Counter-check: run the plan again on its addons as committed at REF (FR-6.17)")
     affected_cmd = agent_sub.add_parser("affected", help="List the plans a change affects (FR-16.18); starts nothing")
     affected_cmd.add_argument("--since", help="Git ref to compare with (default: where the branch left origin/main)")
     affected_cmd.add_argument("--covers", nargs="+", default=None, help="Keep plans covering these requirement IDs")
@@ -247,6 +251,21 @@ def main(argv=None) -> int:
         if args.command == "agent":
             from .agent_realm import run_realm_smoke
             if args.action == "session":
+                if args.against is not None:
+                    if len(args.plan) != 1 or args.lanes != 1:
+                        print("forge: --against counter-checks one plan, without --lanes", file=sys.stderr)
+                        return 1
+                    from .counter_check import counter_check
+                    result = counter_check(load_config(args.config), args.plan[0], args.against,
+                                           approve=args.approve_fixtures)
+                    print(json.dumps(result, indent=2, default=str))
+                    old = (result.get("against") or {}).get("result") or {}
+                    lines = [x for x in (result.get("summary"), old.get("summary")) if x]
+                    if "counter_check" in result:
+                        lines.append(f"counter-check against {result['against']['commit'][:12]}: {result['counter_check']}")
+                    if lines:   # FR-6.15
+                        print("\n" + "\n".join(lines), file=sys.stderr)
+                    return 0 if result.get("counter_check") == "failed_as_expected" or result["status"] == "plan_only" else 1
                 if len(args.plan) == 1 and args.lanes == 1:
                     from .agent_session import run_session
                     result = run_session(load_config(args.config), args.plan[0],
@@ -319,9 +338,10 @@ def main(argv=None) -> int:
             realm = args.realm_dir or (Path.cwd().parent / "azerothcore-wotlk")
             if args.action == "create-lanes":
                 from . import local_account
-                lanes = local_account.create_lanes(load_config(args.config), args.count)
+                lanes = (local_account.create_lanes(load_config(args.config), args.count, members=True)
+                         if args.members else local_account.create_lanes(load_config(args.config), args.count))
                 print("Lanes ready (passwords only in the vault). Put this under [browser] in forge.local.toml:")
-                print("lanes = [" + ", ".join(f'"{slot}:{character}"' for slot, character in lanes) + "]")
+                print("lanes = [" + ", ".join(f'"{local_account.lane_entry(lane)}"' for lane in lanes) + "]")
                 return 0
             if args.action in ("create-player", "create-member"):
                 from .local_account import create_member_account
