@@ -50,7 +50,9 @@ isolated test client (German `deDE`, build 12340) unless marked otherwise.
   requirement you worked on with `--covers FR-RL-038`.
 - `forge agent session A.json B.json C.json --approve-fixtures` runs them in
   one login (FR-16.19): plans with the same character, member and add-ons
-  share one browser client, with `ReloadUI` before each further plan. Each
+  share one browser client, with `ReloadUI` before each further plan
+  (different `member_addons` too: the member's page switches its add-on
+  selection before the reload, and Forge checks what it loaded). Each
   plan still gets its own run ID, result file and run-log entry; the output
   starts with a short `plans` summary. Before each reload the session sets
   the addons' `.toc` SavedVariables to `nil`, so every plan starts with no

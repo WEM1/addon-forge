@@ -322,12 +322,13 @@ def _saved_variables(addons) -> tuple[str, ...]:
 
 
 def _groups(ready: list[tuple[int, dict]]) -> list[list[tuple[int, dict]]]:
-    """Plans share a login when they log in the same characters and load the same add-ons (FR-16.19)."""
+    """Plans share a login when they log in the same characters and stage the same add-ons (FR-16.19)."""
     groups: dict[tuple, list] = {}
     for index, prepared in ready:
         plan = prepared["plan"]
-        key = (plan["character"], plan.get("member"), tuple(plan.get("member_addons") or ()),
-               tuple(str(a) for a in prepared["addons"]))
+        # Not member_addons: a reload switches the member's add-on selection (#169). The staged set, not
+        # which of them is the plan's addon (RaidLedger with RaidWishlist, or RaidWishlist with RaidLedger).
+        key = (plan["character"], plan.get("member"), tuple(sorted(str(a) for a in prepared["addons"])))
         groups.setdefault(key, []).append((index, prepared))
     return list(groups.values())
 
@@ -471,10 +472,21 @@ def _live(cfg: Config, batch: list[dict], *, client_factory, time_limit: float |
                     forget = _saved_variables((*prepared["addons"], BRIDGE_SRC))
                     # The client's logs run on across ReloadUI: this plan's evidence starts here (FR-16.7).
                     since = {slot: client.log_marks(page=page) for slot, page in pages.items()}
+                    names = [a.name for a in prepared["addons"]]
+                    wanted = list(plan.get("member_addons") or names)
                     try:
+                        if "member" in pages:   # this plan's member add-ons, loaded by the reload (#169)
+                            client.select_addons([*[n for n in names if n in wanted], BRIDGE_SRC.name],
+                                                 [n for n in names if n not in wanted], page=pages["member"])
                         for slot, page in pages.items():
                             client.reload_ui(plan["character"] if slot == "main" else plan["member"], page=page,
                                              forget=forget)
+                        if "member" in pages:
+                            loaded = client.loaded_addons(names, page=pages["member"])
+                            results[n]["member_loaded"] = [name for name in names if loaded[name]]
+                            if results[n]["member_loaded"] != [name for name in names if name in wanted]:
+                                raise BrowserError(f"After ReloadUI the member loads {results[n]['member_loaded']}, "
+                                                   f"the plan wants {[x for x in names if x in wanted]}")
                     except BrowserError as exc:
                         results[n].update(stage="reload", error=str(exc))
                         try:   # what the page showed when the reload did not come back

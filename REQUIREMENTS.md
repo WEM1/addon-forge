@@ -1620,16 +1620,27 @@ harder (ARCHITECTURE.md DR-10).
   `test_affected.py` (4 tests). Decided 2026-12-02 by the owner ("do all of
   them"): nothing said which plans a change touches*
 - **FR-16.19** `forge agent session PLAN [PLAN ...]` MUST run several plans
-  in one login: plans with the same character, the same `member` and
-  `member_addons`, and the same addons and companions share one browser
-  client. The first plan runs right after login; before each further plan
+  in one login: plans with the same character, the same `member`, and the
+  same set of addons and companions (in any order) share one browser
+  client, also when their
+  `member_addons` differ (since 2026-12-11, issue #169). The first plan
+  runs right after login; before each further plan
   the session stages its addons, sets the SavedVariables of the plan's
   addons and of the bridge to `nil` (so the reload saves them empty and
-  each plan starts with no saved data, like a new client), calls
+  each plan starts with no saved data, like a new client), on the member's
+  page sets the plan's add-on selection with the client's own
+  `EnableAddOn`/`DisableAddOn` (the plan's `member_addons`, or all its
+  addons, and always the bridge; the reload saves it in the character's
+  `AddOns.txt` and loads by it, Wow.exe 0x5F76A0, 0x5F91E0), calls
   `ReloadUI` on every page, and
   waits until the world interface is back and the new bridge has counted
   `PLAYER_LOGIN` (60 s, else
-  `infrastructure_error` for that plan and the rest), so every plan starts
+  `infrastructure_error` for that plan and the rest). After the reload the
+  session asks the member's page `IsAddOnLoaded` for each of the plan's
+  addons and records them (`member_loaded`); a member that loads another
+  selection than the plan's ends that plan and the rest as
+  `infrastructure_error`, so a plan is never judged on the wrong add-ons.
+  So every plan starts
   with a fresh Lua state, a fresh bridge and its own fixture, steps, suite
   and judgement. Each plan keeps its own run ID, result file, run-log entry
   and timings (a `reload` stage instead of `client`, `deploy` and `login`).
@@ -1637,6 +1648,15 @@ harder (ARCHITECTURE.md DR-10).
   `infrastructure_error`. The batch's time limit is the sum of its plans'
   limits (FR-16.14). Static checks and offline specs still run for every
   plan before the client starts. One plan behaves exactly as before.
+  *Different `member_addons` in one batch: IMPLEMENTED (live 2026-12-13,
+  wotlk-client `3c9ab6b`, wow-addons `5bbc5f9`: `RaidWishlist-raider-beute`
+  (member: RaidWishlist and RaidLedger) and `RaidLedger-calendar` (member:
+  RaidWishlist) ran in one login, the second after a reload, and the member
+  then had only RaidWishlist loaded; runs `0d54ec9ee030` (7/7) and
+  `d3cec5cc4c7d` (16/16)): `browser_session._live`, `BrowserClient.select_addons`,
+  `loaded_addons`; `test_browser_batch.py::test_two_player_plans_with_different_member_addons_share_one_login`,
+  `::test_a_member_that_loads_the_wrong_addons_ends_the_batch`,
+  `::test_plans_with_the_same_addons_in_another_order_share_one_login`*
   *IMPLEMENTED (live 2026-12-02: 13 plans in three batches, all passed,
   9 min 5 s; each reload took 2.1-3.0 s instead of a 5-6 s login, runs
   `46ae8bbd6ba6` to `d52e22726c92` and `0dafd7ae9431` to `604b197627a3`):
