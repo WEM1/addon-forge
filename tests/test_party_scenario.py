@@ -128,7 +128,7 @@ def test_the_example_party_plan_asks_for_a_full_party():
 
 
 def test_party_fixture_waits_for_a_stale_party_to_empty(tmp_path, monkeypatch):
-    # FR-10.23: after a failed plan the client may still count its old party for a moment.
+    # FR-10.26: after a failed plan the client may still count its old party for a moment.
     class Stale(Client):
         def __init__(self):
             super().__init__(members_after_invite=4)

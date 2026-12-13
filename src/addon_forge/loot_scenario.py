@@ -151,7 +151,7 @@ def _leave_party(pid: int, *, rpc) -> None:
 
 def wait_party_empty(pid: int, *, rpc, timeout: float = 5.0, step: float = 0.25, clock=None,
                      sleep=None) -> None:
-    """After LeaveParty(), wait until the client counts no party members (FR-10.23).
+    """After LeaveParty(), wait until the client counts no party members (FR-10.26).
 
     Leaving can take the client longer than a second after a failed plan; fail closed when the
     party is still there after `timeout` or the client cannot answer."""

@@ -713,7 +713,7 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `agent_scenarios/loot_boss_check_test.go::TestLootBossesAreFixedBossesWithOneItemEach`,
   `test_loot_scenario.py`. The restart request on a realm without the rows is
   checked offline only*
-- **FR-10.23** Before the `party` and `master_loot` fixtures (and those built
+- **FR-10.26** Before the `party` and `master_loot` fixtures (and those built
   on them) start, after Forge submits `LeaveParty()` for the graphical test
   character, Forge MUST poll `GetNumPartyMembers()` every 0.25 s for up to
   5 s and go on as soon as it is 0. When it is still not 0 after 5 s, or the

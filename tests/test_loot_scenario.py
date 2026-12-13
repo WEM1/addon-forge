@@ -523,7 +523,7 @@ def test_shard_kill_gives_up_after_five_kills_without_a_shard(tmp_path):
 
 
 class StaleParty:
-    """A client that left a party but still counts members for `polls` more questions (FR-10.23)."""
+    """A client that left a party but still counts members for `polls` more questions (FR-10.26)."""
 
     def __init__(self, polls, members=2):
         self.polls, self.members, self.asked = polls, members, 0
@@ -539,7 +539,7 @@ class StaleParty:
 
 
 def test_a_party_that_empties_within_five_seconds_is_waited_for():
-    # FR-10.23: found live 2026-12-13, a fixed 1 s wait failed 13 plans of a batch.
+    # FR-10.26: found live 2026-12-13, a fixed 1 s wait failed 13 plans of a batch.
     clock, sleep = fake_clock()
     client = StaleParty(polls=8)                       # empty after 2 s
     loot_scenario.wait_party_empty(1, rpc=client.rpc, clock=clock, sleep=sleep)
