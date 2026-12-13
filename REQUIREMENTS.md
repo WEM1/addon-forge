@@ -601,7 +601,8 @@ handling, sandbox limits, loopback-only binding, input validation) are in
 - **FR-8.2** The bridge report MUST contain the run ID, the bridge and schema
   version, test results, captured Lua errors (each distinct message once, with
   a count, at most 50) and a snapshot: player, target, party or raid,
-  registered frames (shown, size, text), recent chat, event counts and watched
+  registered frames (shown, size, text), recent chat (each line up to 400
+  characters: a full 255-character message with its links), event counts and watched
   globals. Since v4 it also maps each captured error to the addon it was
   raised in (`errorSources`, FR-6.13).
   *IMPLEMENTED (live): `test_reports.py::test_parse_versioned_bridge_snapshot`,
