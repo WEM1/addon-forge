@@ -449,7 +449,8 @@ INSTANCE_PLAN_CHANGES = [
     "The plan's instance_boss_kill step: the bot kills Lord Marrowgar (36612) in the instance, which saves "
     "the bot and the character to it",
     "At the end, also on failure: brings both back to the open world, then removes their Icecrown Citadel "
-    "25-player locks (.instance unbind 631 1)"]
+    "25-player locks (.instance unbind 631 1 on each, selected). Does the same before it enters, for a run "
+    "that was killed, and reads the character's locks from the realm database to check that none is left"]
 INSTANCE_LIMITATIONS = ["Only Lord Marrowgar and only the 25-player normal difficulty",
                         "No real boss fight: the bot kills the boss with .damage"]
 

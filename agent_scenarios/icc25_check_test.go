@@ -1,9 +1,6 @@
 package main
 
-import (
-	"reflect"
-	"testing"
-)
+import "testing"
 
 // TestIcc25InstanceSendsOnlyFixedCommands needs no realm (FR-10.23, SC-014): the
 // level change, the unbind and the boss all come from the fixture itself.
@@ -20,12 +17,9 @@ func TestIcc25InstanceSendsOnlyFixedCommands(t *testing.T) {
 	if iccEnterCommand("Test") != ".tele name Test ICCInstance" || iccEnterCommand("Test ICC") != "" {
 		t.Fatal("enter command")
 	}
-	want := []string{".instance unbind 631 1 Test", ".instance unbind 631 1"}
-	if got := iccUnbindCommands("Test"); !reflect.DeepEqual(got, want) {
-		t.Fatalf("unbind commands: %q", got)
-	}
-	if iccUnbindCommands(".gm on") != nil {
-		t.Fatal("a bad name gets no unbind")
+	// No name: the pinned server refuses the command with one and takes the selected player.
+	if got := iccUnbindCommand(); got != ".instance unbind 631 1" {
+		t.Fatalf("unbind command: %q", got)
 	}
 	if b, ok := iccBosses["lord_marrowgar"]; !ok || b.entry != 36612 || len(iccBosses) != 1 {
 		t.Fatalf("bosses: %v", iccBosses)

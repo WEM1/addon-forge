@@ -63,16 +63,66 @@ func iccEnterCommand(character string) string {
 	return ".tele name " + character + " ICCInstance"
 }
 
-// iccUnbindCommands remove the Icecrown Citadel locks of the bot and the
-// character; they run once both stand outside it (.instance unbind keeps the
-// lock of the map a character is on).
-func iccUnbindCommands(character string) []string {
-	if !safeName.MatchString(character) {
-		return nil
+// iccUnbindCommand removes the selected player's 25-player normal Icecrown Citadel
+// locks. It carries no name: AzerothCore at Forge's pin (ac4be30f) refuses the whole
+// command when one follows, and later ones also take the selection. The server keeps
+// the lock of the map the player is on.
+func iccUnbindCommand() string {
+	return fmt.Sprintf(".instance unbind %d %d", iccMap, raidDifficulty25Normal)
+}
+
+// readIccLocks reads the IDs of a character's 25-player normal Icecrown Citadel
+// instances with a fixed read-only query.
+func readIccLocks(character uint64) ([]uint32, error) {
+	chars, err := e2eharness.OpenCharDB()
+	if err != nil {
+		return nil, err
 	}
-	return []string{
-		fmt.Sprintf(".instance unbind %d %d %s", iccMap, raidDifficulty25Normal, character),
-		fmt.Sprintf(".instance unbind %d %d", iccMap, raidDifficulty25Normal),
+	defer chars.Close()
+	rows, err := chars.Query("SELECT ci.instance FROM character_instance ci JOIN instance i ON i.id = ci.instance "+
+		"WHERE ci.guid = ? AND i.map = ? AND i.difficulty = ?", character&0xFFFFFFFF, iccMap, raidDifficulty25Normal)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	locks := []uint32{}
+	for rows.Next() {
+		var id uint32
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		locks = append(locks, id)
+	}
+	return locks, rows.Err()
+}
+
+// removeIccLocks unbinds the character and the bot, both outside the instance, and
+// checks in the realm's database that the character has no lock left.
+func removeIccLocks(t *testing.T, bot *e2eharness.ScenarioBot, character uint64) error {
+	t.Helper()
+	before, err := readIccLocks(character)
+	if err != nil {
+		return err
+	}
+	for _, selected := range []uint64{character, 0} { // no selection: the bot itself
+		if err := bot.World.SetTarget(selected); err != nil {
+			return err
+		}
+		time.Sleep(300 * time.Millisecond)
+		bot.GM(t, iccUnbindCommand())
+	}
+	var left []uint32
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(250 * time.Millisecond) { // the server saves it a little later
+		if left, err = readIccLocks(character); err != nil {
+			return err
+		}
+		if len(left) == 0 {
+			t.Logf("icc25: character locks before the unbind: %v, after: none", before)
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("the character is still saved to Icecrown Citadel instances %v", left)
+		}
 	}
 }
 
@@ -117,11 +167,15 @@ func enterIcc25(t *testing.T, bot *e2eharness.ScenarioBot, target string, master
 		bot.GM(t, ".summon "+target)
 		time.Sleep(3 * time.Second)
 		revive()
-		for _, cmd := range iccUnbindCommands(target) {
-			bot.GM(t, cmd)
+		if err := removeIccLocks(t, bot, master); err != nil {
+			t.Errorf("icc25: remove the locks at the end: %v", err)
 		}
-		t.Log("icc25: back in the open world, Icecrown Citadel locks removed")
 	})
+	// A run that was killed never reached its cleanup: its lock would take the raid into
+	// that old instance, where the boss is already dead.
+	if err := removeIccLocks(t, bot, master); err != nil {
+		t.Fatalf("icc25: remove an earlier run's locks: %v", err)
+	}
 	if err := bot.World.SendPacketRaw(cmsgGroupRaidConvert, nil); err != nil {
 		t.Fatalf("convert to raid: %v", err)
 	}
