@@ -560,10 +560,15 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   with `--lanes` MUST fail before anything starts. Without approval it only
   previews, naming the commit. Both runs are logged (FR-6.12) and the result
   names both run IDs. The CLI exits 0 only for `failed_as_expected`.
-  *IMPLEMENTED (2026-12-11, offline): `counter_check.counter_check`,
+  *IMPLEMENTED (live 2026-12-13, wotlk-client `3c9ab6b`, wow-addons `5bbc5f9`:
+  `RaidLedger-new-raid-group-acceptance.json --against 5efc750` passed on the
+  current files (run `fd954ac4893b`, 13/13) and failed on 5efc750 (run
+  `871bb3761d06`, 7/13): `failed_as_expected`; `RaidLedger-window-acceptance.json
+  --against 5efc750` passed on both (runs `82a9691a4180`, `fb0b95c19462`):
+  `vacuous`, exit 1; `--against nosuchref` failed before anything started; the
+  checkout's `git status` was the same afterwards): `counter_check.counter_check`,
   `browser_session._prepare(offline_gate=False)`, `cli.py` (`--against`);
-  `test_counter_check.py`. Not run live yet (issue #174 asks for
-  `RaidLedger-new-raid-group-acceptance.json --against 5efc750`). Issue #174,
+  `test_counter_check.py`. Issue #174,
   from the brainstorm of 2026-12-07 (owner: "top"): done by hand twice in
   robinschweitz/wow-addons#23*
 - **FR-7.1** `agent session PLAN --approve-fixtures` MUST check the plan's
