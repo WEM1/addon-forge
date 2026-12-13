@@ -339,7 +339,20 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   (dotted path, at most 10 per client), `chat_contains`, `event_fired`,
   `no_lua_errors`, `player_in_world`, `target_player` (needs a peer) and
   `party_count_at_least` (0-4).
-  *IMPLEMENTED: `test_agent_workflow.py::test_new_checks_are_strict_about_keys_and_values`*
+  `global_count` (`path`, a dotted global path to a table, and `value`,
+  0-1000) passes when that table has exactly `value` array entries (`#t`);
+  a path that is not a table fails with what was seen. Its path counts
+  toward the 10 watched globals per client (added 2026-12-11, issue #176:
+  plans said "one award" with `history.2.itemID = null`).
+  *IMPLEMENTED: `test_agent_workflow.py::test_new_checks_are_strict_about_keys_and_values`;
+  `global_count` (offline): `test_scenario_plan.py::test_global_count_counts_a_tables_entries`,
+  `::test_global_count_is_strictly_validated`, `wow/ForgeTestBridge/tests/bridge.spec.lua`
+  (bridge v5 `counts`). Live 2026-12-13 (wotlk-client `3c9ab6b`, wow-addons
+  `5bbc5f9`): wow-addons' `RaidLedger-new-raid-group-acceptance.json` with its
+  two `history.2.itemID = null` checks replaced by `global_count
+  RaidLedgerDB.history` (lead and member) passed with value 1 (run
+  `c82ddbe7eed1`, 13/13) and failed only those two checks with value 2
+  ("expected 2, seen 1", run `c82d08767a63`)*
 - **FR-5.3** The system MUST support at most 30 steps with at most 180 s of
   waiting in total: `slash`, `roll` and `peer_roll` (1 <= low <= high <= 10000),
   `wait` (0-60 s), `wait_until` (FR-16.17), `click`, `hardware_click`, `paste` (registered edit box,
@@ -418,8 +431,8 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   *IMPLEMENTED (live): `test_agent_workflow.py::test_report_success_requires_independent_snapshot`,
   `::test_no_telemetry_never_passes`;
   `test_scenario_plan.py::test_check_frame_not_reported_is_not_a_false_pass`*
-- **FR-6.6** A report from a bridge other than the current version (v4 since
-  2026-12-01, FR-6.13) MUST give
+- **FR-6.6** A report from a bridge other than the current version (v5 since
+  2026-12-11, FR-8.2; v4 since 2026-12-01, FR-6.13) MUST give
   `infrastructure_error` with restart instructions.
   *IMPLEMENTED: `test_agent_workflow.py::test_old_bridge_report_is_infrastructure_error`*
 - **FR-6.7** `no_lua_errors` MUST count errors from the addon, its companions,
@@ -604,7 +617,9 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   registered frames (shown, size, text), recent chat (each line up to 400
   characters: a full 255-character message with its links), event counts and watched
   globals. Since v4 it also maps each captured error to the addon it was
-  raised in (`errorSources`, FR-6.13).
+  raised in (`errorSources`, FR-6.13). Since v5 (2026-12-11) it also gives,
+  for each watched path that names a table, its number of array entries
+  (`counts`, capped at 1001), for `global_count` (FR-5.2).
   *IMPLEMENTED (live): `test_reports.py::test_parse_versioned_bridge_snapshot`,
   `::test_bridge_source_contains_telemetry_contract`*
 - **FR-8.3** The bridge MUST return its report as JSON in the same SDK call

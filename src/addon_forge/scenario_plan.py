@@ -36,6 +36,7 @@ CHECK_KEYS = {
     "party_count_at_least": {"value"},
     "frame_text_contains": {"frame", "value"},
     "global_equals": {"path", "value"},
+    "global_count": {"path", "value"},
     "chat_contains": {"value"},
     "event_fired": {"value"},
     "no_lua_errors": {"value"},
@@ -191,6 +192,11 @@ def _check(item: dict, peers: int) -> dict:
             raise ValueError("global_equals path must be a dotted global path such as MyAddonDB.history.1.item")
         if not (value is None or isinstance(value, (bool, int, float)) or isinstance(value, str) and len(value) <= 120):
             raise ValueError("global_equals value must be a string, number, boolean or null")
+    elif kind == "global_count":
+        if not isinstance(item["path"], str) or not PATH.fullmatch(item["path"]):
+            raise ValueError("global_count path must be a dotted global path to a table such as MyAddonDB.history")
+        if type(value) is not int or not 0 <= value <= 1000:
+            raise ValueError("global_count value must be an integer 0-1000")
     elif kind == "chat_contains":
         _text(value, "chat_contains value")
     elif kind == "event_fired":
@@ -314,7 +320,7 @@ def validate_plan(data: dict, *, lane: int = 1) -> dict:
         seen.add(key)
         clean.append(chk)
     if any(len(watch_paths({"checks": clean}, client)) > 10 for client in CLIENTS):
-        raise ValueError("At most 10 global_equals paths per plan and client")
+        raise ValueError("At most 10 global_equals and global_count paths per plan and client")
     if observer == "sdk" and (peers or any(chk["type"] not in SDK_TYPES for chk in clean)):
         raise ValueError("SDK-only observer currently supports only player_in_world with peers=0; UI/addon checks require the bridge")
     result = {"version": 1, "addon": data["addon"], "character": data["character"],
@@ -336,7 +342,8 @@ def validate_plan(data: dict, *, lane: int = 1) -> dict:
 
 def watch_paths(plan: dict, client: str = "main") -> tuple[str, ...]:
     return tuple(dict.fromkeys(c["path"] for c in plan["checks"]
-                               if c["type"] == "global_equals" and c.get("client", "main") == client))
+                               if c["type"] in ("global_equals", "global_count")
+                               and c.get("client", "main") == client))
 
 
 def _split_client(item, member, what):
@@ -467,6 +474,16 @@ def evaluate(plan: dict, report: dict, client: str = "main") -> dict:
                           and not isinstance(actual, bool) and actual == val)
             else:
                 passed = present and type(actual) is type(val) and actual == val
+        elif kind == "global_count":
+            # Bridge v5 counts a watched table's array entries; anything else fails with what was seen.
+            counts = state.get("counts") if isinstance(state.get("counts"), dict) else {}
+            count = counts.get(chk["path"])
+            if type(count) is int:
+                actual = count
+            else:
+                values = state.get("values") if isinstance(state.get("values"), dict) else {}
+                actual = values.get(chk["path"])
+            passed = type(actual) is int and actual == val
         elif kind == "chat_contains":
             chat = _list(state.get("chat"))
             actual = next((line for line in chat if isinstance(line, str) and val in line), None)

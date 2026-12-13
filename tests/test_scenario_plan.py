@@ -102,3 +102,53 @@ def test_party_fixture_needs_one_to_four_peers_and_stands_alone():
             validate_plan(bad)
     with pytest.raises(ValueError, match="peers=0"):   # every other fixture still needs peers=0
         validate_plan({**party(), "fixtures": ["master_loot"]})
+
+
+GC_BASE = {"version": 1, "addon": "X1", "character": "Test", "peers": 0}
+
+
+def test_global_count_is_strictly_validated():
+    """FR-5.2 (#176) AC-03: value 0-1000, exact keys, and it shares the 10 watched paths."""
+    from addon_forge.scenario_plan import watch_paths
+    ok = validate_plan({**GC_BASE, "checks": [
+        {"type": "global_count", "path": "XDB.history", "value": 1},
+        {"type": "global_equals", "path": "XDB.history.1.item", "value": "Crest"}]})
+    assert watch_paths(ok) == ("XDB.history", "XDB.history.1.item")
+    for bad in ({"type": "global_count", "path": "XDB.history", "value": -1},
+                {"type": "global_count", "path": "XDB.history", "value": 1001},
+                {"type": "global_count", "path": "XDB.history", "value": 1.5},
+                {"type": "global_count", "path": "XDB.history", "value": True},
+                {"type": "global_count", "path": "XDB[1]", "value": 1},
+                {"type": "global_count", "path": "XDB.history", "value": 1, "frame": "X"},
+                {"type": "global_count", "value": 1}):
+        with pytest.raises(ValueError):
+            validate_plan({**GC_BASE, "checks": [bad]})
+    eleven = [{"type": "global_count", "path": f"XDB.t{i}", "value": 0} for i in range(6)] + \
+             [{"type": "global_equals", "path": f"XDB.v{i}", "value": 0} for i in range(5)]
+    with pytest.raises(ValueError):
+        validate_plan({**GC_BASE, "checks": eleven})
+
+
+def test_global_count_counts_a_tables_entries():
+    """FR-5.2 (#176) AC-01/AC-02: judged from the bridge's v5 `counts`."""
+    checked = validate_plan({**GC_BASE, "checks": [
+        {"type": "global_count", "path": "XDB.history", "value": 1}]})
+    two = validate_plan({**GC_BASE, "checks": [
+        {"type": "global_count", "path": "XDB.history", "value": 2}]})
+
+    def report(values, counts):
+        return {"completed": True, "errors": [], "snapshot": {"values": values, "counts": counts}}
+
+    one_award = report({"XDB.history": "<table>"}, {"XDB.history": 1})
+    assert evaluate(checked, one_award)["status"] == "passed"
+    result = evaluate(two, one_award)
+    assert result["status"] == "failed" and result["checks"][0]["actual"] == 1
+    # Not a table: fail with what was seen.
+    text = evaluate(checked, report({"XDB.history": "Crest"}, {}))
+    assert text["status"] == "failed" and text["checks"][0]["actual"] == "Crest"
+    missing = evaluate(checked, report({}, {}))
+    assert missing["status"] == "failed" and missing["checks"][0]["actual"] is None
+    # An empty Lua table encodes as {} and counts 0.
+    empty = validate_plan({**GC_BASE, "checks": [{"type": "global_count", "path": "XDB.history", "value": 0}]})
+    assert evaluate(empty, report({"XDB.history": "<table>"}, {"XDB.history": 0}))["status"] == "passed"
+    assert evaluate(empty, report({}, {}))["status"] == "failed"   # nil is not an empty table

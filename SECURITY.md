@@ -191,7 +191,7 @@ realm images once they are pinned (NFR-1.12). Preamble: none.
 - **Status:** ACTIVE
 - **Rule:** Bridge reports MUST be read as JSON or with the strict
   SavedVariables subset parser (no code execution, limited nesting and table
-  size). A report MUST match the run ID and the bridge version (v4), or the run is
+  size). A report MUST match the run ID and the bridge version (v5), or the run is
   `infrastructure_error`.
 - **Enforcement:** `reports.parse_report`; `runner.judge`;
   `agent_workflow.run_plan`.
