@@ -713,6 +713,24 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `agent_scenarios/loot_boss_check_test.go::TestLootBossesAreFixedBossesWithOneItemEach`,
   `test_loot_scenario.py`. The restart request on a realm without the rows is
   checked offline only*
+- **FR-10.23** Before the `party` and `master_loot` fixtures (and those built
+  on them) start, after Forge submits `LeaveParty()` for the graphical test
+  character, Forge MUST poll `GetNumPartyMembers()` every 0.25 s for up to
+  5 s and go on as soon as it is 0. When it is still not 0 after 5 s, or the
+  client cannot answer, the fixture MUST fail closed as before ("Graphical
+  test character is still in a party before fixture start").
+  *IMPLEMENTED (offline; not yet live): `loot_scenario.wait_party_empty`, used
+  by `master_loot_fixture` and `party_scenario.party_fixture`;
+  `test_loot_scenario.py::test_a_party_that_empties_within_five_seconds_is_waited_for`,
+  `::test_a_party_that_never_empties_still_fails_closed`,
+  `::test_a_client_that_cannot_count_its_party_fails_closed`,
+  `::test_master_loot_waits_for_a_stale_party_before_it_starts`,
+  `test_party_scenario.py::test_party_fixture_waits_for_a_stale_party_to_empty`.
+  Issue #195. Found live 2026-12-13 (lane 2, Laneaa): after one
+  plan failed a step, the fixed 1 s wait was too short and the next 13 plans
+  of the batch ended as `infrastructure_error`; a fresh run of the same plans
+  passed the check. ASSUMPTION: leaving takes the client more than 1 s but
+  well under 5 s*
 - **FR-10.15** The corpse that `master_loot` (and `boe_loot`) hands to the plan
   MUST hold no item at or above the master-loot threshold (uncommon) other
   than the fixture's item, so a plan's roll always lands on that item. The

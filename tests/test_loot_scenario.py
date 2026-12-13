@@ -520,3 +520,55 @@ def test_shard_kill_gives_up_after_five_kills_without_a_shard(tmp_path):
         (tmp_path / f"cmd-{number:03d}.done.json").write_text('{"result": "ok", "names": ["Rotface"]}')
     assert peer.shard_kill("rotface_25h") == "no_shard"
     assert (tmp_path / "cmd-005.json").exists() and not (tmp_path / "cmd-006.json").exists(), "at most 5 kills"
+
+
+class StaleParty:
+    """A client that left a party but still counts members for `polls` more questions (FR-10.23)."""
+
+    def __init__(self, polls, members=2):
+        self.polls, self.members, self.asked = polls, members, 0
+
+    def rpc(self, method, params, expected_pid=None):
+        code = params["code"]
+        if code == "return GetNumPartyMembers()":
+            self.asked += 1
+            return {"ok": True, "result": 0.0 if self.asked > self.polls else float(self.members)}
+        if code == "return GetLocale()":
+            raise LookupError("past the party check")
+        return {"ok": True, "result": True}
+
+
+def test_a_party_that_empties_within_five_seconds_is_waited_for():
+    # FR-10.23: found live 2026-12-13, a fixed 1 s wait failed 13 plans of a batch.
+    clock, sleep = fake_clock()
+    client = StaleParty(polls=8)                       # empty after 2 s
+    loot_scenario.wait_party_empty(1, rpc=client.rpc, clock=clock, sleep=sleep)
+    assert client.asked == 9 and clock() == pytest.approx(2.0)
+
+
+def test_a_party_that_never_empties_still_fails_closed():
+    clock, sleep = fake_clock()
+    client = StaleParty(polls=10 ** 6)
+    with pytest.raises(RuntimeError, match="still in a party before fixture start"):
+        loot_scenario.wait_party_empty(1, rpc=client.rpc, clock=clock, sleep=sleep)
+    assert clock() == pytest.approx(5.0) and client.asked == 21
+
+
+def test_a_client_that_cannot_count_its_party_fails_closed():
+    clock, sleep = fake_clock()
+    with pytest.raises(RuntimeError, match="still in a party before fixture start"):
+        loot_scenario.wait_party_empty(1, rpc=lambda *a, **k: {"ok": False}, clock=clock, sleep=sleep)
+
+
+def test_master_loot_waits_for_a_stale_party_before_it_starts(tmp_path, monkeypatch):
+    monkeypatch.setattr(loot_scenario, "_preflight", lambda realm, **kwargs: ("pw", 3306))
+    monkeypatch.setattr(loot_scenario.time, "sleep", lambda s: None)
+    client = StaleParty(polls=3)
+    fixture_client = loot_scenario.FixtureClient(rpc=client.rpc, pid=1, member_pid=None,
+                                                 screenshot=lambda path, role="main": path)
+    with pytest.raises(LookupError, match="past the party check"):
+        with loot_scenario.master_loot_fixture(SimpleNamespace(realm_dir=tmp_path, fixtures="local"),
+                                               character="Forgechar", output=tmp_path / "out",
+                                               client=fixture_client):
+            pytest.fail("the stub client stops the fixture before it starts")
+    assert client.asked == 4
