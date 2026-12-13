@@ -347,7 +347,12 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   *IMPLEMENTED: `test_agent_workflow.py::test_new_checks_are_strict_about_keys_and_values`;
   `global_count` (offline): `test_scenario_plan.py::test_global_count_counts_a_tables_entries`,
   `::test_global_count_is_strictly_validated`, `wow/ForgeTestBridge/tests/bridge.spec.lua`
-  (bridge v5 `counts`). Not yet run live*
+  (bridge v5 `counts`). Live 2026-12-13 (wotlk-client `3c9ab6b`, wow-addons
+  `5bbc5f9`): wow-addons' `RaidLedger-new-raid-group-acceptance.json` with its
+  two `history.2.itemID = null` checks replaced by `global_count
+  RaidLedgerDB.history` (lead and member) passed with value 1 (run
+  `c82ddbe7eed1`, 13/13) and failed only those two checks with value 2
+  ("expected 2, seen 1", run `c82d08767a63`)*
 - **FR-5.3** The system MUST support at most 30 steps with at most 180 s of
   waiting in total: `slash`, `roll` and `peer_roll` (1 <= low <= high <= 10000),
   `wait` (0-60 s), `wait_until` (FR-16.17), `click`, `hardware_click`, `paste` (registered edit box,
