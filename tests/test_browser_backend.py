@@ -124,7 +124,7 @@ def test_master_loot_runs_on_the_browser_with_its_own_client_and_bot(tmp_path, m
             return "ok"
 
     @contextmanager
-    def fixture(cfg, *, character, output, member=None, lead=False, boe=False, boss=False, fight=False, instance=False, client=None, lane=1):
+    def fixture(cfg, *, character, output, member=None, lead=False, boe=False, boss=False, fight=False, instance=False, raid=False, client=None, lane=1):
         seen.update(character=character, lead=lead, boe=boe, boss=boss, fight=fight, instance=instance, client=client)
         yield {"item": 20513, "peer": Bot()}
     monkeypatch.setattr(loot_scenario, "master_loot_fixture", fixture)
@@ -147,6 +147,21 @@ def test_master_loot_runs_on_the_browser_with_its_own_client_and_bot(tmp_path, m
     result = run_browser_session(cfg, plan, approve=True, client_factory=_factory(),
                                  credentials=CREDS.get, checkout=lambda _: "c0ffee")
     assert result["status"] == "passed" and seen["instance"] is True and seen["boss"] is False, result
+
+
+def test_walk_to_unit_sends_only_a_unit_entry():
+    sent = []
+    client = BrowserClient.__new__(BrowserClient)
+    reply = {"arrived": True}
+    client.command = lambda name, args=None, **kw: sent.append((name, args, kw["page"])) or reply
+    client.walk_to_unit(36626)
+    assert sent == [("walk-to", {"target": "36626", "within": 3}, "1")]
+    for bad in (0, "36626", True):
+        with pytest.raises(BrowserError):
+            client.walk_to_unit(bad)
+    reply["arrived"] = False
+    with pytest.raises(BrowserError, match="did not reach"):
+        client.walk_to_unit(36626)
 
 
 def test_interact_target_turns_the_camera_and_right_clicks_the_unit(tmp_path):

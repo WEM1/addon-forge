@@ -27,8 +27,8 @@ from .validate import check_addon, is_valid
 # Steps and fixtures the browser backend performs; peers only as the party fixture's bots (FR-10.11),
 # and not the SDK observer.
 STEPS = {"slash", "roll", "wait", "wait_until", "click", "hardware_click", "paste", "screenshot", "peer_roll", "peer_trade", "peer_trade_accept", "peer_say",
-         "boss_kill", "boss_target", "chest_open", "quest_add", "shard_kill", "forge_boss", "instance_boss_kill"}
-FIXTURES = {"master_loot", "raid_lead", "boe_loot", "boss_loot", "boss_fight", "icc25_instance", "party"}
+         "boss_kill", "boss_target", "chest_open", "quest_add", "shard_kill", "forge_boss", "instance_boss_kill", "instance_shard_kill", "master_looter"}
+FIXTURES = {"master_loot", "raid_lead", "raid_group", "boe_loot", "boss_loot", "boss_fight", "icc25_instance", "party"}
 PAGES = {"main": "1", "member": "2"}
 
 
@@ -143,6 +143,7 @@ FIGHT_START_SECONDS, FIGHT_STEP_SECONDS = 60, 30   # boss_fight (FR-10.8): ASSUM
 # icc25_instance (FR-10.23): entering the instance, and leaving and unbinding at the end; each
 # instance_boss_kill step. ASSUMPTION until measured live.
 INSTANCE_START_SECONDS, INSTANCE_STEP_SECONDS = 120, 60
+INSTANCE_SHARD_SECONDS = 240   # instance_shard_kill (FR-10.25): up to ten kills. ASSUMPTION until measured live.
 
 
 def session_limit(plan: dict) -> float:
@@ -156,7 +157,8 @@ def session_limit(plan: dict) -> float:
     fight = (FIGHT_START_SECONDS if "boss_fight" in plan.get("fixtures", []) else 0) + sum(
         FIGHT_STEP_SECONDS for s in steps if s["type"] == "forge_boss")
     instance = (INSTANCE_START_SECONDS if "icc25_instance" in plan.get("fixtures", []) else 0) + sum(
-        INSTANCE_STEP_SECONDS for s in steps if s["type"] == "instance_boss_kill")
+        INSTANCE_STEP_SECONDS for s in steps if s["type"] == "instance_boss_kill") + sum(
+        INSTANCE_SHARD_SECONDS for s in steps if s["type"] == "instance_shard_kill")
     return SESSION_BASE_SECONDS + sum(s["value"] for s in steps if s["type"] == "wait") + boss + fight + instance
 
 
@@ -576,13 +578,14 @@ def _run(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ...]
                 screenshot=lambda path, role="main": client.screenshot(path, page=pages[role]),
                 interact=lambda: client.interact_target(page=pages["main"]),
                 use_object=lambda entry: client.use_object(entry, page=pages["main"]),
-                select_unit=lambda entry: client.select_unit(entry, page=pages["main"]))
+                select_unit=lambda entry: client.select_unit(entry, page=pages["main"]),
+                walk_to_unit=lambda entry: client.walk_to_unit(entry, page=pages["main"]))
             try:
                 fixture = stack.enter_context(master_loot_fixture(
                     cfg, character=plan["character"], output=own, member=plan.get("member"), lane=lane,
                     lead="raid_lead" in plan["fixtures"], boe="boe_loot" in plan["fixtures"],
                     boss="boss_loot" in plan["fixtures"], fight="boss_fight" in plan["fixtures"],
-                    instance="icc25_instance" in plan["fixtures"],
+                    instance="icc25_instance" in plan["fixtures"], raid="raid_group" in plan["fixtures"],
                     client=fixture_client))
             except RuntimeError as exc:
                 return {"status": "infrastructure_error", "stage": "fixture", "error": f"master_loot fixture failed: {exc}",
@@ -619,7 +622,7 @@ def _judge(client: BrowserClient, cfg: Config, plan: dict, owners: tuple[str, ..
             suffix = "" if which == "main" else "-" + which
             return client.screenshot(evidence_dir / run_id / f"step-{name}{suffix}.png", page=pages[which])
         try:
-            out["steps"] = run_steps(plan["steps"], pids["main"], rpc=rpc, pids={k: v for k, v in pids.items() if k != "main"},
+            out["steps"] = run_steps(plan["steps"], pids["main"], rpc=rpc, member=plan.get("member"), pids={k: v for k, v in pids.items() if k != "main"},
                                      screenshot=screenshot, hardware_click=browser_hardware_click(client), peer=peer,
                                      progress=lambda i, count, step: say(
                                          f"step {i}/{count} {step['type']} {str(step['value'])[:60]}"))

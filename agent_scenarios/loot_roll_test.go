@@ -119,6 +119,18 @@ func TestLootRollFixture(t *testing.T) {
 	removeFixtureItems(t, bot, characters)
 	t.Cleanup(func() { removeFixtureItems(t, bot, characters) })
 	bot.SetLootMethod(t, client.LootMethodMasterLoot, master, e2eharness.LootThresholdUncommon)
+	// The raid_group fixture (FR-10.24): the party becomes a raid. Characters below
+	// level 10 cannot form one.
+	if os.Getenv("FORGE_RAID_GROUP") == "1" {
+		bot.GM(t, fmt.Sprintf(".character level %s %d", target, testLevel))
+		if member := os.Getenv("FORGE_MEMBER_CHARACTER"); member != "" {
+			bot.GM(t, fmt.Sprintf(".character level %s %d", member, testLevel))
+		}
+		if err := bot.World.SendPacketRaw(cmsgGroupRaidConvert, nil); err != nil {
+			t.Fatalf("convert to raid: %v", err)
+		}
+		time.Sleep(time.Second)
+	}
 	// The raid_lead fixture: the graphical character leads the party, so it
 	// can invite, convert to a raid and sort groups like a real raid lead.
 	if os.Getenv("FORGE_LEAD_TO_TARGET") == "1" {
@@ -216,10 +228,14 @@ func serveCommands(t *testing.T, bot *e2eharness.ScenarioBot, release string, re
 				answer := map[string]any{}
 				var result string
 				if icc && isInstanceAction(data) {
-					result = runInstanceCommand(t, bot, data, revive)
+					var extra map[string]any
+					result, extra = runInstanceCommand(t, bot, data, os.Getenv("FORGE_TARGET_CHARACTER"), os.Getenv("FORGE_CLIENT_LOCALE"), revive)
+					for key, value := range extra {
+						answer[key] = value
+					}
 				} else if fight != nil && isBossFightAction(data) {
 					result = runBossFightCommand(t, bot, data, fight, revive)
-				} else if boss && isBossAction(data) {
+				} else if boss && isBossAction(data) || icc && isQuestAction(data) {
 					var extra map[string]any
 					result, extra = runBossCommand(t, bot, data, state, revive, os.Getenv("FORGE_CLIENT_LOCALE"))
 					for key, value := range extra {

@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"bytes"
+	"compress/zlib"
+	"testing"
+)
 
 // TestIcc25InstanceSendsOnlyFixedCommands needs no realm (FR-10.23, SC-014): the
 // level change, the unbind and the boss all come from the fixture itself.
@@ -21,11 +25,43 @@ func TestIcc25InstanceSendsOnlyFixedCommands(t *testing.T) {
 	if got := iccUnbindCommand(); got != ".instance unbind 631 1" {
 		t.Fatalf("unbind command: %q", got)
 	}
-	if b, ok := iccBosses["lord_marrowgar"]; !ok || b.entry != 36612 || len(iccBosses) != 1 {
+	if b, ok := iccBosses["lord_marrowgar"]; !ok || b.entry != 36612 || b.tele != "" || len(iccBosses) != 3 {
 		t.Fatalf("bosses: %v", iccBosses)
+	}
+	if got := iccBossTeleCommand("Test", iccBosses["festergut"]); got != ".tele name Test BossFestergut" {
+		t.Fatalf("festergut tele: %q", got)
+	}
+	if iccBosses["rotface"].entry != 36627 || iccBossTeleCommand("Test", iccBosses["lord_marrowgar"]) != "" ||
+		iccBossTeleCommand("Test .gm", iccBosses["rotface"]) != "" {
+		t.Fatal("tele commands")
+	}
+	if !isQuestAction([]byte(`{"action":"quest_add","name":"shadowmourne_blood"}`)) || isQuestAction([]byte(`{"action":"boss_kill"}`)) {
+		t.Fatal("only quest_add is shared with the instance")
 	}
 	if !isInstanceAction([]byte(`{"action":"instance_boss_kill","name":"lord_marrowgar"}`)) ||
 		isInstanceAction([]byte(`{"action":"boss_kill","name":"lord_marrowgar"}`)) {
 		t.Fatal("only instance_boss_kill is an instance action")
+	}
+}
+
+// TestCreatureGUIDReadsTheBossFromAnUpdate: plain and compressed packets (FR-10.25).
+func TestCreatureGUIDReadsTheBossFromAnUpdate(t *testing.T) {
+	const festergut = uint64(0xF130008F120001A4)
+	body := append([]byte{1, 0, 0, 0, 2}, 0xA4, 0x01, 0x00, 0x12, 0x8F, 0x00, 0x30, 0xF1, 9, 0, 0, 0)
+	var packed bytes.Buffer
+	packed.Write([]byte{byte(len(body)), 0, 0, 0})
+	w := zlib.NewWriter(&packed)
+	_, _ = w.Write(body)
+	_ = w.Close()
+	if creatureGUID(smsgUpdateObject, body, 36626) != festergut || creatureGUID(smsgCompressedUpdate, packed.Bytes(), 36626) != festergut {
+		t.Fatal("the boss is not found")
+	}
+	if creatureGUID(smsgUpdateObject, body, 36627) != 0 || creatureGUID(0x123, body, 36626) != 0 ||
+		creatureGUID(smsgCompressedUpdate, []byte{1, 2, 3, 4, 5, 6}, 36626) != 0 {
+		t.Fatal("found in the wrong packet")
+	}
+	kill := append(make([]byte, 8), 0xA4, 0x01, 0x00, 0x12, 0x8F, 0x00, 0x30, 0xF1)
+	if killedUnit(smsgPartyKillLog, kill) != festergut || killedUnit(smsgPartyKillLog, kill[:15]) != 0 || killedUnit(0x123, kill) != 0 {
+		t.Fatal("kill message")
 	}
 }
