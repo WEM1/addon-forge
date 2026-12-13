@@ -53,7 +53,6 @@ def _run(tmp_path, monkeypatch, *, peers=4, client=None, states=None):
     client = client or Client(members_after_invite=peers)
     seen = {}
     monkeypatch.setattr(party_scenario, "_preflight", lambda realm, **kwargs: ("pw", 3306))
-    monkeypatch.setattr(party_scenario.time, "sleep", lambda s: None)
     monkeypatch.setattr(loot_scenario.time, "sleep", lambda s: None)
 
     def popen(argv, cwd=None, env=None, stdout=None, stderr=None):
@@ -126,3 +125,23 @@ def test_the_example_party_plan_asks_for_a_full_party():
     plan = load_plan(Path(__file__).resolve().parents[1] / "examples" / "forge-party-scenario.json")
     assert plan["fixtures"] == ["party"] and plan["peers"] == 4
     assert {"type": "party_count_at_least", "value": 4} in [{k: c[k] for k in ("type", "value")} for c in plan["checks"]]
+
+
+def test_party_fixture_waits_for_a_stale_party_to_empty(tmp_path, monkeypatch):
+    # FR-10.26: after a failed plan the client may still count its old party for a moment.
+    class Stale(Client):
+        def __init__(self):
+            super().__init__(members_after_invite=4)
+            self.stale = 3
+
+        def rpc(self, method, params, expected_pid=None):
+            if params["code"] == party_scenario.PARTY_COUNT_CODE and not self.accepted and self.stale:
+                self.stale -= 1
+                return {"ok": True, "result": 2}
+            return super().rpc(method, params, expected_pid)
+
+    client, seen, cfg, fixture_client = _run(tmp_path, monkeypatch, client=Stale())
+    with party_scenario.party_fixture(cfg, character="Forgechar", peers=4, output=tmp_path / "out",
+                                      client=fixture_client) as fixture:
+        assert fixture["party_count"] == 4
+    assert client.stale == 0

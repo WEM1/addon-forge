@@ -149,6 +149,24 @@ def _leave_party(pid: int, *, rpc) -> None:
         pass
 
 
+def wait_party_empty(pid: int, *, rpc, timeout: float = 5.0, step: float = 0.25, clock=None,
+                     sleep=None) -> None:
+    """After LeaveParty(), wait until the client counts no party members (FR-10.26).
+
+    Leaving can take the client longer than a second after a failed plan; fail closed when the
+    party is still there after `timeout` or the client cannot answer."""
+    clock, sleep = clock or time.monotonic, sleep or time.sleep
+    deadline = clock() + timeout
+    while True:
+        reply = rpc("lua.evaluate", {"code": "return GetNumPartyMembers()"}, expected_pid=pid)
+        count = reply.get("result") if reply.get("ok") is True else None
+        if isinstance(count, (int, float)) and not isinstance(count, bool) and count == 0:
+            return
+        if clock() >= deadline:
+            raise RuntimeError("Graphical test character is still in a party before fixture start")
+        sleep(step)
+
+
 def _read_state(path: Path) -> dict | None:
     """Return the fixture handshake, or None while it is absent or mid-write."""
     try:
@@ -539,10 +557,7 @@ def master_loot_fixture(cfg, *, character: str, output: Path, member: str | None
     left = rpc("lua.evaluate", {"code": LEAVE_PARTY_CODE}, expected_pid=pid)
     if left.get("ok") is not True:
         raise RuntimeError("The client could not submit stale-party cleanup")
-    time.sleep(1)
-    members = rpc("lua.evaluate", {"code": "return GetNumPartyMembers()"}, expected_pid=pid)
-    if members.get("ok") is not True or members.get("result") != 0:
-        raise RuntimeError("Graphical test character is still in a party before fixture start")
+    wait_party_empty(pid, rpc=rpc)
     locale = rpc("lua.evaluate", {"code": "return GetLocale()"}, expected_pid=pid).get("result")
     with tempfile.TemporaryDirectory(prefix="forge-loot-") as temp:
         folder = Path(temp)
