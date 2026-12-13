@@ -571,6 +571,18 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `test_counter_check.py`. Issue #174,
   from the brainstorm of 2026-12-07 (owner: "top"): done by hand twice in
   robinschweitz/wow-addons#23*
+- **FR-6.18** A command whose standard output is a JSON result (`agent
+  session`, `run-plan`, `test --live`, the MCP tools) MUST NOT write anything
+  else to standard output: the realm checks of a fixture preflight
+  (`agent_realm._preflight`, `local_realm.check_compose`) write their lines to
+  standard error. The `local-realm` commands, whose output these lines are,
+  keep printing them to standard output.
+  *IMPLEMENTED (offline): `local_realm.check_compose(out=...)`,
+  `agent_realm._preflight` (`sys.stderr`);
+  `test_local_realm.py::test_the_fixture_preflight_writes_nothing_to_stdout`,
+  `::test_local_realm_commands_still_print_the_compose_check`. Issue #194.
+  Found live 2026-12-13: `agent session --approve-fixtures` with a realm
+  fixture printed "Verified Docker Compose binds ..." before the JSON*
 - **FR-7.1** `agent session PLAN --approve-fixtures` MUST check the plan's
   addons, deploy them before starting the client, start the marked test
   client, log in through the SDK with vault credentials, enter the plan's
