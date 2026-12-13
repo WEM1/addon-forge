@@ -286,7 +286,7 @@ def _boss_client(calls, *, faction="Alliance", target=1, loot=3):
             return {"ok": True, "result": faction}
         if code.startswith("TargetUnit("):
             return {"ok": True, "result": target}
-        if code == loot_scenario.LOOT_OPEN_CODE:
+        if code in (loot_scenario.LOOT_OPEN_CODE, getattr(loot_scenario, "LOOT_SEEN_CODE", None)):
             return {"ok": True, "result": loot if window["open"] else 0}
         if code == loot_scenario.CLOSE_LOOT_CODE and loot != 1:
             window["open"] = False
@@ -321,6 +321,47 @@ def test_boss_loot_steps_drive_the_bot_and_the_client_together(tmp_path):
     assert json.loads((tmp_path / "cmd-004.json").read_text()) == {"action": "chest_spawn", "name": "gunship_armory",
                                                                    "faction": "Alliance"}
     assert "use_object 201873" in calls
+
+
+def test_a_loot_window_an_addon_empties_at_once_still_counts_as_open(tmp_path):
+    # Live runs 9a3e791607cd and f05558e8620a (2026-12-13): RaidLedger's collector emptied the chest 130 ms
+    # after it opened, between two polls. The step's own Lua runs here in Lua 5.1 against such a window.
+    from lupa.lua51 import LuaRuntime
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("""
+        items, frames = 0, {}
+        LootFrame = { IsShown = function() return items > 0 end }
+        function GetNumLootItems() return items end
+        function CloseLoot() items = 0 end
+        function UnitFactionGroup() return 'Alliance' end
+        function TargetUnit() end
+        function UnitExists() return 1 end
+        function UnitIsDead() return 1 end
+        function CreateFrame()
+            local f = { SetScript = function(self, _, fn) self.fn = fn end, RegisterEvent = function(self, e) self.event = e end }
+            frames[#frames + 1] = f
+            return f
+        end
+        function flash(n)
+            items = n
+            for _, f in ipairs(frames) do if f.event == 'LOOT_OPENED' then f.fn(f, 'LOOT_OPENED') end end
+            items = 0
+        end
+        function InteractUnit() flash(drops or 0) end""")
+    rpc = lambda method, params, expected_pid=None: {"ok": True, "result": lua.execute(params["code"])}
+    clock, sleep = fake_clock()
+    contents = {"n": 2}
+    client = SimpleNamespace(rpc=rpc, pid=7, interact=lambda: None,
+                             use_object=lambda entry: lua.globals().flash(contents["n"]))
+    peer = loot_scenario.FixturePeer(tmp_path, Proc(), "Flobot", clock=clock, sleep=sleep, client=client)
+    for number in (1, 2):
+        (tmp_path / f"cmd-{number:03d}.done.json").write_text('{"result": "ok", "entry": 202239}')
+    assert peer.chest_open("deathbringers_cache") == "ok"
+    lua.globals().drops = 3
+    assert loot_scenario._open_corpse(["Lord Marrowgar"], 7, rpc=rpc, loot_timeout=0) == ("Lord Marrowgar", 3)
+    # A window seen by an earlier step never opens the next one; an empty window is none.
+    contents["n"] = 0
+    assert peer.chest_open("deathbringers_cache") == "loot_not_opened"
 
 
 def test_boss_loot_steps_take_only_fixed_names_and_say_what_failed(tmp_path):
