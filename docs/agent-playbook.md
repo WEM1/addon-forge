@@ -123,7 +123,9 @@ Traps found on 2026-12-07:
 - **Hidden rows keep their text.** A row the addon hid still holds its old
   text, so a text check alone passed on the old code. Since issue #175
   `frame_text_contains` fails on a hidden frame (`hidden`); still pair it
-  with `frame_visible` and show the tab first.
+  with `frame_visible` and show the tab first. Checks are judged at the end
+  of the plan: a frame of a tab or panel the plan leaves later is checked
+  with a `wait_until` step while it is shown (wow-addons#52, 2026-12-13).
 - **The member's ledger needs a newer raid than the lead's to compete.**
   Ledgers follow the newest raid. Start the member's raid *after* the
   lead's (`/ledger newraid confirm` on the member after the lead's), or the
