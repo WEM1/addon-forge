@@ -87,6 +87,52 @@ isolated test client (German `deDE`, build 12340) unless marked otherwise.
   timed out after 45 s and fixtures took 54-80 s, so more lanes cost
   passes and saved little time (2026-12-02).
 
+## Testing shared state on two clients
+
+Addons that sync a shared state (RaidLedger's ledger, RaidWishlist's open
+loot) break when two clients start from *different* states, which a plan on
+one fresh client never shows. The examples are wow-addons'
+[`RaidLedger-new-raid-group-acceptance.json`](https://github.com/robinschweitz/wow-addons/blob/main/forge/RaidLedger-new-raid-group-acceptance.json)
+and
+[`RaidWishlist-raider-beute-acceptance.json`](https://github.com/robinschweitz/wow-addons/blob/main/forge/RaidWishlist-raider-beute-acceptance.json)
+(robinschweitz/wow-addons#23). The pattern, in this order:
+
+1. **Put each client in its own state first.** A two-player plan (`member`)
+   whose `member_addons` load the same addon on both clients. Use
+   `"client": "member"` steps to give the member its own state (for example
+   its own `/ledger newraid confirm`), so the two ledgers differ before
+   anything syncs.
+2. **Change the state on one client** (a new raid, an award, a reset).
+3. **Trigger the sync** (`/ledger sync`, `/wish sync`) and wait for it
+   (`wait`, or `wait_until` on a chat line).
+4. **Check the result on both clients**, each check with its own `client`:
+   `frame_visible` on the row together with `frame_text_contains` on its
+   text, or `global_count` for how many entries a saved table holds
+   (FR-5.2), and `global_equals` for single values. Bring the row into view
+   first (click the tab) on each client.
+5. **Counter-check the plan against the code before the fix**
+   (`forge agent session PLAN --against REF --approve-fixtures`, FR-6.17).
+   It must say `failed_as_expected`; `vacuous` means the plan does not catch
+   the bug, so tighten it before you trust its pass.
+
+Traps found on 2026-12-07:
+
+- **A ledger ignores its own player's messages.** A sync between two
+  ledgers of the same player proves nothing; the state must come from the
+  other client, so these plans need `member`.
+- **Hidden rows keep their text.** A row the addon hid still holds its old
+  text, so a text check alone passed on the old code. Since issue #175
+  `frame_text_contains` fails on a hidden frame (`hidden`); still pair it
+  with `frame_visible` and show the tab first. Checks are judged at the end
+  of the plan: a frame of a tab or panel the plan leaves later is checked
+  with a `wait_until` step while it is shown (wow-addons#52, 2026-12-13).
+- **The member's ledger needs a newer raid than the lead's to compete.**
+  Ledgers follow the newest raid. Start the member's raid *after* the
+  lead's (`/ledger newraid confirm` on the member after the lead's), or the
+  lead's state wins without a contest and the plan passes on the old code.
+- The first two versions of the raider-beute plan passed on the old code
+  for these reasons: counter-check every such plan (step 5).
+
 ## Who runs live sessions
 
 Since 2026-12-01 every live run happens in the headless browser client
