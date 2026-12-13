@@ -84,10 +84,11 @@ end
 Bridge.chat = Bridge.chat or {}
 Bridge.eventCounts = Bridge.eventCounts or {}
 local MAX_CHAT, MAX_EVENTS, eventKinds = 40, 400, 0
+local MAX_CHAT_LINE = 400   -- a full 255-character message with its channel, player and item links
 
 local function recordChat(_, text)
     if type(text) ~= "string" then return end
-    table.insert(Bridge.chat, string.sub(text, 1, 240))
+    table.insert(Bridge.chat, string.sub(text, 1, MAX_CHAT_LINE))
     -- A running count, so a wait_until step sees only lines newer than its start (FR-16.17).
     Bridge.chatTotal = (Bridge.chatTotal or 0) + 1
     if #Bridge.chat > MAX_CHAT then table.remove(Bridge.chat, 1) end

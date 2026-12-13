@@ -609,7 +609,8 @@ handling, sandbox limits, loopback-only binding, input validation) are in
 - **FR-8.2** The bridge report MUST contain the run ID, the bridge and schema
   version, test results, captured Lua errors (each distinct message once, with
   a count, at most 50) and a snapshot: player, target, party or raid,
-  registered frames (shown, size, text), recent chat, event counts and watched
+  registered frames (shown, size, text), recent chat (each line up to 400
+  characters: a full 255-character message with its links), event counts and watched
   globals. Since v4 it also maps each captured error to the addon it was
   raised in (`errorSources`, FR-6.13). Since v5 (2026-12-11) it also gives,
   for each watched path that names a table, its number of array entries
@@ -757,7 +758,14 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   in `gameobject_template_addon`, so no client can use one spawned outside the
   instance (live run `b92960fcf828`). The client then right-clicks it through
   the real input path, at a point of it no window covers (wotlk-client casts
-  the lock's opening spell), until the master-loot window opens. Loot is the realm's own 10-player
+  the lock's opening spell), until the master-loot window opens. The client itself notes
+  each loot window as it opens (`LOOT_OPENED`), so one that an addon empties and closes at once
+  still counts as opened (runs `9a3e791607cd`, `f05558e8620a`, 2026-12-13: RaidLedger's collector
+  did it in 130 ms;
+  `test_loot_scenario.py::test_a_loot_window_an_addon_empties_at_once_still_counts_as_open`;
+  live 2026-12-13: that plan failed in 2 of 3 runs before and passed all 8 it completed since, for example
+  `d683bb1aef07`).
+  Loot is the realm's own 10-player
   normal loot. Names and IDs are fixed in the fixture; the plan names only
   the step's value. Every creature and chest the fixture spawns is removed
   when the fixture ends, and a `chest_open` first removes the chest the step
