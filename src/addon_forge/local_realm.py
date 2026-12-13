@@ -15,6 +15,7 @@ import stat
 import subprocess
 import sys
 import tomllib
+from typing import TextIO
 import uuid
 
 
@@ -555,7 +556,9 @@ def ensure_local_env(realm: Path, *, db_port: int | None = None,
     print("Created private Docker configuration with random DB password")
 
 
-def check_compose(realm: Path) -> None:
+def check_compose(realm: Path, *, out: TextIO | None = None) -> None:
+    """Refuse an unsafe Compose setup. `out` gets the check lines: standard output for the
+    `local-realm` commands, standard error where standard output is a JSON result (FR-6.18)."""
     # Capture output: Compose config includes resolved DATABASE PASSWORD!
     # Never print the JSON or captured stderr to logs.
     _, values, db_port = _read_private_env(realm)
@@ -608,8 +611,8 @@ def check_compose(realm: Path) -> None:
             f"The worldserver is not built with mod-ale on Lua 5.1 (CMAKE_EXTRA_OPTIONS={LUA51_OPTION}). "
             "Run 'forge local-realm start --approve-local-setup' once to add Forge's pins (NFR-1.12).")
     print("Verified Docker Compose binds DB, auth and world only to 127.0.0.1, publishes no SOAP port "
-          "and pulls only images pinned by digest")
-    print(f"Local MySQL uses 127.0.0.1:{db_port} -> container 3306")
+          "and pulls only images pinned by digest", file=out or sys.stdout)
+    print(f"Local MySQL uses 127.0.0.1:{db_port} -> container 3306", file=out or sys.stdout)
 
 
 def start_existing(realm: Path, *, db_port: int | None = None,
