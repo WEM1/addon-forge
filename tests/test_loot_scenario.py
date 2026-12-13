@@ -286,7 +286,7 @@ def _boss_client(calls, *, faction="Alliance", target=1, loot=3):
             return {"ok": True, "result": faction}
         if code.startswith("TargetUnit("):
             return {"ok": True, "result": target}
-        if code == loot_scenario.LOOT_OPEN_CODE:
+        if code in (loot_scenario.LOOT_OPEN_CODE, getattr(loot_scenario, "LOOT_SEEN_CODE", None)):
             return {"ok": True, "result": loot if window["open"] else 0}
         if code == loot_scenario.CLOSE_LOOT_CODE and loot != 1:
             window["open"] = False
@@ -321,6 +321,47 @@ def test_boss_loot_steps_drive_the_bot_and_the_client_together(tmp_path):
     assert json.loads((tmp_path / "cmd-004.json").read_text()) == {"action": "chest_spawn", "name": "gunship_armory",
                                                                    "faction": "Alliance"}
     assert "use_object 201873" in calls
+
+
+def test_a_loot_window_an_addon_empties_at_once_still_counts_as_open(tmp_path):
+    # Live runs 9a3e791607cd and f05558e8620a (2026-12-13): RaidLedger's collector emptied the chest 130 ms
+    # after it opened, between two polls. The step's own Lua runs here in Lua 5.1 against such a window.
+    from lupa.lua51 import LuaRuntime
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("""
+        items, frames = 0, {}
+        LootFrame = { IsShown = function() return items > 0 end }
+        function GetNumLootItems() return items end
+        function CloseLoot() items = 0 end
+        function UnitFactionGroup() return 'Alliance' end
+        function TargetUnit() end
+        function UnitExists() return 1 end
+        function UnitIsDead() return 1 end
+        function CreateFrame()
+            local f = { SetScript = function(self, _, fn) self.fn = fn end, RegisterEvent = function(self, e) self.event = e end }
+            frames[#frames + 1] = f
+            return f
+        end
+        function flash(n)
+            items = n
+            for _, f in ipairs(frames) do if f.event == 'LOOT_OPENED' then f.fn(f, 'LOOT_OPENED') end end
+            items = 0
+        end
+        function InteractUnit() flash(drops or 0) end""")
+    rpc = lambda method, params, expected_pid=None: {"ok": True, "result": lua.execute(params["code"])}
+    clock, sleep = fake_clock()
+    contents = {"n": 2}
+    client = SimpleNamespace(rpc=rpc, pid=7, interact=lambda: None,
+                             use_object=lambda entry: lua.globals().flash(contents["n"]))
+    peer = loot_scenario.FixturePeer(tmp_path, Proc(), "Flobot", clock=clock, sleep=sleep, client=client)
+    for number in (1, 2):
+        (tmp_path / f"cmd-{number:03d}.done.json").write_text('{"result": "ok", "entry": 202239}')
+    assert peer.chest_open("deathbringers_cache") == "ok"
+    lua.globals().drops = 3
+    assert loot_scenario._open_corpse(["Lord Marrowgar"], 7, rpc=rpc, loot_timeout=0) == ("Lord Marrowgar", 3)
+    # A window seen by an earlier step never opens the next one; an empty window is none.
+    contents["n"] = 0
+    assert peer.chest_open("deathbringers_cache") == "loot_not_opened"
 
 
 def test_boss_loot_steps_take_only_fixed_names_and_say_what_failed(tmp_path):
@@ -479,3 +520,72 @@ def test_shard_kill_gives_up_after_five_kills_without_a_shard(tmp_path):
         (tmp_path / f"cmd-{number:03d}.done.json").write_text('{"result": "ok", "names": ["Rotface"]}')
     assert peer.shard_kill("rotface_25h") == "no_shard"
     assert (tmp_path / "cmd-005.json").exists() and not (tmp_path / "cmd-006.json").exists(), "at most 5 kills"
+
+
+def test_a_briefly_held_answer_is_read_again(tmp_path, monkeypatch):
+    """Windows refuses to open a file another process holds; a whole live batch ended on it (2026-12-12)."""
+    (tmp_path / "cmd-001.done.json").write_text('{"result": "ok"}')
+    real, calls = Path.read_text, []
+
+    def held(self, *args, **kwargs):
+        calls.append(self)
+        if len(calls) == 1:
+            raise PermissionError(13, "Permission denied")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", held)
+    clock, sleep = fake_clock()
+    peer = loot_scenario.FixturePeer(tmp_path, Proc(), "Flobot", clock=clock, sleep=sleep)
+    assert peer.wait(1, timeout=1) == "ok" and len(calls) == 2
+
+
+class StaleParty:
+    """A client that left a party but still counts members for `polls` more questions (FR-10.26)."""
+
+    def __init__(self, polls, members=2):
+        self.polls, self.members, self.asked = polls, members, 0
+
+    def rpc(self, method, params, expected_pid=None):
+        code = params["code"]
+        if code == "return GetNumPartyMembers()":
+            self.asked += 1
+            return {"ok": True, "result": 0.0 if self.asked > self.polls else float(self.members)}
+        if code == "return GetLocale()":
+            raise LookupError("past the party check")
+        return {"ok": True, "result": True}
+
+
+def test_a_party_that_empties_within_five_seconds_is_waited_for():
+    # FR-10.26: found live 2026-12-13, a fixed 1 s wait failed 13 plans of a batch.
+    clock, sleep = fake_clock()
+    client = StaleParty(polls=8)                       # empty after 2 s
+    loot_scenario.wait_party_empty(1, rpc=client.rpc, clock=clock, sleep=sleep)
+    assert client.asked == 9 and clock() == pytest.approx(2.0)
+
+
+def test_a_party_that_never_empties_still_fails_closed():
+    clock, sleep = fake_clock()
+    client = StaleParty(polls=10 ** 6)
+    with pytest.raises(RuntimeError, match="still in a party before fixture start"):
+        loot_scenario.wait_party_empty(1, rpc=client.rpc, clock=clock, sleep=sleep)
+    assert clock() == pytest.approx(5.0) and client.asked == 21
+
+
+def test_a_client_that_cannot_count_its_party_fails_closed():
+    clock, sleep = fake_clock()
+    with pytest.raises(RuntimeError, match="still in a party before fixture start"):
+        loot_scenario.wait_party_empty(1, rpc=lambda *a, **k: {"ok": False}, clock=clock, sleep=sleep)
+
+
+def test_master_loot_waits_for_a_stale_party_before_it_starts(tmp_path, monkeypatch):
+    monkeypatch.setattr(loot_scenario, "_preflight", lambda realm, **kwargs: ("pw", 3306))
+    monkeypatch.setattr(loot_scenario.time, "sleep", lambda s: None)
+    client = StaleParty(polls=3)
+    fixture_client = loot_scenario.FixtureClient(rpc=client.rpc, pid=1, member_pid=None,
+                                                 screenshot=lambda path, role="main": path)
+    with pytest.raises(LookupError, match="past the party check"):
+        with loot_scenario.master_loot_fixture(SimpleNamespace(realm_dir=tmp_path, fixtures="local"),
+                                               character="Forgechar", output=tmp_path / "out",
+                                               client=fixture_client):
+            pytest.fail("the stub client stops the fixture before it starts")
+    assert client.asked == 4

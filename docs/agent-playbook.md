@@ -50,7 +50,9 @@ isolated test client (German `deDE`, build 12340) unless marked otherwise.
   requirement you worked on with `--covers FR-RL-038`.
 - `forge agent session A.json B.json C.json --approve-fixtures` runs them in
   one login (FR-16.19): plans with the same character, member and add-ons
-  share one browser client, with `ReloadUI` before each further plan. Each
+  share one browser client, with `ReloadUI` before each further plan
+  (different `member_addons` too: the member's page switches its add-on
+  selection before the reload, and Forge checks what it loaded). Each
   plan still gets its own run ID, result file and run-log entry; the output
   starts with a short `plans` summary. Before each reload the session sets
   the addons' `.toc` SavedVariables to `nil`, so every plan starts with no
@@ -63,13 +65,23 @@ isolated test client (German `deDE`, build 12340) unless marked otherwise.
     that a later `chest_open` clicks. Set the timer after such clicks.
   - Ask the browser client only for APIs it has. It lacks `IsLoggedIn`,
     which made the first reload wait run out.
+- After a fix, counter-check its plan against the commit before the fix:
+  `forge agent session PLAN --against REF --approve-fixtures` (FR-6.17). It
+  runs the plan, then the same plan file on the addons as committed at REF
+  (without the offline specs, which the old code fails), and says
+  `failed_as_expected` (the plan catches the bug), `vacuous` (it passes on
+  the old code too: tighten it) or `inconclusive`. Your checkout stays as
+  it is; the old run's evidence is in `.forge-runs/against/`.
 - `--lanes N` runs on up to N browser clients at once (FR-16.21). Lane 2+
   needs its own test account whose only character is the lane's:
   `forge local-realm create-lanes --count N` creates the missing ones
   (`FORGELANE<k>`, characters `Laneaa`, `Laneab`, ...; a realm change: ask
   the owner) and prints the `[browser] lanes` line for `forge.local.toml`
-  (FR-16.22). Only plans that write `{character}` (and have no `member`)
-  move to other lanes (FR-16.20).
+  (FR-16.22). Only plans that write `{character}` move to other lanes
+  (FR-16.20). Two-player plans move only to a lane with a second player
+  (`create-lanes --members` makes `FORGELANE<k>M` with `Lanemaa`, ...; the
+  entry reads `"lane2:Laneaa+lane2m:Lanemaa"`) and only when they write
+  `{member}` instead of the member's name.
 - Use `--lanes 2` on the owner's PC: it ran 13 plans in 4 min 58 s
   instead of 9 min 5 s. Four lanes overloaded it: two browser logins
   timed out after 45 s and fixtures took 54-80 s, so more lanes cost

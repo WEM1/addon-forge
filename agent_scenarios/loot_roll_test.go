@@ -119,13 +119,26 @@ func TestLootRollFixture(t *testing.T) {
 	removeFixtureItems(t, bot, characters)
 	t.Cleanup(func() { removeFixtureItems(t, bot, characters) })
 	bot.SetLootMethod(t, client.LootMethodMasterLoot, master, e2eharness.LootThresholdUncommon)
+	// The raid_group fixture (FR-10.24): the party becomes a raid. Characters below
+	// level 10 cannot form one.
+	if os.Getenv("FORGE_RAID_GROUP") == "1" {
+		bot.GM(t, fmt.Sprintf(".character level %s %d", target, testLevel))
+		if member := os.Getenv("FORGE_MEMBER_CHARACTER"); member != "" {
+			bot.GM(t, fmt.Sprintf(".character level %s %d", member, testLevel))
+		}
+		if err := bot.World.SendPacketRaw(cmsgGroupRaidConvert, nil); err != nil {
+			t.Fatalf("convert to raid: %v", err)
+		}
+		time.Sleep(time.Second)
+	}
 	// The raid_lead fixture: the graphical character leads the party, so it
 	// can invite, convert to a raid and sort groups like a real raid lead.
 	if os.Getenv("FORGE_LEAD_TO_TARGET") == "1" {
-		// Characters below level 10 cannot form a raid.
-		bot.GM(t, ".character level "+target+" 10")
+		// Characters below level 10 cannot form a raid. The test characters' level is
+		// 80, as icc25_instance needs (owner decision 2026-12-08: more realistic).
+		bot.GM(t, fmt.Sprintf(".character level %s %d", target, testLevel))
 		if member := os.Getenv("FORGE_MEMBER_CHARACTER"); member != "" {
-			bot.GM(t, ".character level "+member+" 10")
+			bot.GM(t, fmt.Sprintf(".character level %s %d", member, testLevel))
 		}
 		if err := bot.World.GroupSetLeader(master); err != nil {
 			t.Fatalf("hand party leadership: %v", err)
@@ -142,11 +155,17 @@ func TestLootRollFixture(t *testing.T) {
 		t.Cleanup(revive) // the boss may have hit the character, also when the plan fails
 		fight = startBossFight(t, bot, target)
 	}
-	if boss || fight != nil {
+	// The icc25_instance fixture (FR-10.23): a real Icecrown Citadel 25-player
+	// instance; the plan's instance_boss_kill step kills its boss there.
+	icc := os.Getenv("FORGE_ICC25") == "1"
+	if icc {
+		enterIcc25(t, bot, target, master, revive)
+	}
+	if boss || fight != nil || icc {
 		if err := writeStateAtomic(ready, map[string]any{"status": "master_loot_ready", "item": 0, "corpse": 0, "names": []string{}}); err != nil {
 			t.Fatalf("could not publish loot readiness: %v", err)
 		}
-		serveCommands(t, bot, release, revive, boss, fight, master)
+		serveCommands(t, bot, release, revive, boss, fight, icc, master)
 		return
 	}
 	// FR-10.22: a boss, not trash, so addons that track only boss loot see it.
@@ -183,17 +202,17 @@ func TestLootRollFixture(t *testing.T) {
 	if err := writeStateAtomic(ready, map[string]any{"status": "master_loot_ready", "item": item, "corpse": corpse, "names": names}); err != nil {
 		t.Fatalf("could not publish loot readiness: %v", err)
 	}
-	serveCommands(t, bot, release, revive, false, nil, master)
+	serveCommands(t, bot, release, revive, false, nil, false, master)
 }
 
 // serveCommands runs the plan's bot actions while the plan runs: steps (rolls,
 // waits, peer and boss actions) arrive as numbered command files, and each is
 // answered with its result (and what the client needs) until the release.
-func serveCommands(t *testing.T, bot *e2eharness.ScenarioBot, release string, revive func(), boss bool, fight *bossFight, master uint64) {
+func serveCommands(t *testing.T, bot *e2eharness.ScenarioBot, release string, revive func(), boss bool, fight *bossFight, icc bool, master uint64) {
 	commands := os.Getenv("FORGE_LOOT_COMMANDS")
 	// Boss steps spawn and kill (FR-10.19): the session's own limit (FR-16.14) ends it first.
 	deadline := time.Now().Add(240 * time.Second)
-	if boss || fight != nil {
+	if boss || fight != nil || icc {
 		deadline = time.Now().Add(560 * time.Second)
 	}
 	state := &bossState{living: map[uint32]uint64{}, target: os.Getenv("FORGE_TARGET_CHARACTER")}
@@ -208,9 +227,15 @@ func serveCommands(t *testing.T, bot *e2eharness.ScenarioBot, release string, re
 				armed := filepath.Join(commands, fmt.Sprintf("cmd-%03d.armed", next))
 				answer := map[string]any{}
 				var result string
-				if fight != nil && isBossFightAction(data) {
+				if icc && isInstanceAction(data) {
+					var extra map[string]any
+					result, extra = runInstanceCommand(t, bot, data, os.Getenv("FORGE_TARGET_CHARACTER"), os.Getenv("FORGE_CLIENT_LOCALE"), revive)
+					for key, value := range extra {
+						answer[key] = value
+					}
+				} else if fight != nil && isBossFightAction(data) {
 					result = runBossFightCommand(t, bot, data, fight, revive)
-				} else if boss && isBossAction(data) {
+				} else if boss && isBossAction(data) || icc && isQuestAction(data) {
 					var extra map[string]any
 					result, extra = runBossCommand(t, bot, data, state, revive, os.Getenv("FORGE_CLIENT_LOCALE"))
 					for key, value := range extra {
@@ -716,7 +741,6 @@ func sweepBags(t *testing.T, bot *e2eharness.ScenarioBot, characters []uint64) {
 	}
 	_ = bot.World.SetTarget(0)
 }
-
 
 // The Northshire start, where every fixture bot logs in; lane 1 keeps it.
 const laneStartX, laneStartY = -8949.95, -132.49

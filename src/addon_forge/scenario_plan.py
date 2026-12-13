@@ -25,8 +25,11 @@ ALLOWED_SUITE = {"smoke", "peer"}
 # boss_target and chest_open steps bring Icecrown Citadel's loot (FR-10.19).
 # boss_fight extends master_loot: Forge's own boss fights the character in three
 # phases; the plan's forge_boss steps change the phase and kill it (FR-10.8).
-FIXTURES = {"master_loot", "raid_lead", "boe_loot", "boss_loot", "boss_fight", "party"}
-EXTENDS_MASTER_LOOT = ("raid_lead", "boe_loot", "boss_loot", "boss_fight")
+# icc25_instance extends master_loot: a real Icecrown Citadel 25-player instance; the plan's
+# instance_boss_kill step kills its boss there, which saves the character to it (FR-10.23).
+# raid_group extends master_loot: the party becomes a raid before the loot (FR-10.24).
+FIXTURES = {"master_loot", "raid_lead", "raid_group", "boe_loot", "boss_loot", "boss_fight", "icc25_instance", "party"}
+EXTENDS_MASTER_LOOT = ("raid_lead", "raid_group", "boe_loot", "boss_loot", "boss_fight", "icc25_instance")
 
 # type -> exact key set (besides "type")
 CHECK_KEYS = {
@@ -36,6 +39,7 @@ CHECK_KEYS = {
     "party_count_at_least": {"value"},
     "frame_text_contains": {"frame", "value"},
     "global_equals": {"path", "value"},
+    "global_count": {"path", "value"},
     "chat_contains": {"value"},
     "event_fired": {"value"},
     "no_lua_errors": {"value"},
@@ -74,6 +78,12 @@ BOSS_STEPS = {
 }
 # The boss_fight fixture's step (FR-10.8), in the only order a fight can take.
 FIGHT_STEPS = {"forge_boss": ("phase_2", "phase_3", "kill")}
+# The icc25_instance fixture's step (FR-10.23): a boss of the instance, killed by the bot.
+INSTANCE_STEPS = {"instance_boss_kill": ("lord_marrowgar",),
+                  # Killed and looted in the instance until the client saw a Shadowfrost Shard (FR-10.25).
+                  "instance_shard_kill": ("festergut", "rotface")}
+# Who the main client, leading the group, makes master looter (FR-10.24).
+MASTER_LOOTERS = ("self", "peer", "member")
 # peer_say text is spoken by a GM bot (SC-014, T-026): it starts with a letter,
 # so it is never a GM (. !) or slash command, and holds no '|' escape.
 SAY_TEXT = re.compile(r"[A-Za-z][A-Za-z0-9 ,.:!?'-]{0,59}\Z")
@@ -90,6 +100,9 @@ def _step(item: dict) -> dict:
         if (not isinstance(value, list) or len(value) != 2 or any(type(v) is not int for v in value)
                 or not 1 <= value[0] <= value[1] <= 10000):
             raise ValueError(f"{kind} step value must be [low, high] with 1 <= low <= high <= 10000")
+    elif kind == "master_looter":
+        if value not in MASTER_LOOTERS:
+            raise ValueError(f"master_looter step value must be one of {list(MASTER_LOOTERS)}")
     elif kind == "peer_trade":
         if type(value) is not int or not 1 <= value <= 999999:
             raise ValueError("peer_trade step value must be the item ID to trade to the fixture's bot")
@@ -131,6 +144,9 @@ def _step(item: dict) -> dict:
             raise ValueError('wait_until step value must be ["frame", "RegisteredFrame", "text", seconds] '
                              'or ["chat", "text", seconds], with seconds in (0, 60]')
         _text(value[-2], "wait_until text")
+    elif kind in INSTANCE_STEPS:
+        if value not in INSTANCE_STEPS[kind]:
+            raise ValueError(f"{kind} step value must be one of {', '.join(INSTANCE_STEPS[kind])}")
     elif kind in FIGHT_STEPS:
         if value not in FIGHT_STEPS[kind]:
             raise ValueError(f"{kind} step value must be one of {', '.join(FIGHT_STEPS[kind])}")
@@ -143,7 +159,7 @@ def _step(item: dict) -> dict:
     else:
         raise ValueError(f"Unsupported step {kind!r}; use slash, roll, wait, wait_until, click, hardware_click, paste, "
                          "screenshot, peer_roll, peer_trade, peer_trade_accept, peer_say, boss_kill, boss_target, chest_open, quest_add, "
-                         "shard_kill or forge_boss")
+                         "shard_kill, forge_boss or instance_boss_kill")
     return {"type": kind, "value": value}
 
 
@@ -191,6 +207,11 @@ def _check(item: dict, peers: int) -> dict:
             raise ValueError("global_equals path must be a dotted global path such as MyAddonDB.history.1.item")
         if not (value is None or isinstance(value, (bool, int, float)) or isinstance(value, str) and len(value) <= 120):
             raise ValueError("global_equals value must be a string, number, boolean or null")
+    elif kind == "global_count":
+        if not isinstance(item["path"], str) or not PATH.fullmatch(item["path"]):
+            raise ValueError("global_count path must be a dotted global path to a table such as MyAddonDB.history")
+        if type(value) is not int or not 0 <= value <= 1000:
+            raise ValueError("global_count value must be an integer 0-1000")
     elif kind == "chat_contains":
         _text(value, "chat_contains value")
     elif kind == "event_fired":
@@ -266,7 +287,8 @@ def validate_plan(data: dict, *, lane: int = 1) -> dict:
         item, client = _split_client(raw, member, "Step")
         step = _step(item)
         if client == "member":
-            if step["type"] in PEER_STEPS or step["type"] in BOSS_STEPS or step["type"] in FIGHT_STEPS:
+            if (step["type"] in PEER_STEPS or step["type"] in BOSS_STEPS or step["type"] in FIGHT_STEPS
+                    or step["type"] in INSTANCE_STEPS or step["type"] == "master_looter"):
                 raise ValueError(f"{step['type']} acts for the main client only")
             step["client"] = "member"
         parsed.append(step)
@@ -279,7 +301,8 @@ def validate_plan(data: dict, *, lane: int = 1) -> dict:
     if any(s["type"] in PEER_STEPS for s in steps) and "master_loot" not in fixtures:
         raise ValueError("peer_roll, peer_trade, peer_trade_accept and peer_say steps drive the master_loot fixture's bot; "
                          "add \"fixtures\": [\"master_loot\"]")
-    if any(s["type"] in BOSS_STEPS for s in steps) and "boss_loot" not in fixtures:
+    if (any(s["type"] in BOSS_STEPS and not (s["type"] == "quest_add" and "icc25_instance" in fixtures)
+            for s in steps) and "boss_loot" not in fixtures):
         raise ValueError("boss_kill, boss_target, chest_open, quest_add and shard_kill steps drive the boss_loot fixture; "
                          "add \"fixtures\": [\"master_loot\", \"boss_loot\"]")
     if "boss_loot" in fixtures and "boe_loot" in fixtures:
@@ -292,6 +315,21 @@ def validate_plan(data: dict, *, lane: int = 1) -> dict:
         raise ValueError("forge_boss steps go forward only: phase_2, phase_3, kill, each at most once")
     if "boss_fight" in fixtures and ("boss_loot" in fixtures or "boe_loot" in fixtures):
         raise ValueError("boss_fight brings its own boss; use it without boss_loot and boe_loot")
+    if any(s["type"] in INSTANCE_STEPS for s in steps) and "icc25_instance" not in fixtures:
+        raise ValueError("instance_boss_kill and instance_shard_kill steps drive the icc25_instance fixture; "
+                         "add \"fixtures\": [\"master_loot\", \"icc25_instance\"]")
+    if "icc25_instance" in fixtures and (
+            {"raid_lead", "boe_loot", "boss_loot", "boss_fight"} & set(fixtures) or member):
+        raise ValueError("icc25_instance runs with master_loot alone "
+                         "(no raid_lead, boe_loot, boss_loot, boss_fight or member)")
+    if "icc25_instance" in fixtures and "raid_group" in fixtures:
+        raise ValueError("icc25_instance makes its own raid; use it without raid_group")
+    looters = [s["value"] for s in steps if s["type"] == "master_looter"]
+    if looters and "raid_lead" not in fixtures:
+        raise ValueError("master_looter steps need the main client to lead the group; "
+                         "add \"fixtures\": [\"master_loot\", \"raid_lead\"]")
+    if "member" in looters and not member:
+        raise ValueError("master_looter member needs a plan with a member")
     companions = data.get("companions", [])
     if (not isinstance(companions, list) or len(companions) > MAX_COMPANIONS
             or len(set(companions)) != len(companions)
@@ -314,7 +352,7 @@ def validate_plan(data: dict, *, lane: int = 1) -> dict:
         seen.add(key)
         clean.append(chk)
     if any(len(watch_paths({"checks": clean}, client)) > 10 for client in CLIENTS):
-        raise ValueError("At most 10 global_equals paths per plan and client")
+        raise ValueError("At most 10 global_equals and global_count paths per plan and client")
     if observer == "sdk" and (peers or any(chk["type"] not in SDK_TYPES for chk in clean)):
         raise ValueError("SDK-only observer currently supports only player_in_world with peers=0; UI/addon checks require the bridge")
     result = {"version": 1, "addon": data["addon"], "character": data["character"],
@@ -336,7 +374,8 @@ def validate_plan(data: dict, *, lane: int = 1) -> dict:
 
 def watch_paths(plan: dict, client: str = "main") -> tuple[str, ...]:
     return tuple(dict.fromkeys(c["path"] for c in plan["checks"]
-                               if c["type"] == "global_equals" and c.get("client", "main") == client))
+                               if c["type"] in ("global_equals", "global_count")
+                               and c.get("client", "main") == client))
 
 
 def _split_client(item, member, what):
@@ -352,9 +391,10 @@ def _split_client(item, member, what):
     return item, client
 
 
-def load_plan(path: Path, *, character: str | None = None, lane: int = 1) -> dict:
+def load_plan(path: Path, *, character: str | None = None, lane: int = 1, member: str | None = None) -> dict:
     """Load and validate a plan; `character` and `lane` run it as another character in another
-    lane (FR-16.21), which also names that lane's fixture bot ({bot}, FR-16.20)."""
+    lane (FR-16.21), which also names that lane's fixture bot ({bot}, FR-16.20); `member` runs a
+    two-player plan with that lane's second player (#170); a one-player plan stays one."""
     if path.suffix.lower() != ".json" or not path.is_file():
         raise ValueError("Scenario must be an existing JSON file")
     if path.stat().st_size > 20_000:
@@ -364,13 +404,18 @@ def load_plan(path: Path, *, character: str | None = None, lane: int = 1) -> dic
         if not isinstance(data, dict) or not CHARACTER.fullmatch(character):
             raise ValueError("A lane's character must be a test character name (2-12 letters)")
         data["character"] = character
+    if member is not None and isinstance(data, dict) and data.get("member"):   # one-player plans keep none
+        if not CHARACTER.fullmatch(member):
+            raise ValueError("A lane's member must be a test character name (2-12 letters)")
+        data["member"] = member
     return validate_plan(data, lane=lane)
 
 
-def literal_character(data: dict) -> bool:
+def literal_character(data: dict, key: str = "character") -> bool:
     """True when a raw plan writes its character's name in a step or check instead of {character}:
-    such a plan is tied to that character and never runs in another lane (FR-16.20)."""
-    name = str(data.get("character", ""))
+    such a plan is tied to that character and never runs in another lane (FR-16.20). With
+    key="member", the same for its second player and {member} (#170)."""
+    name = str(data.get(key) or "")
     text = json.dumps([data.get("steps", []), data.get("checks", [])], ensure_ascii=False)
     return bool(name) and re.search(r"\b" + re.escape(name) + r"\b", text) is not None
 
@@ -471,6 +516,16 @@ def evaluate(plan: dict, report: dict, client: str = "main") -> dict:
                           and not isinstance(actual, bool) and actual == val)
             else:
                 passed = present and type(actual) is type(val) and actual == val
+        elif kind == "global_count":
+            # Bridge v5 counts a watched table's array entries; anything else fails with what was seen.
+            counts = state.get("counts") if isinstance(state.get("counts"), dict) else {}
+            count = counts.get(chk["path"])
+            if type(count) is int:
+                actual = count
+            else:
+                values = state.get("values") if isinstance(state.get("values"), dict) else {}
+                actual = values.get(chk["path"])
+            passed = type(actual) is int and actual == val
         elif kind == "chat_contains":
             chat = _list(state.get("chat"))
             actual = next((line for line in chat if isinstance(line, str) and val in line), None)

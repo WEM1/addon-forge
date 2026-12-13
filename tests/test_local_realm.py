@@ -246,6 +246,48 @@ def test_resolved_compose_accepts_alternate_local_db_host_port(tmp_path, monkeyp
     realm.check_compose(root)
 
 
+def _safe_compose(tmp_path, monkeypatch):
+    root = tmp_path / "ac"
+    root.mkdir()
+    realm.ensure_local_env(root)
+    services = {}
+    for name, port in realm.EXPECTED_PORTS:
+        services.setdefault(name, {"ports": []})["ports"].append({
+            "target": port, "published": str(port), "host_ip": "127.0.0.1"
+        })
+    password = (root / ".env").read_text().split("DOCKER_DB_ROOT_PASSWORD=")[1].splitlines()[0]
+    services["ac-database"]["environment"] = {"MYSQL_ROOT_PASSWORD": password}
+    monkeypatch.setattr(realm, "_run", lambda *a, **kw:
+                        SimpleNamespace(stdout=json.dumps({"services": services})))
+    return root
+
+
+def test_the_fixture_preflight_writes_nothing_to_stdout(tmp_path, monkeypatch, capsys):
+    # FR-6.18: found live 2026-12-13, `agent session --approve-fixtures` printed the compose
+    # check lines before the JSON result, so stdout was no longer parseable.
+    from addon_forge import agent_realm
+    root = _safe_compose(tmp_path, monkeypatch)
+    (root / "e2e").mkdir()
+    (root / "e2e" / "go.mod").write_text("module e2e\ngo 1.26.0\n")
+    monkeypatch.setattr(agent_realm, "verify_azerothcore_checkout", lambda path: True)
+    monkeypatch.setattr(agent_realm, "check_tools", lambda: None)
+    monkeypatch.setattr(agent_realm, "_compose_environment", lambda path: {"AC_WARDEN_ENABLED": "0"})
+    monkeypatch.setattr(agent_realm.subprocess, "run", lambda *a, **k: SimpleNamespace(
+        returncode=0, stdout="ac-database\nac-authserver\nac-worldserver\n"))
+    capsys.readouterr()
+    agent_realm._preflight(root, runner="docker")
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "Verified Docker Compose binds" in captured.err
+
+
+def test_local_realm_commands_still_print_the_compose_check(tmp_path, monkeypatch, capsys):
+    root = _safe_compose(tmp_path, monkeypatch)
+    capsys.readouterr()
+    realm.check_compose(root)
+    assert "Verified Docker Compose binds" in capsys.readouterr().out
+
+
 def test_resume_uses_no_build_and_preserves_volumes(tmp_path, monkeypatch):
     root = tmp_path / "ac"
     root.mkdir()
