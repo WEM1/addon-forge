@@ -751,7 +751,9 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   each loot window as it opens (`LOOT_OPENED`), so one that an addon empties and closes at once
   still counts as opened (runs `9a3e791607cd`, `f05558e8620a`, 2026-12-13: RaidLedger's collector
   did it in 130 ms;
-  `test_loot_scenario.py::test_a_loot_window_an_addon_empties_at_once_still_counts_as_open`).
+  `test_loot_scenario.py::test_a_loot_window_an_addon_empties_at_once_still_counts_as_open`;
+  live 2026-12-13: that plan failed in 2 of 3 runs before and passed all 8 it completed since, for example
+  `d683bb1aef07`).
   Loot is the realm's own 10-player
   normal loot. Names and IDs are fixed in the fixture; the plan names only
   the step's value. Every creature and chest the fixture spawns is removed
