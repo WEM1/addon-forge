@@ -543,6 +543,34 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `test_run_report.py::test_the_page_shows_steps_checks_screenshots_and_errors`,
   `::test_client_text_on_the_page_is_escaped`,
   `::test_an_overview_links_each_plans_page`. No live run has written one yet*
+- **FR-6.17** `forge agent session PLAN --against REF --approve-fixtures`
+  MUST counter-check a plan: run it live on the current files, then, when
+  that run passed, a second time with the same plan file on the plan's
+  addons and companions as committed at REF (a commit of the git checkout
+  that holds the addons), and report `counter_check`: `failed_as_expected`
+  only when the REF run is `failed`, `vacuous` when it is `passed` (the plan
+  does not catch the change), and `inconclusive` for an
+  `infrastructure_error` on REF or when the current run did not pass (then
+  REF does not run). The REF run takes the addons from `git archive` into
+  a folder under `.forge-runs/against/` beside the addons, where its
+  evidence stays; the offline specs (FR-6.3) MUST NOT block it (the old
+  code fails the new specs), the static checks still run (SC-025, SC-026).
+  The checkout's files, index and `HEAD` MUST NOT change. An unknown REF, a
+  REF without one of the addons, or `--against` with more than one plan or
+  with `--lanes` MUST fail before anything starts. Without approval it only
+  previews, naming the commit. Both runs are logged (FR-6.12) and the result
+  names both run IDs. The CLI exits 0 only for `failed_as_expected`.
+  *IMPLEMENTED (live 2026-12-13, wotlk-client `3c9ab6b`, wow-addons `5bbc5f9`:
+  `RaidLedger-new-raid-group-acceptance.json --against 5efc750` passed on the
+  current files (run `fd954ac4893b`, 13/13) and failed on 5efc750 (run
+  `871bb3761d06`, 7/13): `failed_as_expected`; `RaidLedger-window-acceptance.json
+  --against 5efc750` passed on both (runs `82a9691a4180`, `fb0b95c19462`):
+  `vacuous`, exit 1; `--against nosuchref` failed before anything started; the
+  checkout's `git status` was the same afterwards): `counter_check.counter_check`,
+  `browser_session._prepare(offline_gate=False)`, `cli.py` (`--against`);
+  `test_counter_check.py`. Issue #174,
+  from the brainstorm of 2026-12-07 (owner: "top"): done by hand twice in
+  robinschweitz/wow-addons#23*
 - **FR-7.1** `agent session PLAN --approve-fixtures` MUST check the plan's
   addons, deploy them before starting the client, start the marked test
   client, log in through the SDK with vault credentials, enter the plan's

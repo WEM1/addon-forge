@@ -101,6 +101,7 @@ UI rules are in [DESIGN.md](DESIGN.md), and security controls are in
 | Plan schema (`scenario_plan.py`) | Validate plans; judge checks against a snapshot; split foreign errors | none (pure) | FR-5.x, FR-6.5, FR-6.7 | SUPPORTED |
 | Orchestrator (`agent_workflow.py`) | Preview; gate; deploy; fixtures; steps; suite; judge; evidence | `.forge-runs/` | FR-6.x | SUPPORTED |
 | Session runner (`agent_session.py`) | Hands `agent session` to the browser backend | none | FR-16.4 | SUPPORTED |
+| Counter-check (`counter_check.py`) | `agent session --against REF`: run a plan again on its addons from `git archive` at REF, without the offline gate | `.forge-runs/against/` | FR-6.17 | SUPPORTED (offline) |
 | Step runner (`plan_steps.py`) | Fixed Lua per step type through the client's Lua channel; the backend's real click for `hardware_click` | step log | FR-6.8, FR-16.6 | SUPPORTED |
 | Deploy (`deploy.py`) | — | — | FR-9.x, FR-6.4 | REMOVED 2026-12-01 (OQ-13); `browser_client.stage_addon` stages addons (FR-16.5) |
 | Client drivers: Windows and Linux (`windows_client.py`, `wowcontrol*.py`, `clients.py`, `addon_settings.py`, `agent_prepare.py`, `client.py`, `client_settings.py`) | — | — | FR-7.x, FR-11.4-FR-11.6, FR-11.9-FR-11.13 | REMOVED 2026-12-01 (OQ-13) |
@@ -208,7 +209,7 @@ flowchart LR
   runs on any OS without a game.
 - **DR-3** Only the orchestrator (`agent_workflow`), the session runner
   (`agent_session`, `agent_prepare`), the release (`release`, which runs
-  sessions) and the easy start (`workbench`, which runs checks, specs and
+  sessions), the counter-check (`counter_check`, which runs sessions) and the easy start (`workbench`, which runs checks, specs and
   sessions) combine layers. Lower layers never call them.
 - **DR-4** Only the client drivers talk to the game client (SDK pipe, window
   input, screenshots, display). Only the realm modules start Docker or Go.

@@ -637,3 +637,17 @@ def test_party_fixture_runs_peers_on_the_browser(tmp_path, monkeypatch):
     assert seen["character"] == "Forgechar" and seen["peers"] == 2
     assert result["fixtures"]["party"]["peers"] == ["Fpaone", "Fpatwo"]
     assert "master_loot" not in result["fixtures"]
+
+
+def test_a_counter_check_run_skips_only_the_offline_specs(tmp_path, monkeypatch):
+    """FR-6.17: the old code fails the new specs, so the REF run skips them; static checks still run."""
+    import addon_forge.agent_workflow as workflow
+    monkeypatch.setattr(workflow, "_offline", lambda addon: pytest.fail("the offline gate ran"))
+    cfg, plan = _plan(tmp_path)
+    result = run_browser_session(cfg, plan, approve=True, client_factory=_factory(),
+                                 credentials=CREDS.get, checkout=lambda _: "c0ffee", offline_gate=False)
+    assert result["status"] == "passed" and result["offline_skipped"] is True
+    (tmp_path / "ForgeExample" / "ForgeExample.lua").write_bytes(b"\x1bLua\x51\x00")   # bytecode (SC-025)
+    result = run_browser_session(cfg, plan, approve=True, client_factory=lambda **_: pytest.fail("started"),
+                                 credentials=CREDS.get, checkout=lambda _: "c0ffee", offline_gate=False)
+    assert result["status"] == "failed" and result["stage"] == "static"

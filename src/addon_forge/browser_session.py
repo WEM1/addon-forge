@@ -200,16 +200,18 @@ class _Watchdog:
 
 def run_browser_session(cfg: Config, plan_path: Path, *, approve: bool = False, client_factory=None,
                         credentials=None, checkout=check_checkout, entry: str = "cli",
-                        time_limit: float | None = None) -> dict:
-    """Preview, or with approval run, the plan live; an approved run is logged (FR-6.12)."""
+                        time_limit: float | None = None, offline_gate: bool = True) -> dict:
+    """Preview, or with approval run, the plan live; an approved run is logged (FR-6.12).
+    `offline_gate=False` skips the offline specs, only for a counter-check on old code (FR-6.17)."""
     return run_browser_batch(cfg, [plan_path], approve=approve, client_factory=client_factory,
-                             credentials=credentials, checkout=checkout, entry=entry, time_limit=time_limit)[0]
+                             credentials=credentials, checkout=checkout, entry=entry, time_limit=time_limit,
+                             offline_gate=offline_gate)[0]
 
 
 def run_browser_batch(cfg: Config, plan_paths: list[Path], *, approve: bool = False, client_factory=None,
                       credentials=None, checkout=check_checkout, entry: str = "cli",
                       time_limit: float | None = None, character: str | None = None,
-                      lane: int = 1) -> list[dict]:
+                      lane: int = 1, offline_gate: bool = True) -> list[dict]:
     """FR-16.19: preview or run several plans; plans that can share a login share one browser client.
     Every approved plan gets its own result file and run-log entry (FR-6.12)."""
     if entry not in ENTRY_POINTS:
@@ -228,7 +230,7 @@ def run_browser_batch(cfg: Config, plan_paths: list[Path], *, approve: bool = Fa
                        started)
         try:
             done, prepared = _prepare(cfg, path, approve=approve, credentials=credentials, checkout=checkout,
-                                      character=character, lane=lane)
+                                      character=character, lane=lane, offline_gate=offline_gate)
         except Exception as exc:
             log(index, {"status": "infrastructure_error", "error": str(exc)})
             raise
@@ -331,7 +333,8 @@ def _groups(ready: list[tuple[int, dict]]) -> list[list[tuple[int, dict]]]:
 
 
 def _prepare(cfg: Config, plan_path: Path, *, approve: bool, credentials, checkout,
-             character: str | None = None, lane: int = 1) -> tuple[dict | None, dict | None]:
+             character: str | None = None, lane: int = 1,
+             offline_gate: bool = True) -> tuple[dict | None, dict | None]:
     """Everything before the client starts: validation, preview, static checks, offline specs and the
     logins. Returns (final result, None) when the plan ends here, else (None, what the live run needs)."""
     plan = load_plan(plan_path, character=character, lane=lane)
@@ -343,7 +346,8 @@ def _prepare(cfg: Config, plan_path: Path, *, approve: bool, credentials, checko
         if unknown:
             raise ValueError(f"Steps may only run the addon's own slash commands; {sorted(unknown)} are not defined")
     missing = unsupported(plan)
-    operations = ["Validate addon sources", "Run offline headless specs",
+    operations = ["Validate addon sources",
+                  "Run offline headless specs" if offline_gate else "Skip the offline specs (counter-check, FR-6.17)",
                   "Start the browser client (wotlk-client, headless Chromium, gateway on 127.0.0.1)",
                   "Deploy into the browser client's add-on folder", f"Enter the world as {plan['character']}"]
     if plan.get("member"):
@@ -375,7 +379,7 @@ def _prepare(cfg: Config, plan_path: Path, *, approve: bool, credentials, checko
     timings["static"] = took(started)
     from .agent_workflow import BRIDGE_SRC, BRIDGE_VERSION, _offline
     offline_started = time.monotonic()
-    for checked in addons:
+    for checked in addons if offline_gate else ():
         offline = _offline(checked)
         if offline["status"] != "passed":
             return {"status": "failed", "stage": "offline", **preview, "offline": {**offline, "addon": checked.name},
@@ -384,6 +388,8 @@ def _prepare(cfg: Config, plan_path: Path, *, approve: bool, credentials, checko
         if offline.get("cached"):
             preview.setdefault("offline_cached", []).append(checked.name)
     timings["offline"] = took(offline_started)
+    if not offline_gate:
+        preview["offline_skipped"] = True
     if cfg.browser_client_dir is None:
         raise ValueError("Set [browser] client_dir in forge.toml to a wotlk-client checkout (forge browser setup)")
     try:
