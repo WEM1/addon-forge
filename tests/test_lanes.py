@@ -210,3 +210,120 @@ def test_no_example_plan_writes_the_bots_name():
     from pathlib import Path
     for plan in (Path(__file__).parents[1] / "examples").glob("*.json"):
         assert "Flo" not in plan.read_text(encoding="utf-8"), f"{plan.name}: write {{bot}}"
+
+
+def test_lane_entries_may_name_a_member(tmp_path):
+    """FR-16.21 (#170): "slot:Character+slot:Member"; the member slot is lane<k>m."""
+    toml = tmp_path / "forge.toml"
+    toml.write_text('[client]\nwow_dir = "wow"\n[browser]\nlanes = ["lane2:Laneaa+lane2m:Lanemaa", "lane3:Laneab"]\n')
+    cfg = load_config(toml)
+    assert cfg.browser_lanes == (("lane2", "Laneaa"), ("lane3", "Laneab"))
+    assert cfg.browser_lane_members == (("lane2m", "Lanemaa"), None)
+    for bad in ('["lane2:Laneaa+lane2:Lanemaa"]', '["lane2:Laneaa+member:Raidmember"]', '["lane2:Laneaa+lane3m:x y"]',
+                '["lane2:Laneaa+lane2m:Lanemaa", "lane3:Laneab+lane2m:Lanemab"]', '["lane2:Laneaa+"]'):
+        toml.write_text(f'[client]\nwow_dir = "wow"\n[browser]\nlanes = {bad}\n')
+        with pytest.raises(ValueError, match="lanes"):
+            load_config(toml)
+
+
+def _member_plans(tmp_path, literal_member=False):
+    cfg, first = _plan(tmp_path, member="Raidmember",
+                       checks=[{"type": "chat_contains", "value": "{character} and {member}"}])
+    second = tmp_path / "ForgeExample-2-acceptance.json"
+    body = json.loads(first.read_text())
+    if literal_member:
+        body["checks"] = [{"type": "chat_contains", "value": "{character} and Raidmember"}]
+    second.write_text(json.dumps(body))
+    return cfg, [first, second]
+
+
+def _member_credentials(slot):
+    return {"main": ("FORGETEST", "a"), "member": ("FORGEMEMBER", "b"), "lane2": ("FORGELANE2", "c"),
+            "lane2m": ("FORGELANE2M", "d")}[slot]
+
+
+def test_two_player_plans_move_to_lanes_with_a_member_and_literal_ones_stay(tmp_path, monkeypatch):
+    """FR-16.21 (#170) AC-01/AC-02."""
+    from addon_forge import browser_session
+    from addon_forge.browser_session import run_browser_lanes
+    monkeypatch.setattr(browser_session, "evaluate", lambda plan, report, slot: {"status": "passed", "checks": []})
+    cfg, paths = _member_plans(tmp_path)
+    with_member = Config(**{**cfg.__dict__, "browser_lanes": (("lane2", "Laneaa"),),
+                            "browser_lane_members": (("lane2m", "Lanemaa"),)})
+    FakeClient.instances.clear()
+    results = run_browser_lanes(with_member, paths, lanes=2, approve=True, credentials=_member_credentials,
+                                checkout=lambda _: "c0ffee", client_factory=lambda **kw: LaneClient(**kw))
+    assert [r["status"] for r in results] == ["passed", "passed"], results
+    assert sorted(r["lane"]["index"] for r in results) == [1, 2]
+    moved = next(r for r in results if r["lane"]["index"] == 2)
+    assert moved["lane"] == {"index": 2, "character": "Laneaa", "member": "Lanemaa"}
+    assert moved["plan"]["checks"][0]["value"] == "Laneaa and Lanemaa"
+    lane2 = next(c for c in FakeClient.instances if c.kwargs["logins"]["1"][0] == "FORGELANE2")
+    assert lane2.kwargs["logins"] == {"1": ("FORGELANE2", "c"), "2": ("FORGELANE2M", "d")}
+    assert lane2.entered == [("1", "Laneaa"), ("2", "Lanemaa")]
+    # A plan that writes its member's name literally, or a lane without a member, keeps it in lane 1.
+    cfg, paths = _member_plans(tmp_path / "literal", literal_member=True)
+    with_member = Config(**{**cfg.__dict__, "browser_lanes": (("lane2", "Laneaa"),),
+                            "browser_lane_members": (("lane2m", "Lanemaa"),)})
+    results = run_browser_lanes(with_member, paths, lanes=2, approve=True, credentials=_member_credentials,
+                                checkout=lambda _: "c0ffee", client_factory=lambda **kw: LaneClient(**kw))
+    assert [r["lane"]["index"] for r in results][1] == 1
+    cfg, paths = _member_plans(tmp_path / "nomember")
+    without = Config(**{**cfg.__dict__, "browser_lanes": (("lane2", "Laneaa"),)})
+    results = run_browser_lanes(without, paths, lanes=2, approve=True, credentials=_member_credentials,
+                                checkout=lambda _: "c0ffee", client_factory=lambda **kw: LaneClient(**kw))
+    assert [r["lane"]["index"] for r in results] == [1, 1]
+
+
+def test_create_lanes_with_members_adds_a_second_player_per_lane(tmp_path, monkeypatch, capsys):
+    """FR-16.22 (#170) AC-03: no password is shown."""
+    from types import SimpleNamespace
+    from addon_forge import cli, local_account
+    from addon_forge.local_account import create_lanes, lane_member_character
+    from addon_forge.vault import MEMBER_LANE_SLOTS, SLOTS
+    assert MEMBER_LANE_SLOTS[0] == "lane2m" and set(MEMBER_LANE_SLOTS) <= set(SLOTS)
+    assert lane_member_character(2) == "Lanemaa" and lane_member_character(3) == "Lanemab"
+    made = []
+
+    def create(cfg, account, character, *, slot):
+        made.append((account, character, slot))
+        return character
+    cfg = SimpleNamespace(realm_dir=tmp_path, wow_dir=tmp_path)
+    lanes = create_lanes(cfg, 2, has=lambda slot: slot in ("lane2", "lane3"), create=create, members=True)
+    assert made == [("FORGELANE2M", "Lanemaa", "lane2m"), ("FORGELANE3M", "Lanemab", "lane3m")]
+    assert lanes == [("lane2", "Laneaa", "lane2m", "Lanemaa"), ("lane3", "Laneab", "lane3m", "Lanemab")]
+    monkeypatch.setattr(local_account, "create_lanes",
+                        lambda cfg, count, members=False: [("lane2", "Laneaa", "lane2m", "Lanemaa")] if members
+                        else [("lane2", "Laneaa")])
+    toml = tmp_path / "forge.toml"
+    toml.write_text("[client]\nwow_dir = \"" + (tmp_path / "wow").as_posix() + "\"\n")
+    assert cli.main(["--config", str(toml), "local-realm", "create-lanes", "--count", "1", "--members"]) == 0
+    out = capsys.readouterr().out
+    assert 'lanes = ["lane2:Laneaa+lane2m:Lanemaa"]' in out and "password" not in out.replace("passwords only", "")
+
+
+def test_a_lane_with_a_member_runs_one_and_two_player_plans(tmp_path, monkeypatch):
+    """#170: the lane's member replaces only a two-player plan's member; a one-player plan stays one."""
+    from addon_forge import browser_session
+    from addon_forge.browser_session import run_browser_lanes
+    monkeypatch.setattr(browser_session, "evaluate", lambda plan, report, slot: {"status": "passed", "checks": []})
+    cfg, paths = _member_plans(tmp_path)
+    solo = tmp_path / "ForgeExample-solo-acceptance.json"
+    body = json.loads(paths[0].read_text())
+    body.pop("member")
+    body["checks"] = [{"type": "chat_contains", "value": "{character} alone"}]
+    solo.write_text(json.dumps(body))
+    path = tmp_path / "p.json"
+    path.write_text(json.dumps(body))
+    assert "member" not in load_plan(path, member="Lanemaa")
+    with_member = Config(**{**cfg.__dict__, "browser_lanes": (("lane2", "Laneaa"),),
+                            "browser_lane_members": (("lane2m", "Lanemaa"),)})
+    FakeClient.instances.clear()
+    results = run_browser_lanes(with_member, [paths[0], paths[1], solo, solo], lanes=2, approve=True,
+                                credentials=_member_credentials, checkout=lambda _: "c0ffee",
+                                client_factory=lambda **kw: LaneClient(**kw))
+    assert [r["status"] for r in results] == ["passed"] * 4, results
+    for result in results:
+        if result["lane"]["index"] == 2:
+            assert result["plan"]["character"] == "Laneaa"
+            assert result["plan"].get("member") in (None, "Lanemaa")

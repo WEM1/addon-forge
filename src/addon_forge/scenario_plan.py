@@ -359,9 +359,10 @@ def _split_client(item, member, what):
     return item, client
 
 
-def load_plan(path: Path, *, character: str | None = None, lane: int = 1) -> dict:
+def load_plan(path: Path, *, character: str | None = None, lane: int = 1, member: str | None = None) -> dict:
     """Load and validate a plan; `character` and `lane` run it as another character in another
-    lane (FR-16.21), which also names that lane's fixture bot ({bot}, FR-16.20)."""
+    lane (FR-16.21), which also names that lane's fixture bot ({bot}, FR-16.20); `member` runs a
+    two-player plan with that lane's second player (#170); a one-player plan stays one."""
     if path.suffix.lower() != ".json" or not path.is_file():
         raise ValueError("Scenario must be an existing JSON file")
     if path.stat().st_size > 20_000:
@@ -371,13 +372,18 @@ def load_plan(path: Path, *, character: str | None = None, lane: int = 1) -> dic
         if not isinstance(data, dict) or not CHARACTER.fullmatch(character):
             raise ValueError("A lane's character must be a test character name (2-12 letters)")
         data["character"] = character
+    if member is not None and isinstance(data, dict) and data.get("member"):   # one-player plans keep none
+        if not CHARACTER.fullmatch(member):
+            raise ValueError("A lane's member must be a test character name (2-12 letters)")
+        data["member"] = member
     return validate_plan(data, lane=lane)
 
 
-def literal_character(data: dict) -> bool:
+def literal_character(data: dict, key: str = "character") -> bool:
     """True when a raw plan writes its character's name in a step or check instead of {character}:
-    such a plan is tied to that character and never runs in another lane (FR-16.20)."""
-    name = str(data.get("character", ""))
+    such a plan is tied to that character and never runs in another lane (FR-16.20). With
+    key="member", the same for its second player and {member} (#170)."""
+    name = str(data.get(key) or "")
     text = json.dumps([data.get("steps", []), data.get("checks", [])], ensure_ascii=False)
     return bool(name) and re.search(r"\b" + re.escape(name) + r"\b", text) is not None
 

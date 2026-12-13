@@ -77,8 +77,11 @@ isolated test client (German `deDE`, build 12340) unless marked otherwise.
   `forge local-realm create-lanes --count N` creates the missing ones
   (`FORGELANE<k>`, characters `Laneaa`, `Laneab`, ...; a realm change: ask
   the owner) and prints the `[browser] lanes` line for `forge.local.toml`
-  (FR-16.22). Only plans that write `{character}` (and have no `member`)
-  move to other lanes (FR-16.20).
+  (FR-16.22). Only plans that write `{character}` move to other lanes
+  (FR-16.20). Two-player plans move only to a lane with a second player
+  (`create-lanes --members` makes `FORGELANE<k>M` with `Lanemaa`, ...; the
+  entry reads `"lane2:Laneaa+lane2m:Lanemaa"`) and only when they write
+  `{member}` instead of the member's name.
 - Use `--lanes 2` on the owner's PC: it ran 13 plans in 4 min 58 s
   instead of 9 min 5 s. Four lanes overloaded it: two browser logins
   timed out after 45 s and fixtures took 54-80 s, so more lanes cost

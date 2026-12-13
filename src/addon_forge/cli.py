@@ -84,6 +84,8 @@ def make_parser():
     local.add_argument("action", choices=["setup", "start", "status", "logs", "console", "stop", "create-account",
                                           "create-player", "create-member", "create-lanes"])
     local.add_argument("--count", type=int, default=1, help="create-lanes: how many extra lanes (FR-16.22)")
+    local.add_argument("--members", action="store_true",
+                       help="create-lanes: also a second player per lane, for two-player plans")
     local.add_argument("--account-name", help="Local realm account name (password prompted securely)")
     local.add_argument("--character", help="create-player: the character name (the plans use it)")
     local.add_argument("--slot", choices=list(SLOTS), default="main",
@@ -336,9 +338,10 @@ def main(argv=None) -> int:
             realm = args.realm_dir or (Path.cwd().parent / "azerothcore-wotlk")
             if args.action == "create-lanes":
                 from . import local_account
-                lanes = local_account.create_lanes(load_config(args.config), args.count)
+                lanes = (local_account.create_lanes(load_config(args.config), args.count, members=True)
+                         if args.members else local_account.create_lanes(load_config(args.config), args.count))
                 print("Lanes ready (passwords only in the vault). Put this under [browser] in forge.local.toml:")
-                print("lanes = [" + ", ".join(f'"{slot}:{character}"' for slot, character in lanes) + "]")
+                print("lanes = [" + ", ".join(f'"{local_account.lane_entry(lane)}"' for lane in lanes) + "]")
                 return 0
             if args.action in ("create-player", "create-member"):
                 from .local_account import create_member_account
