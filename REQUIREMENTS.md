@@ -1133,7 +1133,9 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   wotlk-client `8f93c71`: runs `c5b49c442a4f` and `9bc55416b8a8` passed 9/9, each
   in its own instance (1, 2) with no lock left; after run `5781fb5404d9`, whose
   fixture was killed after the boss kill, run `8e1fedce0eee` removed the left lock
-  (3) and entered a fresh instance (4). Not run live on the pinned AzerothCore*
+  (3) and entered a fresh instance (4). With the check that the character is inside
+  (2026-12-13): run `11bf856203f6` passed 9/9 on the same realm. Not run live on the
+  pinned AzerothCore*
 
 - **FR-10.24** A plan MUST be able to run its loot fixture in a raid group, and
   to choose who the master looter is, so that rules that hold only in a raid
