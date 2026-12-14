@@ -319,9 +319,10 @@ def validate_plan(data: dict, *, lane: int = 1) -> dict:
         raise ValueError("instance_boss_kill and instance_shard_kill steps drive the icc25_instance fixture; "
                          "add \"fixtures\": [\"master_loot\", \"icc25_instance\"]")
     if "icc25_instance" in fixtures and (
-            {"raid_lead", "boe_loot", "boss_loot", "boss_fight"} & set(fixtures) or member):
+            {"raid_lead", "boe_loot", "boss_loot", "boss_fight"} & set(fixtures)):
+        # A member may join: it stays in the open world (FR-10.23, 2026-12-14).
         raise ValueError("icc25_instance runs with master_loot alone "
-                         "(no raid_lead, boe_loot, boss_loot, boss_fight or member)")
+                         "(no raid_lead, boe_loot, boss_loot or boss_fight)")
     if "icc25_instance" in fixtures and "raid_group" in fixtures:
         raise ValueError("icc25_instance makes its own raid; use it without raid_group")
     looters = [s["value"] for s in steps if s["type"] == "master_looter"]

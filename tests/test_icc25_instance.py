@@ -25,8 +25,6 @@ def test_the_fixture_runs_with_master_loot_alone():
     for other in ("raid_lead", "boe_loot", "boss_loot", "boss_fight"):
         with pytest.raises(ValueError, match="master_loot alone"):
             validate_plan({**BASE, "fixtures": [*FIXTURES, other], "checks": CHECKS})
-    with pytest.raises(ValueError, match="master_loot alone"):
-        validate_plan({**BASE, "member": "Raidmember", "fixtures": FIXTURES, "checks": CHECKS})
     with pytest.raises(ValueError, match="peers=0"):
         validate_plan({**BASE, "peers": 1, "fixtures": FIXTURES, "checks": CHECKS})
 
@@ -133,3 +131,16 @@ def test_the_fixture_fails_unless_the_character_is_in_the_instance(seen, inside)
         with pytest.raises(RuntimeError, match="not in Icecrown Citadel"):
             loot_scenario.await_icc25(7, rpc=rpc, timeout=0)
     assert asked[0] == ("lua.evaluate", loot_scenario.INSTANCE_SEEN_CODE, 7)
+
+
+def test_a_member_may_join_and_stays_in_the_open_world():
+    # FR-10.23 (2026-12-14): a second ledger in the raid, outside the instance.
+    plan = validate_plan({**BASE, "member": "Raidmember", "fixtures": FIXTURES,
+                          "steps": [{"type": "slash", "value": "/ledger rule on", "client": "member"},
+                                    {"type": "instance_shard_kill", "value": "festergut"}],
+                          "checks": CHECKS})
+    assert plan["member"] == "Raidmember"
+    with pytest.raises(ValueError):   # instance steps stay on the main client
+        validate_plan({**BASE, "member": "Raidmember", "fixtures": FIXTURES,
+                       "steps": [{"type": "instance_shard_kill", "value": "festergut", "client": "member"}],
+                       "checks": CHECKS})

@@ -394,7 +394,7 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   be combined with `boe_loot`, `boss_fight` with neither of them, and
   `boss_kill`, `boss_target` and `chest_open` MUST require `boss_loot`, and
   `forge_boss` MUST require `boss_fight`. `icc25_instance` MUST require
-  `master_loot` alone (no other loot fixture, no `raid_lead`, no `member`), and
+  `master_loot` alone (no other loot fixture, no `raid_lead`; a `member` MAY join and stays in the open world, FR-10.23, added 2026-12-14), and
   `instance_boss_kill` MUST require it (FR-10.23, added 2026-12-08). `raid_group`
   MUST require `master_loot` and MUST NOT be combined with `icc25_instance`
   (FR-10.24, added 2026-12-12).
@@ -1195,7 +1195,18 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   characters database that no lock is left; a lock left at the start ends it as
   `infrastructure_error`. Every command, map, spot and creature is fixed in
   the fixture; a plan names only the fixture and the step's value (SC-014).
-  Festergut and Rotface can be looted there too (FR-10.25). Heroic difficulty
+  Festergut and Rotface can be looted there too (FR-10.25). A plan MAY have a
+  `member` (added 2026-12-14): the member joins the raid at level 80 and stays in
+  the open world, where its addons still talk to the raid (a raid's addon messages
+  reach every member in any zone); it is not taken into the instance, gets no lock
+  and no unbind, and its client is not asked about the instance. So a second
+  ledger can set what the plan's character's ledger does with the instance's loot
+  (RaidLedger FR-RL-082, robinschweitz's request of 2026-12-14; live 2026-12-14,
+  wotlk-client `8f93c71`: wow-addons' `RaidLedger-shared-rules-shard-acceptance.json` passed 9/9,
+  runs `0a67cb03dd74` and `4a563ca13073`, the member in Elwynn Forest; one try, `44599f9ed898`,
+  ended as `infrastructure_error` because the character was not in the instance in time, and its
+  end left a lock that the next run's start removed; offline:
+  `test_icc25_instance.py::test_a_member_may_join_and_stays_in_the_open_world`). Heroic difficulty
   and other bosses are `TO BE DECIDED`. Issue #183, from robinschweitz/wow-addons#33; decided by the owner on
   2026-12-08 ("Ja, Fixture bauen"). (FR-10.22 is taken by #165.)
   *IMPLEMENTED (live on the pinned AzerothCore `ac4be30f`, 2026-12-13, wotlk-client `8f93c71`:
