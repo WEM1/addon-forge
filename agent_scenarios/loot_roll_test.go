@@ -159,6 +159,11 @@ func TestLootRollFixture(t *testing.T) {
 	// instance; the plan's instance_boss_kill step kills its boss there.
 	icc := os.Getenv("FORGE_ICC25") == "1"
 	if icc {
+		// A member stays in the open world, in the raid (FR-10.23, 2026-12-14); like raid_group,
+		// it is level 80 first, since a character below level 10 cannot be in a raid.
+		if member := os.Getenv("FORGE_MEMBER_CHARACTER"); member != "" {
+			bot.GM(t, fmt.Sprintf(".character level %s %d", member, testLevel))
+		}
 		enterIcc25(t, bot, target, master, revive)
 	}
 	if boss || fight != nil || icc {
