@@ -39,6 +39,7 @@ CHECK_KEYS = {
     "party_count_at_least": {"value"},
     "frame_text_contains": {"frame", "value"},
     "global_equals": {"path", "value"},
+    "global_count": {"path", "value"},
     "chat_contains": {"value"},
     "event_fired": {"value"},
     "no_lua_errors": {"value"},
@@ -206,6 +207,11 @@ def _check(item: dict, peers: int) -> dict:
             raise ValueError("global_equals path must be a dotted global path such as MyAddonDB.history.1.item")
         if not (value is None or isinstance(value, (bool, int, float)) or isinstance(value, str) and len(value) <= 120):
             raise ValueError("global_equals value must be a string, number, boolean or null")
+    elif kind == "global_count":
+        if not isinstance(item["path"], str) or not PATH.fullmatch(item["path"]):
+            raise ValueError("global_count path must be a dotted global path to a table such as MyAddonDB.history")
+        if type(value) is not int or not 0 <= value <= 1000:
+            raise ValueError("global_count value must be an integer 0-1000")
     elif kind == "chat_contains":
         _text(value, "chat_contains value")
     elif kind == "event_fired":
@@ -313,9 +319,10 @@ def validate_plan(data: dict, *, lane: int = 1) -> dict:
         raise ValueError("instance_boss_kill and instance_shard_kill steps drive the icc25_instance fixture; "
                          "add \"fixtures\": [\"master_loot\", \"icc25_instance\"]")
     if "icc25_instance" in fixtures and (
-            {"raid_lead", "boe_loot", "boss_loot", "boss_fight"} & set(fixtures) or member):
+            {"raid_lead", "boe_loot", "boss_loot", "boss_fight"} & set(fixtures)):
+        # A member may join: it stays in the open world (FR-10.23, 2026-12-14).
         raise ValueError("icc25_instance runs with master_loot alone "
-                         "(no raid_lead, boe_loot, boss_loot, boss_fight or member)")
+                         "(no raid_lead, boe_loot, boss_loot or boss_fight)")
     if "icc25_instance" in fixtures and "raid_group" in fixtures:
         raise ValueError("icc25_instance makes its own raid; use it without raid_group")
     looters = [s["value"] for s in steps if s["type"] == "master_looter"]
@@ -346,7 +353,7 @@ def validate_plan(data: dict, *, lane: int = 1) -> dict:
         seen.add(key)
         clean.append(chk)
     if any(len(watch_paths({"checks": clean}, client)) > 10 for client in CLIENTS):
-        raise ValueError("At most 10 global_equals paths per plan and client")
+        raise ValueError("At most 10 global_equals and global_count paths per plan and client")
     if observer == "sdk" and (peers or any(chk["type"] not in SDK_TYPES for chk in clean)):
         raise ValueError("SDK-only observer currently supports only player_in_world with peers=0; UI/addon checks require the bridge")
     result = {"version": 1, "addon": data["addon"], "character": data["character"],
@@ -368,7 +375,8 @@ def validate_plan(data: dict, *, lane: int = 1) -> dict:
 
 def watch_paths(plan: dict, client: str = "main") -> tuple[str, ...]:
     return tuple(dict.fromkeys(c["path"] for c in plan["checks"]
-                               if c["type"] == "global_equals" and c.get("client", "main") == client))
+                               if c["type"] in ("global_equals", "global_count")
+                               and c.get("client", "main") == client))
 
 
 def _split_client(item, member, what):
@@ -384,9 +392,10 @@ def _split_client(item, member, what):
     return item, client
 
 
-def load_plan(path: Path, *, character: str | None = None, lane: int = 1) -> dict:
+def load_plan(path: Path, *, character: str | None = None, lane: int = 1, member: str | None = None) -> dict:
     """Load and validate a plan; `character` and `lane` run it as another character in another
-    lane (FR-16.21), which also names that lane's fixture bot ({bot}, FR-16.20)."""
+    lane (FR-16.21), which also names that lane's fixture bot ({bot}, FR-16.20); `member` runs a
+    two-player plan with that lane's second player (#170); a one-player plan stays one."""
     if path.suffix.lower() != ".json" or not path.is_file():
         raise ValueError("Scenario must be an existing JSON file")
     if path.stat().st_size > 20_000:
@@ -396,13 +405,18 @@ def load_plan(path: Path, *, character: str | None = None, lane: int = 1) -> dic
         if not isinstance(data, dict) or not CHARACTER.fullmatch(character):
             raise ValueError("A lane's character must be a test character name (2-12 letters)")
         data["character"] = character
+    if member is not None and isinstance(data, dict) and data.get("member"):   # one-player plans keep none
+        if not CHARACTER.fullmatch(member):
+            raise ValueError("A lane's member must be a test character name (2-12 letters)")
+        data["member"] = member
     return validate_plan(data, lane=lane)
 
 
-def literal_character(data: dict) -> bool:
+def literal_character(data: dict, key: str = "character") -> bool:
     """True when a raw plan writes its character's name in a step or check instead of {character}:
-    such a plan is tied to that character and never runs in another lane (FR-16.20)."""
-    name = str(data.get("character", ""))
+    such a plan is tied to that character and never runs in another lane (FR-16.20). With
+    key="member", the same for its second player and {member} (#170)."""
+    name = str(data.get(key) or "")
     text = json.dumps([data.get("steps", []), data.get("checks", [])], ensure_ascii=False)
     return bool(name) and re.search(r"\b" + re.escape(name) + r"\b", text) is not None
 
@@ -479,9 +493,13 @@ def evaluate(plan: dict, report: dict, client: str = "main") -> dict:
             actual = frame.get("shown") if isinstance(frame, dict) else None
             passed = actual is True
         elif kind == "frame_text_contains":
+            # A hidden frame keeps its last text: read it only while it is visible (FR-5.2, #175).
             frame = frames.get(chk["frame"])
-            actual = frame.get("text") if isinstance(frame, dict) else None
-            passed = isinstance(actual, str) and val in actual
+            if isinstance(frame, dict) and frame.get("visible") is not True:
+                actual, passed = "hidden", False
+            else:
+                actual = frame.get("text") if isinstance(frame, dict) else None
+                passed = isinstance(actual, str) and val in actual
         elif kind == "target_player":
             actual = state.get("target", {}).get("isPlayer")
             passed = actual is True
@@ -499,6 +517,16 @@ def evaluate(plan: dict, report: dict, client: str = "main") -> dict:
                           and not isinstance(actual, bool) and actual == val)
             else:
                 passed = present and type(actual) is type(val) and actual == val
+        elif kind == "global_count":
+            # Bridge v5 counts a watched table's array entries; anything else fails with what was seen.
+            counts = state.get("counts") if isinstance(state.get("counts"), dict) else {}
+            count = counts.get(chk["path"])
+            if type(count) is int:
+                actual = count
+            else:
+                values = state.get("values") if isinstance(state.get("values"), dict) else {}
+                actual = values.get(chk["path"])
+            passed = type(actual) is int and actual == val
         elif kind == "chat_contains":
             chat = _list(state.get("chat"))
             actual = next((line for line in chat if isinstance(line, str) and val in line), None)

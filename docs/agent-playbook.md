@@ -50,7 +50,9 @@ isolated test client (German `deDE`, build 12340) unless marked otherwise.
   requirement you worked on with `--covers FR-RL-038`.
 - `forge agent session A.json B.json C.json --approve-fixtures` runs them in
   one login (FR-16.19): plans with the same character, member and add-ons
-  share one browser client, with `ReloadUI` before each further plan. Each
+  share one browser client, with `ReloadUI` before each further plan
+  (different `member_addons` too: the member's page switches its add-on
+  selection before the reload, and Forge checks what it loaded). Each
   plan still gets its own run ID, result file and run-log entry; the output
   starts with a short `plans` summary. Before each reload the session sets
   the addons' `.toc` SavedVariables to `nil`, so every plan starts with no
@@ -63,17 +65,73 @@ isolated test client (German `deDE`, build 12340) unless marked otherwise.
     that a later `chest_open` clicks. Set the timer after such clicks.
   - Ask the browser client only for APIs it has. It lacks `IsLoggedIn`,
     which made the first reload wait run out.
+- After a fix, counter-check its plan against the commit before the fix:
+  `forge agent session PLAN --against REF --approve-fixtures` (FR-6.17). It
+  runs the plan, then the same plan file on the addons as committed at REF
+  (without the offline specs, which the old code fails), and says
+  `failed_as_expected` (the plan catches the bug), `vacuous` (it passes on
+  the old code too: tighten it) or `inconclusive`. Your checkout stays as
+  it is; the old run's evidence is in `.forge-runs/against/`.
 - `--lanes N` runs on up to N browser clients at once (FR-16.21). Lane 2+
   needs its own test account whose only character is the lane's:
   `forge local-realm create-lanes --count N` creates the missing ones
   (`FORGELANE<k>`, characters `Laneaa`, `Laneab`, ...; a realm change: ask
   the owner) and prints the `[browser] lanes` line for `forge.local.toml`
-  (FR-16.22). Only plans that write `{character}` (and have no `member`)
-  move to other lanes (FR-16.20).
+  (FR-16.22). Only plans that write `{character}` move to other lanes
+  (FR-16.20). Two-player plans move only to a lane with a second player
+  (`create-lanes --members` makes `FORGELANE<k>M` with `Lanemaa`, ...; the
+  entry reads `"lane2:Laneaa+lane2m:Lanemaa"`) and only when they write
+  `{member}` instead of the member's name.
 - Use `--lanes 2` on the owner's PC: it ran 13 plans in 4 min 58 s
   instead of 9 min 5 s. Four lanes overloaded it: two browser logins
   timed out after 45 s and fixtures took 54-80 s, so more lanes cost
   passes and saved little time (2026-12-02).
+
+## Testing shared state on two clients
+
+Addons that sync a shared state (RaidLedger's ledger, RaidWishlist's open
+loot) break when two clients start from *different* states, which a plan on
+one fresh client never shows. The examples are wow-addons'
+[`RaidLedger-new-raid-group-acceptance.json`](https://github.com/robinschweitz/wow-addons/blob/main/forge/RaidLedger-new-raid-group-acceptance.json)
+and
+[`RaidWishlist-raider-beute-acceptance.json`](https://github.com/robinschweitz/wow-addons/blob/main/forge/RaidWishlist-raider-beute-acceptance.json)
+(robinschweitz/wow-addons#23). The pattern, in this order:
+
+1. **Put each client in its own state first.** A two-player plan (`member`)
+   whose `member_addons` load the same addon on both clients. Use
+   `"client": "member"` steps to give the member its own state (for example
+   its own `/ledger newraid confirm`), so the two ledgers differ before
+   anything syncs.
+2. **Change the state on one client** (a new raid, an award, a reset).
+3. **Trigger the sync** (`/ledger sync`, `/wish sync`) and wait for it
+   (`wait`, or `wait_until` on a chat line).
+4. **Check the result on both clients**, each check with its own `client`:
+   `frame_visible` on the row together with `frame_text_contains` on its
+   text, or `global_count` for how many entries a saved table holds
+   (FR-5.2), and `global_equals` for single values. Bring the row into view
+   first (click the tab) on each client.
+5. **Counter-check the plan against the code before the fix**
+   (`forge agent session PLAN --against REF --approve-fixtures`, FR-6.17).
+   It must say `failed_as_expected`; `vacuous` means the plan does not catch
+   the bug, so tighten it before you trust its pass.
+
+Traps found on 2026-12-07:
+
+- **A ledger ignores its own player's messages.** A sync between two
+  ledgers of the same player proves nothing; the state must come from the
+  other client, so these plans need `member`.
+- **Hidden rows keep their text.** A row the addon hid still holds its old
+  text, so a text check alone passed on the old code. Since issue #175
+  `frame_text_contains` fails on a hidden frame (`hidden`); still pair it
+  with `frame_visible` and show the tab first. Checks are judged at the end
+  of the plan: a frame of a tab or panel the plan leaves later is checked
+  with a `wait_until` step while it is shown (wow-addons#52, 2026-12-13).
+- **The member's ledger needs a newer raid than the lead's to compete.**
+  Ledgers follow the newest raid. Start the member's raid *after* the
+  lead's (`/ledger newraid confirm` on the member after the lead's), or the
+  lead's state wins without a contest and the plan passes on the old code.
+- The first two versions of the raider-beute plan passed on the old code
+  for these reasons: counter-check every such plan (step 5).
 
 ## Who runs live sessions
 

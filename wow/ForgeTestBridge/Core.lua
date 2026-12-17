@@ -24,7 +24,7 @@ local function recordError(message, source)
         Bridge.errorsDropped = (Bridge.errorsDropped or 0) + 1
     end
 end
-Bridge.version = 4
+Bridge.version = 5
 
 -- The addon whose code raised an error: the first Interface\AddOns\<Name>\ frame on the stack that
 -- is not this bridge, preferring an addon over Blizzard's load-on-demand ones (Blizzard_*), whose code
@@ -102,18 +102,34 @@ counter:SetScript("OnEvent", function(_, event)
     elseif eventKinds < MAX_EVENTS then counts[event] = 1; eventKinds = eventKinds + 1 end
 end)
 
--- Read a dotted global path such as "MyAddonDB.history.1.item" without calling code.
-function Bridge:Read(path)
+-- Follow a dotted global path such as "MyAddonDB.history.1.item" without calling code.
+local function resolve(path)
     if type(path) ~= "string" or not string.match(path, "^[%a_][%w_]*[%w_%.]*$") then return nil end
     local value = _G
     for part in string.gmatch(path, "[^%.]+") do
         if type(value) ~= "table" then return nil end
         value = value[tonumber(part) or part]
     end
+    return value
+end
+
+function Bridge:Read(path)
+    local value = resolve(path)
     if type(value) == "table" or type(value) == "function" or type(value) == "userdata" then
         return "<" .. type(value) .. ">"
     end
     return value
+end
+
+-- The number of array entries of the table a dotted path names (global_count, FR-5.2), capped so
+-- a huge table costs no more than 1001 steps; nil when the path names no table.
+local MAX_COUNT = 1001
+function Bridge:Count(path)
+    local value = resolve(path)
+    if type(value) ~= "table" then return nil end
+    local n = 0
+    while n < MAX_COUNT and rawget(value, n + 1) ~= nil do n = n + 1 end
+    return n
 end
 
 local function json(value, depth)
@@ -171,7 +187,7 @@ end
 local function runSuite(suite, runId, paths)
     local entries = Bridge.tests[suite] or {}
     local report = {
-        schemaVersion = 4,
+        schemaVersion = 5,
         bridgeVersion = Bridge.version,
         runId = runId,
         suite = suite,
@@ -198,9 +214,12 @@ local function runSuite(suite, runId, paths)
     report.errorsDropped = Bridge.errorsDropped
     local ok, observed = pcall(forgeSnapshot)
     if ok then
-        observed.chat, observed.events, observed.values = {}, Bridge.eventCounts, {}
+        observed.chat, observed.events, observed.values, observed.counts = {}, Bridge.eventCounts, {}, {}
         for i, line in ipairs(Bridge.chat) do observed.chat[i] = line end
-        for _, path in ipairs(paths or {}) do observed.values[path] = Bridge:Read(path) end
+        for _, path in ipairs(paths or {}) do
+            observed.values[path] = Bridge:Read(path)
+            observed.counts[path] = Bridge:Count(path)   -- v5: array entries of a watched table
+        end
         report.snapshot = observed
     else table.insert(report.errors, "Snapshot: " .. stringify(observed)) end
     report.completed = true

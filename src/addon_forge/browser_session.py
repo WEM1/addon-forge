@@ -207,16 +207,18 @@ class _Watchdog:
 
 def run_browser_session(cfg: Config, plan_path: Path, *, approve: bool = False, client_factory=None,
                         credentials=None, checkout=check_checkout, entry: str = "cli",
-                        time_limit: float | None = None) -> dict:
-    """Preview, or with approval run, the plan live; an approved run is logged (FR-6.12)."""
+                        time_limit: float | None = None, offline_gate: bool = True) -> dict:
+    """Preview, or with approval run, the plan live; an approved run is logged (FR-6.12).
+    `offline_gate=False` skips the offline specs, only for a counter-check on old code (FR-6.17)."""
     return run_browser_batch(cfg, [plan_path], approve=approve, client_factory=client_factory,
-                             credentials=credentials, checkout=checkout, entry=entry, time_limit=time_limit)[0]
+                             credentials=credentials, checkout=checkout, entry=entry, time_limit=time_limit,
+                             offline_gate=offline_gate)[0]
 
 
 def run_browser_batch(cfg: Config, plan_paths: list[Path], *, approve: bool = False, client_factory=None,
                       credentials=None, checkout=check_checkout, entry: str = "cli",
                       time_limit: float | None = None, character: str | None = None,
-                      lane: int = 1) -> list[dict]:
+                      lane: int = 1, member: str | None = None, offline_gate: bool = True) -> list[dict]:
     """FR-16.19: preview or run several plans; plans that can share a login share one browser client.
     Every approved plan gets its own result file and run-log entry (FR-6.12)."""
     if entry not in ENTRY_POINTS:
@@ -231,11 +233,12 @@ def run_browser_batch(cfg: Config, plan_paths: list[Path], *, approve: bool = Fa
             _log_run(path, entry, addons, result, started)
     for index, path in enumerate(plan_paths):
         started = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        logs[index] = (path, _addons(load_plan(path, character=character, lane=lane), path) if approve else None,
-                       started)
+        logs[index] = (path, _addons(load_plan(path, character=character, lane=lane, member=member), path)
+                       if approve else None, started)
         try:
             done, prepared = _prepare(cfg, path, approve=approve, credentials=credentials, checkout=checkout,
-                                      character=character, lane=lane)
+                                      character=character, lane=lane, member=member,
+                                      offline_gate=offline_gate)
         except Exception as exc:
             log(index, {"status": "infrastructure_error", "error": str(exc)})
             raise
@@ -263,7 +266,8 @@ def run_browser_batch(cfg: Config, plan_paths: list[Path], *, approve: bool = Fa
 def run_browser_lanes(cfg: Config, plan_paths: list[Path], *, lanes: int = 1, approve: bool = False,
                       client_factory=None, credentials=None, checkout=check_checkout, entry: str = "cli") -> list[dict]:
     """FR-16.21: the plans on up to `lanes` browser clients at once. Lane 1 is the plans' own character;
-    lane k is `[browser] lanes[k-2]`. Only plans without a member or a literal character name move."""
+    lane k is `[browser] lanes[k-2]`. Plans with a literal character name never move; two-player plans
+    move only to lanes with a member of their own, and only without a literal member name (#170)."""
     from .scenario_plan import literal_character
     if not 1 <= lanes <= 1 + len(cfg.browser_lanes):
         raise ValueError(f"--lanes {lanes} needs {lanes - 1} entries in [browser] lanes; "
@@ -275,9 +279,15 @@ def run_browser_lanes(cfg: Config, plan_paths: list[Path], *, lanes: int = 1, ap
     load = [0.0] * lanes
     assigned: list[list[int]] = [[] for _ in range(lanes)]
     order = sorted(range(len(plan_paths)), key=lambda i: -session_limit(load_plan(plan_paths[i])))
+    members = list(cfg.browser_lane_members) + [None] * (len(cfg.browser_lanes) - len(cfg.browser_lane_members))
+    lane_members = [None, *members]
     for index in order:
-        movable = not raw[index].get("member") and not literal_character(raw[index])
-        lane = min(range(lanes), key=lambda k: (load[k], k)) if movable else 0
+        two_player = bool(raw[index].get("member"))
+        if literal_character(raw[index]) or two_player and literal_character(raw[index], "member"):
+            eligible = [0]
+        else:
+            eligible = [k for k in range(lanes) if k == 0 or not two_player or lane_members[k]]
+        lane = min(eligible, key=lambda k: (load[k], k))
         assigned[lane].append(index)
         load[lane] += session_limit(load_plan(plan_paths[index]))
     lane_names = [None, *(character for _, character in cfg.browser_lanes)]
@@ -293,18 +303,23 @@ def run_browser_lanes(cfg: Config, plan_paths: list[Path], *, lanes: int = 1, ap
         indices = sorted(assigned[lane])
         if not indices:
             return
-        slot = lane_slots[lane]
+        slot, second = lane_slots[lane], lane_members[lane]
+        # A lane's member slot only for the plans that have a member; the others never ask for it.
+        has_member = any(raw[i].get("member") for i in indices)
         lane_credentials = credentials if slot is None else (
-            lambda which, slot=slot: credentials(slot) if which == "main" else credentials(which))
+            lambda which, slot=slot, second=second: credentials(slot) if which == "main"
+            else credentials(second[0]) if which == "member" and second else credentials(which))
         try:
             outcomes = run_browser_batch(cfg, [plan_paths[i] for i in indices], approve=approve,
                                          client_factory=client_factory, credentials=lane_credentials,
                                          checkout=checkout, entry=entry, character=lane_names[lane],
-                                         lane=lane + 1)
+                                         lane=lane + 1, member=second[1] if second and has_member else None)
         except Exception as exc:   # logged by the batch; the other lanes go on
             outcomes = [{"status": "infrastructure_error", "error": f"{type(exc).__name__}: {exc}"} for _ in indices]
         for index, outcome in zip(indices, outcomes):
             outcome["lane"] = {"index": lane + 1, "character": lane_names[lane] or raw[index]["character"]}
+            if raw[index].get("member"):
+                outcome["lane"]["member"] = (second[1] if second else raw[index]["member"])
             results[index] = outcome
     threads = [threading.Thread(target=run, args=(lane,), name=f"forge-lane-{lane + 1}") for lane in range(lanes)]
     for thread in threads:
@@ -327,21 +342,23 @@ def _saved_variables(addons) -> tuple[str, ...]:
 
 
 def _groups(ready: list[tuple[int, dict]]) -> list[list[tuple[int, dict]]]:
-    """Plans share a login when they log in the same characters and load the same add-ons (FR-16.19)."""
+    """Plans share a login when they log in the same characters and stage the same add-ons (FR-16.19)."""
     groups: dict[tuple, list] = {}
     for index, prepared in ready:
         plan = prepared["plan"]
-        key = (plan["character"], plan.get("member"), tuple(plan.get("member_addons") or ()),
-               tuple(str(a) for a in prepared["addons"]))
+        # Not member_addons: a reload switches the member's add-on selection (#169). The staged set, not
+        # which of them is the plan's addon (RaidLedger with RaidWishlist, or RaidWishlist with RaidLedger).
+        key = (plan["character"], plan.get("member"), tuple(sorted(str(a) for a in prepared["addons"])))
         groups.setdefault(key, []).append((index, prepared))
     return list(groups.values())
 
 
 def _prepare(cfg: Config, plan_path: Path, *, approve: bool, credentials, checkout,
-             character: str | None = None, lane: int = 1) -> tuple[dict | None, dict | None]:
+             character: str | None = None, lane: int = 1,
+             member: str | None = None, offline_gate: bool = True) -> tuple[dict | None, dict | None]:
     """Everything before the client starts: validation, preview, static checks, offline specs and the
     logins. Returns (final result, None) when the plan ends here, else (None, what the live run needs)."""
-    plan = load_plan(plan_path, character=character, lane=lane)
+    plan = load_plan(plan_path, character=character, lane=lane, member=member)
     addons = _addons(plan, plan_path)
     owners = tuple(a.name for a in addons)
     from .plan_steps import addon_slash_commands
@@ -350,7 +367,8 @@ def _prepare(cfg: Config, plan_path: Path, *, approve: bool, credentials, checko
         if unknown:
             raise ValueError(f"Steps may only run the addon's own slash commands; {sorted(unknown)} are not defined")
     missing = unsupported(plan)
-    operations = ["Validate addon sources", "Run offline headless specs",
+    operations = ["Validate addon sources",
+                  "Run offline headless specs" if offline_gate else "Skip the offline specs (counter-check, FR-6.17)",
                   "Start the browser client (wotlk-client, headless Chromium, gateway on 127.0.0.1)",
                   "Deploy into the browser client's add-on folder", f"Enter the world as {plan['character']}"]
     if plan.get("member"):
@@ -382,7 +400,7 @@ def _prepare(cfg: Config, plan_path: Path, *, approve: bool, credentials, checko
     timings["static"] = took(started)
     from .agent_workflow import BRIDGE_SRC, BRIDGE_VERSION, _offline
     offline_started = time.monotonic()
-    for checked in addons:
+    for checked in addons if offline_gate else ():
         offline = _offline(checked)
         if offline["status"] != "passed":
             return {"status": "failed", "stage": "offline", **preview, "offline": {**offline, "addon": checked.name},
@@ -391,6 +409,8 @@ def _prepare(cfg: Config, plan_path: Path, *, approve: bool, credentials, checko
         if offline.get("cached"):
             preview.setdefault("offline_cached", []).append(checked.name)
     timings["offline"] = took(offline_started)
+    if not offline_gate:
+        preview["offline_skipped"] = True
     if cfg.browser_client_dir is None:
         raise ValueError("Set [browser] client_dir in forge.toml to a wotlk-client checkout (forge browser setup)")
     try:
@@ -472,10 +492,21 @@ def _live(cfg: Config, batch: list[dict], *, client_factory, time_limit: float |
                     forget = _saved_variables((*prepared["addons"], BRIDGE_SRC))
                     # The client's logs run on across ReloadUI: this plan's evidence starts here (FR-16.7).
                     since = {slot: client.log_marks(page=page) for slot, page in pages.items()}
+                    names = [a.name for a in prepared["addons"]]
+                    wanted = list(plan.get("member_addons") or names)
                     try:
+                        if "member" in pages:   # this plan's member add-ons, loaded by the reload (#169)
+                            client.select_addons([*[n for n in names if n in wanted], BRIDGE_SRC.name],
+                                                 [n for n in names if n not in wanted], page=pages["member"])
                         for slot, page in pages.items():
                             client.reload_ui(plan["character"] if slot == "main" else plan["member"], page=page,
                                              forget=forget)
+                        if "member" in pages:
+                            loaded = client.loaded_addons(names, page=pages["member"])
+                            results[n]["member_loaded"] = [name for name in names if loaded[name]]
+                            if results[n]["member_loaded"] != [name for name in names if name in wanted]:
+                                raise BrowserError(f"After ReloadUI the member loads {results[n]['member_loaded']}, "
+                                                   f"the plan wants {[x for x in names if x in wanted]}")
                     except BrowserError as exc:
                         results[n].update(stage="reload", error=str(exc))
                         try:   # what the page showed when the reload did not come back

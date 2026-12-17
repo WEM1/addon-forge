@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 
 from .local_realm import (
     _read_private_env,
@@ -116,7 +117,7 @@ def _preflight(realm: Path, *, runner: str = "docker") -> tuple[str, int]:
     content, values, db_port = _read_private_env(realm)
     if not content.startswith(ENV_MARKER):
         raise RuntimeError("Fixture tests require a Forge-generated, disposable local realm .env.")
-    check_compose(realm)
+    check_compose(realm, out=sys.stderr)   # stdout carries the JSON result (FR-6.18)
     if not (realm / "e2e" / "go.mod").is_file():
         raise RuntimeError(
             "Official AzerothCore checkout has no e2e/go.mod; update it to a "

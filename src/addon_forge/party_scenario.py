@@ -8,11 +8,10 @@ from contextlib import contextmanager
 from pathlib import Path
 import subprocess
 import tempfile
-import time
 
 from .agent_realm import _preflight
 from .loot_scenario import (CHARACTER, LEAVE_PARTY_CODE, _accept_invite, _fixture_env, _leave_party, _poll_lua,
-                            _stop, _wait_for_status)
+                            _stop, _wait_for_status, wait_party_empty)
 
 PARTY_COUNT_CODE = "return GetNumPartyMembers()"
 MODULE = Path(__file__).resolve().parents[2] / "agent_scenarios"
@@ -58,9 +57,7 @@ def party_fixture(cfg, *, character: str, peers: int, output: Path, client, lane
     password, port = _preflight(cfg.realm_dir.resolve(), runner=getattr(cfg, "fixtures", "docker"))
     if rpc("lua.evaluate", {"code": LEAVE_PARTY_CODE}, expected_pid=pid).get("ok") is not True:
         raise RuntimeError("The client could not submit stale-party cleanup")
-    time.sleep(1)
-    if _count(pid, rpc) != 0:
-        raise RuntimeError("Graphical test character is still in a party before fixture start")
+    wait_party_empty(pid, rpc=rpc)
     with tempfile.TemporaryDirectory(prefix="forge-party-") as temp:
         folder = Path(temp)
         env = _fixture_env(password, port, character, folder, peers=peers)

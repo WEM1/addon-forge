@@ -24,9 +24,20 @@ def lane_character(lane: int) -> str:
     return "Lane" + chr(97 + i // 26) + chr(97 + i % 26)
 
 
-def create_lanes(cfg, count: int, *, has=None, create=None) -> list[tuple[str, str]]:
+def lane_member_character(lane: int) -> str:
+    """#170: lane k's second player, `Lanem` and the lane's two letters (lane 2 Lanemaa)."""
+    return "Lanem" + lane_character(lane)[4:]
+
+
+def lane_entry(lane: tuple) -> str:
+    """One `[browser] lanes` entry: "slot:Character", or "slot:Character+slot:Member" (#170)."""
+    return f"{lane[0]}:{lane[1]}" + (f"+{lane[2]}:{lane[3]}" if len(lane) == 4 else "")
+
+
+def create_lanes(cfg, count: int, *, has=None, create=None, members: bool = False) -> list[tuple]:
     """FR-16.22: accounts and characters for lanes 2 to count+1; only lanes whose vault slot is empty
-    are created. Returns every (slot, character) for the `[browser] lanes` line."""
+    are created. Returns every (slot, character) for the `[browser] lanes` line; with `members` each
+    lane also gets a second player (#170) and the tuples are (slot, character, member slot, member)."""
     if not 1 <= count <= 39:
         raise ValueError("--count must be 1-39 extra lanes")
     if has is None:
@@ -44,7 +55,13 @@ def create_lanes(cfg, count: int, *, has=None, create=None) -> list[tuple[str, s
         slot, character = f"lane{lane}", lane_character(lane)
         if not has(slot):
             character = create(cfg, f"FORGELANE{lane}", character, slot=slot)
-        lanes.append((slot, character))
+        if not members:
+            lanes.append((slot, character))
+            continue
+        mslot, member = f"lane{lane}m", lane_member_character(lane)
+        if not has(mslot):
+            member = create(cfg, f"FORGELANE{lane}M", member, slot=mslot)
+        lanes.append((slot, character, mslot, member))
     return lanes
 
 

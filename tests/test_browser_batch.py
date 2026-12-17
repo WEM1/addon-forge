@@ -10,15 +10,25 @@ from test_browser_backend import CREDS, EXAMPLE, FakeClient, _plan
 
 
 class ReloadingClient(FakeClient):
-    def __init__(self, *, fail_reload=False, **kwargs):
+    def __init__(self, *, fail_reload=False, ignore_selection=False, **kwargs):
         super().__init__(**kwargs)
         self.reloads, self.fail_reload = [], fail_reload
+        self.selections, self.ignore_selection, self.enabled = [], ignore_selection, {}
 
     def reload_ui(self, character, *, page="1", forget=()):
         self.forgotten = tuple(forget)
         if self.fail_reload:
             raise BrowserError(f"Page {page} did not come back from ReloadUI within 60 s")
         self.reloads.append((page, character))
+
+    def select_addons(self, enabled, disabled, *, page="1"):
+        """The client's EnableAddOn/DisableAddOn before ReloadUI; the reload then loads by them."""
+        self.selections.append((page, tuple(enabled), tuple(disabled)))
+        if not self.ignore_selection:
+            self.enabled.update({name: True for name in enabled} | {name: False for name in disabled})
+
+    def loaded_addons(self, names, *, page="1"):
+        return {name: self.enabled.get(name, True) for name in names}
 
 
 def _second(tmp_path, name, **extra):
@@ -238,3 +248,57 @@ def test_log_marks_and_since_go_to_the_client(tmp_path):
     assert sent[1:] == [("errors", {"since": 3}), ("packets", {"match": "LOOT", "limit": 200, "since": 500})]
     client.command = lambda name, args=None, **_: {"screen": "world"}
     assert client.log_marks() == {}, "a client without log positions gives the whole log"
+
+
+def _helper(tmp_path):
+    """A second addon, so the member can load one or both."""
+    helper = tmp_path / "Helper"
+    helper.mkdir()
+    (helper / "Helper.toc").write_text("## Interface: 30300\n## Title: Helper\nHelper.lua\n")
+    (helper / "Helper.lua").write_text("local _, ns = ...\nns.ready = true\n")
+
+
+def test_two_player_plans_with_different_member_addons_share_one_login(tmp_path):
+    """FR-16.19 (#169) AC-01/AC-02: one client pair; before the second plan the member's page gets that
+    plan's selection, and Forge checks after the reload that the member loads exactly it."""
+    cfg, first = _plan(tmp_path, companions=["Helper"], member="Raidmember", member_addons=["ForgeExample"])
+    _helper(tmp_path)
+    second = _second(tmp_path, "ForgeExample-both-acceptance.json", companions=["Helper"], member="Raidmember",
+                     member_addons=["ForgeExample", "Helper"])
+    third = _second(tmp_path, "ForgeExample-one-acceptance.json", companions=["Helper"], member="Raidmember",
+                    member_addons=["ForgeExample"])
+    results = _run(cfg, [first, second, third])
+    assert [r["status"] for r in results] == ["passed"] * 3, results
+    assert len(FakeClient.instances) == 1
+    client = FakeClient.instances[0]
+    assert client.entered == [("1", "Forgechar"), ("2", "Raidmember")]
+    assert client.selections == [("2", ("ForgeExample", "Helper", "ForgeTestBridge"), ()),
+                                 ("2", ("ForgeExample", "ForgeTestBridge"), ("Helper",))]
+    assert results[1]["member_loaded"] == ["ForgeExample", "Helper"]
+    assert results[2]["member_loaded"] == ["ForgeExample"]
+    # The first plan still gets its selection from the account's AddOns.txt before the login.
+    assert "Helper: disabled" in (client.wtf_dir / "Account" / "FORGEMEMBER" / "AddOns.txt").read_text()
+
+
+def test_a_member_that_loads_the_wrong_addons_ends_the_batch(tmp_path):
+    """FR-16.19 (#169): a plan is never judged on the wrong add-ons."""
+    cfg, first = _plan(tmp_path, companions=["Helper"], member="Raidmember", member_addons=["ForgeExample"])
+    _helper(tmp_path)
+    second = _second(tmp_path, "ForgeExample-both-acceptance.json", companions=["Helper"], member="Raidmember",
+                     member_addons=["ForgeExample", "Helper"])
+    # The member keeps loading Helper although the second plan turns it off.
+    results = _run(cfg, [second, first], ignore_selection=True)
+    assert results[0]["status"] == "passed"
+    assert results[1]["status"] == "infrastructure_error" and "Helper" in results[1]["error"]
+
+
+def test_plans_with_the_same_addons_in_another_order_share_one_login(tmp_path):
+    """#169 AC-01: RaidLedger with RaidWishlist and RaidWishlist with RaidLedger stage the same add-ons."""
+    cfg, first = _plan(tmp_path, companions=["Helper"], member="Raidmember", member_addons=["Helper"])
+    _helper(tmp_path)
+    second = _second(tmp_path, "Helper-acceptance.json", addon="Helper", companions=["ForgeExample"],
+                     member="Raidmember", member_addons=["Helper", "ForgeExample"])
+    results = _run(cfg, [first, second])
+    assert [r["status"] for r in results] == ["passed", "passed"], results
+    assert len(FakeClient.instances) == 1
+    assert results[1]["member_loaded"] == ["Helper", "ForgeExample"]
