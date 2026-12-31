@@ -144,7 +144,10 @@ def _print_specs(result: dict) -> None:
         for d in run["diagnostics"]:
             if d["severity"] != "info" or run["status"] != "passed":
                 print(f"  {d['severity'].upper()}: {d['where']}: {d['message']}")
-    print(f"{result['passed']}/{result['tests']} spec tests passed in {result['specs']} spec file(s). {result['note']}")
+    failed = "" if result["status"] == "passed" else "FAILED: "
+    if result.get("not_loaded"):   # the counts below know only the tests that were registered (FR-4.18)
+        failed += f"{', '.join(result['not_loaded'])} did not load, so some tests never ran. "
+    print(f"{failed}{result['passed']}/{result['tests']} spec tests passed in {result['specs']} spec file(s). {result['note']}")
     if result.get("subset"):
         print("SUBSET run: run without --file before calling the addon done.")
 

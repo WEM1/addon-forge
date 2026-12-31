@@ -375,6 +375,13 @@ def _run_jobs(jobs: list[tuple], workers: int, fn=_run_job) -> list[dict]:
     return runs
 
 
+def _not_loaded(runs: list[dict]) -> list[str]:
+    """The spec files that stopped while loading in any world, so some of their tests never ran
+    (FR-4.18): the spec's own load error, or a run that ended before any test."""
+    return sorted({r["spec"] for r in runs if r.get("spec") and r["load_errors"]
+                   and (not r["tests"] or any(e.startswith("spec: ") for e in r["load_errors"]))})
+
+
 def run_specs(addon_dir: Path, files=None, *, jobs: int | None = None) -> dict:
     """Load smoke plus every spec file, in an English and a German world (FR-4.12). Each run gets a
     fresh world; a spec passes only when it passes in every world it runs in. With `files`, only those
@@ -387,7 +394,7 @@ def run_specs(addon_dir: Path, files=None, *, jobs: int | None = None) -> dict:
     passed = sum(1 for r in runs for t in r["tests"] if t.get("status") == "passed")
     result = {"status": "passed" if all(r["status"] == "passed" for r in runs) else "failed",
               "addon": addon_dir.name, "specs": len(specs), "tests": tests, "passed": passed,
-              "runs": runs,
+              "not_loaded": _not_loaded(runs), "runs": runs,
               "note": "Offline emulation: fast feedback, not proof of in-client behaviour."}
     if files is not None:
         result["subset"] = [spec.name for spec in specs]

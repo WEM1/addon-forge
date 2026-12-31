@@ -137,6 +137,7 @@ def test_addon(addon: Path, files=None, *, jobs: int | None = None) -> dict:
     return {"status": status, "addon": addon.name, "check": check,
             "specs": None if specs is None else {"status": specs["status"], "passed": specs["passed"],
                                                   "tests": specs["tests"], "files": specs["specs"], "failed": failed,
+                                                  "not_loaded": specs.get("not_loaded", []),
                                                   **({"subset": specs["subset"]} if "subset" in specs else {})},
             "plans": plans_of(addon)}
 
@@ -212,8 +213,9 @@ def print_result(result: dict) -> None:
     if specs is None:
         print("  2. Offline specs  skipped (fix the static check first)")
     else:
+        lost = f"; {len(specs['not_loaded'])} file(s) did not load" if specs.get("not_loaded") else ""
         print(f"  2. Offline specs  {'ok' if specs['status'] == 'passed' else 'FAILED'} "
-              f"({specs['passed']}/{specs['tests']} tests in {specs['files']} file(s))")
+              f"({specs['passed']}/{specs['tests']} tests in {specs['files']} file(s){lost})")
         for line in specs["failed"][:15]:
             print(f"       {line}")
         if specs["failed"]:

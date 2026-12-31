@@ -324,6 +324,20 @@ handling, sandbox limits, loopback-only binding, input validation) are in
   `test_spec_subset.py` (5 tests). Issue #168, decided 2026-12-08 by the owner
   (all three entry points). While fixing one bug the whole suite ran after each
   edit (RaidLedger: about 85 s)*
+- **FR-4.18** When a spec file fails while it loads, the summary line of
+  `forge spec` and the offline line of `forge test` MUST say that the run
+  failed and name the file (`forge test`: how many files, with their errors
+  below), because the counts know only the tests that were registered. The
+  result lists the files as `not_loaded`. A summary of any failed run starts
+  with `FAILED`. A client global read or set at the top of a spec file (for
+  example `time()`) MUST give an error with the global, the file and the line
+  that says that the emulated client exists only inside `before_load` and
+  tests.
+  *IMPLEMENTED (2026-12-31, offline): `headless._not_loaded`,
+  `headless/wow.lua` (`specWorld`), `cli._print_specs`,
+  `workbench.print_result`; `test_spec_load_summary.py` (9 tests). Issue #201:
+  a spec with `time()` at its top ended in "1306/1306 spec tests passed" where
+  1308 tests should have run*
 
 ### 5. Acceptance plans (schema)
 

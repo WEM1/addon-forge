@@ -2353,11 +2353,20 @@ end
 ---------------------------------------------------------------- orchestration
 local tests, hooks = {}, {}
 
+-- The emulated client is made after the spec file has run (its before_load hooks come first),
+-- so the file's own top level has no client and no globals (FR-4.18).
+local function specWorld(name)
+    if W then return W.env end
+    error("'" .. tostring(name) .. "' is not available at the top of a spec file: the emulated client "
+        .. "exists only inside before_load and test functions; move this line into one of them", 3)
+end
+
 local function specEnv()
     return setmetatable({ forge = forge, expect = expect,
         test = function(name, fn) tinsert(tests, { name = name, fn = fn }) end,
         before_load = function(fn) tinsert(hooks, fn) end,
-    }, { __index = function(_, k) return W.env[k] end, __newindex = function(_, k, v) W.env[k] = v end })
+    }, { __index = function(_, k) return specWorld(k)[k] end,
+        __newindex = function(_, k, v) specWorld(k)[k] = v end })
 end
 
 local config, files, loadErrorsSeen
